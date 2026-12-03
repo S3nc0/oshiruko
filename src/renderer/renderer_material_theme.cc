@@ -121,6 +121,19 @@ const MaterialScheme& GetMaterialScheme(MaterialSeed seed, bool dark) {
   return kSchemes[static_cast<size_t>(index) * 2 + (dark ? 1 : 0)];
 }
 
+uint32_t GetMaterialSeedKeyColor(MaterialSeed seed) {
+  // Index: MaterialSeed. The values of the UI spec.
+  static constexpr std::array<uint32_t, kMaterialSeedCount> kKeyColors = {
+      0x4caf50,  // green
+      0x009688,  // teal
+      0x1e88e5,  // blue
+      0x8e24aa,  // purple
+      0xfb8c00,  // orange
+  };
+  const int index = static_cast<int>(seed);
+  return kKeyColors[(index < 0 || index >= kMaterialSeedCount) ? 0 : index];
+}
+
 const MaterialSurfaces& GetMaterialSurfaces(bool dark) {
   return dark ? kDarkSurfaces : kLightSurfaces;
 }

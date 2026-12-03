@@ -26,7 +26,7 @@
     <message>
         <location filename="config_dialog.ui" line="0"/>
         <source>Input Appearance</source>
-        <translation>入力外観</translation>
+        <translation>外観</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -998,6 +998,56 @@
 <context>
     <name>mozc::gui::ConfigDialog</name>
     <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Candidate window look</source>
+        <translation>候補ウィンドウの見た目</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Base color</source>
+        <translation>基本色</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Green</source>
+        <translation>グリーン</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Teal</source>
+        <translation>ティール</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Blue</source>
+        <translation>ブルー</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Purple</source>
+        <translation>パープル</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Orange</source>
+        <translation>オレンジ</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>With the Custom theme, the custom colors below are used instead of the base color.</source>
+        <translation>テーマが「カスタム」のときは、基本色の代わりに下のカスタム配色が使われます。</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Show usage examples</source>
+        <translation>用例を表示</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Label candidates chosen by AI</source>
+        <translation>AI が選んだ候補にラベルを付ける</translation>
+    </message>
+    <message>
         <source>Edit...</source>
         <translation>編集…</translation>
     </message>
@@ -1733,7 +1783,7 @@ The current Windows default IME override will be saved so it can be restored lat
     <message>
         <location filename="config_dialog.cc" line="1740"/>
         <source>Opacity</source>
-        <translation>透明度</translation>
+        <translation>不透明度</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="1740"/>

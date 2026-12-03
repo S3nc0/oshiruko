@@ -212,6 +212,82 @@ TEST_F(RendererStyleConfigTest, SizePercentIsRecordedForPixelMetrics) {
   EXPECT_DOUBLE_EQ(30, style.candidate_style().font_size());
 }
 
+
+// The settings page previews the window with BuildCandidateWindowLook(). It
+// must give what the renderer then draws, for every appearance.
+TEST_F(RendererStyleConfigTest, SettingsPreviewMatchesTheRenderedStyle) {
+  struct Case {
+    config::Config::RendererWindowColorTheme theme;
+    config::Config::OshirukoThemeSeed seed;
+    SystemColorTheme system;
+  };
+  const Case cases[] = {
+      {config::Config::RENDERER_WINDOW_COLOR_AUTO,
+       config::Config::OSHIRUKO_SEED_GREEN, SystemColorTheme::kLight},
+      {config::Config::RENDERER_WINDOW_COLOR_AUTO,
+       config::Config::OSHIRUKO_SEED_PURPLE, SystemColorTheme::kDark},
+      {config::Config::RENDERER_WINDOW_COLOR_DARK,
+       config::Config::OSHIRUKO_SEED_ORANGE, SystemColorTheme::kLight},
+      {config::Config::RENDERER_WINDOW_COLOR_LIGHT,
+       config::Config::OSHIRUKO_SEED_TEAL, SystemColorTheme::kDark},
+      {config::Config::RENDERER_WINDOW_COLOR_CUSTOM,
+       config::Config::OSHIRUKO_SEED_BLUE, SystemColorTheme::kLight},
+  };
+  for (const Case& c : cases) {
+    config::Config config;
+    config.set_candidate_window_color_theme(c.theme);
+    config.set_oshiruko_theme_seed(c.seed);
+    config.set_candidate_window_custom_corner_radius(24);
+    config.set_candidate_window_opacity_percent(80);
+    config.set_oshiruko_show_ai_label(false);
+    config.mutable_candidate_window_custom_color_palette()
+        ->set_background_color(0x204060);
+    Apply(config, c.system);
+    const RendererStyle drawn = CandidateStyle();
+    const CandidateWindowLook look =
+        BuildCandidateWindowLook(config, c.system, /*suggestion=*/false);
+    EXPECT_EQ(drawn.SerializeAsString(), look.style.SerializeAsString());
+    EXPECT_EQ(CandidateRadius(), look.corner_radius);
+    EXPECT_EQ(RendererStyleHandler::GetCandidateWindowEffectStyle(
+                  Type::kCandidate)
+                  .opacity_percent,
+              look.opacity_percent);
+    EXPECT_FALSE(look.style.show_ai_label());
+  }
+}
+
+TEST_F(RendererStyleConfigTest, SettingsPreviewOfTheSuggestionWindow) {
+  config::Config config;
+  config.set_candidate_window_color_theme(
+      config::Config::RENDERER_WINDOW_COLOR_DARK);
+  config.set_suggest_window_color_theme(
+      config::Config::RENDERER_WINDOW_COLOR_FOLLOW_CANDIDATE);
+  config.set_suggest_window_custom_corner_radius(100);
+  config.set_suggest_window_opacity_percent(10);
+  const CandidateWindowLook look =
+      BuildCandidateWindowLook(config, SystemColorTheme::kLight, true);
+  EXPECT_TRUE(look.dark);
+  EXPECT_EQ(28u, look.corner_radius);
+  EXPECT_EQ(70u, look.opacity_percent);
+  Apply(config);
+  RendererStyle suggestion;
+  EXPECT_TRUE(RendererStyleHandler::GetRendererStyleForWindowType(
+      Type::kSuggestion, &suggestion));
+  EXPECT_EQ(suggestion.SerializeAsString(), look.style.SerializeAsString());
+}
+
+TEST_F(RendererStyleConfigTest, SettingsPreviewDoesNotNeedTheStoredConfig) {
+  // It reads only its argument, not the profile.
+  config::Config stored;
+  stored.set_oshiruko_theme_seed(config::Config::OSHIRUKO_SEED_TEAL);
+  ASSERT_TRUE(config::ConfigHandler::SetConfig(stored));
+  config::Config pending;
+  pending.set_oshiruko_theme_seed(config::Config::OSHIRUKO_SEED_ORANGE);
+  const CandidateWindowLook look =
+      BuildCandidateWindowLook(pending, SystemColorTheme::kLight, false);
+  EXPECT_EQ(0x8f4e00u, Rgb(look.style.primary_color()));
+}
+
 }  // namespace
 }  // namespace renderer
 }  // namespace mozc

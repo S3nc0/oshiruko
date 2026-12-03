@@ -30,10 +30,38 @@
 #ifndef MOZC_RENDERER_RENDERER_STYLE_CONFIG_H_
 #define MOZC_RENDERER_RENDERER_STYLE_CONFIG_H_
 
+#include <cstdint>
+
+#include "protocol/config.pb.h"
+#include "protocol/renderer_style.pb.h"
 #include "renderer/renderer_color_theme.h"
 
 namespace mozc {
 namespace renderer {
+
+// Limits of the candidate and suggestion windows (the Oshiruko spec). The
+// renderer clamps to them, and the settings page uses the same numbers for its
+// controls. The ruby window keeps its own, wider limits.
+inline constexpr uint32_t kMinCandidateCornerRadius = 4;
+inline constexpr uint32_t kMaxCandidateCornerRadius = 28;
+inline constexpr uint32_t kDefaultCandidateCornerRadius = 16;
+inline constexpr uint32_t kMinCandidateOpacityPercent = 70;
+inline constexpr uint32_t kMaxCandidateOpacityPercent = 100;
+
+// How the candidate window (or the suggestion window) is drawn for |config|:
+// the style the renderer would use, the corner radius and the opacity, all
+// clamped to the same limits as the renderer. The settings page draws its
+// preview from this, so the preview cannot differ from the real window.
+// |system| is what AUTO resolves to. Reads nothing but |config|.
+struct CandidateWindowLook {
+  RendererStyle style;
+  uint32_t corner_radius = 16;
+  uint32_t opacity_percent = 100;
+  bool dark = false;
+};
+CandidateWindowLook BuildCandidateWindowLook(const config::Config& config,
+                                             SystemColorTheme system,
+                                             bool suggestion);
 
 // Use the platform-supplied appearance when AUTO is selected. The Qt renderer
 // obtains this from QStyleHints instead of the non-Qt platform API.

@@ -26,7 +26,7 @@
     <message>
         <location filename="config_dialog.ui" line="0"/>
         <source>Input Appearance</source>
-        <translation>Input Appearance</translation>
+        <translation>Appearance</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -997,6 +997,56 @@
 </context>
 <context>
     <name>mozc::gui::ConfigDialog</name>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Candidate window look</source>
+        <translation>Candidate window look</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Base color</source>
+        <translation>Base color</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Green</source>
+        <translation>Green</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Teal</source>
+        <translation>Teal</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Blue</source>
+        <translation>Blue</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Purple</source>
+        <translation>Purple</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Orange</source>
+        <translation>Orange</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>With the Custom theme, the custom colors below are used instead of the base color.</source>
+        <translation>With the Custom theme, the custom colors below are used instead of the base color.</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Show usage examples</source>
+        <translation>Show usage examples</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Label candidates chosen by AI</source>
+        <translation>Label candidates chosen by AI</translation>
+    </message>
     <message>
         <source>Edit...</source>
         <translation>Edit...</translation>

@@ -143,6 +143,9 @@ struct MaterialRubyPalette {
 };
 
 const MaterialScheme& GetMaterialScheme(MaterialSeed seed, bool dark);
+// The seed colour itself (#4CAF50 for green, ...), 0xRRGGBB. The settings page
+// shows it as the swatch of the base colour.
+uint32_t GetMaterialSeedKeyColor(MaterialSeed seed);
 const MaterialSurfaces& GetMaterialSurfaces(bool dark);
 const MaterialMetrics& GetMaterialMetrics();
 const MaterialTypeScale& GetMaterialTypeScale();

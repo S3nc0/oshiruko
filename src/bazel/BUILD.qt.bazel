@@ -136,4 +136,10 @@ filegroup(
     srcs = ["plugins/platforms/libqcocoa.dylib"],
 )
 
+# Used by the settings dialog tests, which draw without a display.
+filegroup(
+    name = "libqoffscreen",
+    srcs = ["plugins/platforms/libqoffscreen.dylib"],
+)
+
 exports_files(glob(["libexec/*"]))

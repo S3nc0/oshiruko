@@ -162,6 +162,16 @@ TEST(RendererMaterialThemeTest, DarkSchemeIsDifferentFromLight) {
   }
 }
 
+TEST(RendererMaterialThemeTest, SeedKeyColorsAreTheSpecSeeds) {
+  EXPECT_EQ(0x4caf50u, GetMaterialSeedKeyColor(MaterialSeed::kGreen));
+  EXPECT_EQ(0x009688u, GetMaterialSeedKeyColor(MaterialSeed::kTeal));
+  EXPECT_EQ(0x1e88e5u, GetMaterialSeedKeyColor(MaterialSeed::kBlue));
+  EXPECT_EQ(0x8e24aau, GetMaterialSeedKeyColor(MaterialSeed::kPurple));
+  EXPECT_EQ(0xfb8c00u, GetMaterialSeedKeyColor(MaterialSeed::kOrange));
+  EXPECT_EQ(0x4caf50u,
+            GetMaterialSeedKeyColor(static_cast<MaterialSeed>(99)));
+}
+
 TEST(RendererMaterialThemeTest, OutOfRangeSeedFallsBackToGreen) {
   EXPECT_EQ(GetMaterialScheme(MaterialSeed::kGreen, false).primary,
             GetMaterialScheme(static_cast<MaterialSeed>(99), false).primary);

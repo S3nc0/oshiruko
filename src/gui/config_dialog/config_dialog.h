@@ -105,6 +105,7 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
 
  protected:
   bool eventFilter(QObject *obj, QEvent *event) override;
+  void changeEvent(QEvent *event) override;
 
  private:
   bool GetConfig(config::Config *config);
@@ -112,6 +113,11 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
       const config::Config& config, config::Config* committed);
   void ConvertToProto(config::Config *config) const;
   void InitializeRendererAppearanceControls();
+  QWidget* CreateOshirukoAppearanceSection(QWidget* parent,
+                                           QComboBox* theme_combo,
+                                           QSpinBox* radius_spin,
+                                           QSpinBox* opacity_spin);
+  void RefreshOshirukoPreviews();
   void UpdateConversionStatusPreview();
   void InitializeWindowsImeIconStyleControls();
   void ConvertRendererAppearanceFromProto(const config::Config &config);
@@ -124,6 +130,8 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
   bool IsModified() const;
 
   QWidget* conversion_status_preview_ = nullptr;
+  // OshirukoWindowPreview widgets of the Appearance page.
+  std::vector<QWidget*> oshiruko_previews_;
   // The settings-only controls are added to the existing Dictionary tab.
   QCheckBox* external_dictionary_enabled_ = nullptr;
   QLabel* external_dictionary_summary_ = nullptr;

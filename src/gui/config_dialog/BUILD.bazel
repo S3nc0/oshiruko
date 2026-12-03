@@ -27,12 +27,18 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load(
     "//:build_defs.bzl",
     "mozc_cc_library",
     "mozc_cc_test",
     "mozc_infoplist_strings",
     "mozc_select",
+)
+load(
+    "//:config.bzl",
+    "MACOS_BUNDLE_ID_PREFIX",
+    "MACOS_MIN_OS_VER",
 )
 load(
     "//bazel:qt.bzl",
@@ -192,6 +198,18 @@ mozc_cc_test(
     ],
 )
 
+# The preview of the candidate window on the Appearance page.
+mozc_cc_qt_library(
+    name = "oshiruko_window_preview",
+    srcs = ["oshiruko_window_preview.cc"],
+    hdrs = ["oshiruko_window_preview.h"],
+    deps = [
+        "//protocol:renderer_cc_proto",
+        "//renderer:renderer_material_theme",
+        "//renderer:renderer_style_config",
+    ],
+)
+
 mozc_cc_qt_library(
     name = "config_dialog",
     srcs = [
@@ -237,6 +255,7 @@ mozc_cc_qt_library(
     ],
     deps = [
         ":combobox_delegate",
+        ":oshiruko_window_preview",
         ":roman_table_rules",
         "//base:config_file_stream",
         "//base:file_stream",
@@ -268,6 +287,7 @@ mozc_cc_qt_library(
         "//renderer:conversion_status_indicator",
         "//renderer:renderer_color_theme",
         "//renderer:renderer_material_theme",
+        "//renderer:renderer_style_config",
         "//renderer:renderer_style_handler",
         "//session:keymap",
         "//session:zenz_feedback_store",
@@ -333,4 +353,76 @@ mozc_macos_qt_application(
         ":infolist_strings_ja",
     ],
     deps = [":config_dialog_main_lib"],
+)
+
+# Tests of the Appearance page. The dialog runs on Qt's offscreen platform with
+# a fake settings server and a temporary profile; no window is shown. Qt is
+# linked into a macOS application bundle only, so the test is that bundle's
+# executable, started by a small program:
+#   bazelisk test --config=oss_macos --macos_cpus=arm64 \
+#       //gui/config_dialog:config_dialog_appearance_test
+# To also write PNG snapshots of the page (light and dark, English and
+# Japanese), run the bundle itself:
+#   bazelisk build --config=oss_macos --macos_cpus=arm64 \
+#       //gui/config_dialog:config_dialog_appearance_test_macos
+#   unzip -q "$(bazelisk cquery --config=oss_macos --macos_cpus=arm64 --output=files \
+#       //gui/config_dialog:config_dialog_appearance_test_macos)" -d DIR
+# (the bazel-bin link points to the output of the last build, so the zip is at
+# bazel-bin/gui/config_dialog/ only when this target was built on its own; the
+# cquery above prints the path in every case). Run the bundle with a HOME of
+# its own (for example HOME=$(mktemp -d)): like other Mozc binaries it writes a
+# log under ~/Library/Logs/Mozc.
+#   OSHIRUKO_SNAPSHOT_DIR=OUT DIR/ConfigDialogAppearanceTest.app/Contents/MacOS/ConfigDialogAppearanceTest
+mozc_cc_qt_library(
+    name = "config_dialog_appearance_test_lib",
+    testonly = True,
+    srcs = ["config_dialog_appearance_test.cc"],
+    tags = ["manual"],
+    deps = [
+        ":config_dialog",
+        ":oshiruko_window_preview",
+        "//client",
+        "//client:client_interface",
+        "//client:client_mock",
+        "//config:config_handler",
+        "//gui/base:gui_base",
+        "//protocol:commands_cc_proto",
+        "//protocol:config_cc_proto",
+        "//protocol:renderer_cc_proto",
+        "//renderer:renderer_color_theme",
+        "//renderer:renderer_material_theme",
+        "//renderer:renderer_style_config",
+        "//renderer:renderer_style_handler",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+    ],
+    alwayslink = True,
+)
+
+macos_application(
+    name = "config_dialog_appearance_test_macos",
+    testonly = True,
+    additional_contents = {"@qt_mac//:libqoffscreen": "Resources"},
+    app_icons = ["//data/images/mac:product_icon.icns"],
+    bundle_id = MACOS_BUNDLE_ID_PREFIX + ".Tool.ConfigDialogAppearanceTest",
+    bundle_name = "ConfigDialogAppearanceTest",
+    infoplists = ["//gui:mozc_tool_info_plist"],
+    minimum_os_version = MACOS_MIN_OS_VER,
+    resources = ["//gui:qt_conf"],
+    tags = ["manual"],
+    deps = [
+        ":config_dialog_appearance_test_lib",
+        "@qt_mac//:QtCore_mac",
+        "@qt_mac//:QtGui_mac",
+        "@qt_mac//:QtPrintSupport_mac",
+        "@qt_mac//:QtWidgets_mac",
+    ],
+)
+
+mozc_cc_test(
+    name = "config_dialog_appearance_test",
+    size = "small",
+    srcs = ["config_dialog_appearance_test_runner.cc"],
+    data = [":config_dialog_appearance_test_macos"],
+    target_compatible_with = ["@platforms//os:macos"],
 )
