@@ -123,4 +123,29 @@ message RendererStyle {
 
   // Infolist Style
   optional InfolistStyle infolist_style = 18;
+
+  // Material 3 extras (Oshiruko). The renderer fills these from
+  // renderer_material_theme.cc; the macOS views read them to draw the focused
+  // row, the AI label and the dividers. They are absent in styles that did not
+  // come from the theme code, and views must then fall back to the older
+  // fields.
+  // Text colour of the focused row (onSecondaryContainer).
+  optional RGBAColor focused_text_color = 40;
+  // Accent colour: caret, preedit underline, usage marker (primary).
+  optional RGBAColor primary_color = 41;
+  // "AI" pill: background (tertiaryContainer) and text (onTertiaryContainer).
+  optional RGBAColor ai_label_background_color = 42;
+  optional RGBAColor ai_label_text_color = 43;
+  // Background of the text being converted.
+  optional RGBAColor preedit_tint_color = 44;
+  // Dividers and key hints (outlineVariant).
+  optional RGBAColor divider_color = 45;
+  // Usage panel surface (surfaceContainerLow).
+  optional RGBAColor surface_low_color = 46;
+  // Size percentage already applied to the font sizes. Pixel metrics that are
+  // not part of a text style (row height, padding) scale with it.
+  optional uint32 size_percent = 47 [default = 100];
+  // Display switches from the Appearance settings.
+  optional bool show_ai_label = 48 [default = true];
+  optional bool show_usage_panel = 49 [default = true];
 }

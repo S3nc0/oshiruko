@@ -156,16 +156,70 @@ TEST(RendererStyleHandlerTest, CandidateWindowCategorySelectsAppearanceBucket) {
                 candidate));
 }
 
+TEST(RendererStyleHandlerTest, DefaultsAreTheMaterialValues) {
+  const RendererStyleHandler::WindowShadowStyle shadow;
+  EXPECT_EQ(8u, shadow.size);
+  EXPECT_EQ(20u, shadow.opacity_percent);
+  EXPECT_EQ(90u, shadow.angle_degrees);
+  EXPECT_EQ(2u, shadow.distance);
+
+  RendererStyle style;
+  RendererStyleHandler::GetDefaultRendererStyle(&style);
+  RendererStyleHandler::SetRendererStyle(style);
+  EXPECT_EQ(16u, RendererStyleHandler::GetCandidateWindowCornerRadius(
+                     RendererStyleHandler::RendererStyleType::kCandidate));
+  EXPECT_EQ(16u, RendererStyleHandler::GetCandidateWindowCornerRadius(
+                     RendererStyleHandler::RendererStyleType::kSuggestion));
+}
+
 TEST(RendererStyleHandlerTest, ApplyCandidateWindowSize) {
   RendererStyle style;
   RendererStyleHandler::GetDefaultRendererStyle(&style);
 
   RendererStyleHandler::ApplyCandidateWindowSize(150, &style);
 
-  EXPECT_DOUBLE_EQ(21, style.candidate_style().font_size());
+  EXPECT_DOUBLE_EQ(30, style.candidate_style().font_size());
   EXPECT_DOUBLE_EQ(18, style.description_style().font_size());
   EXPECT_EQ(6, style.scrollbar_width());
-  EXPECT_EQ(450, style.infolist_style().window_width());
+  EXPECT_EQ(12, style.row_rect_padding());
+  EXPECT_EQ(372, style.infolist_style().window_width());
+  EXPECT_EQ(150u, style.size_percent());
+}
+
+TEST(RendererStyleHandlerTest, ApplyCandidateWindowThemeUsesSeedAndAppearance) {
+  RendererStyle style;
+  RendererStyleHandler::GetDefaultRendererStyle(&style);
+
+  // The default is the green light scheme: focused row secondaryContainer.
+  EXPECT_EQ(0xd5e8cf, Rgb(style.focused_background_color()));
+  EXPECT_EQ(0xeeeee8, Rgb(style.candidate_style().background_color()));
+
+  RendererStyleHandler::ApplyCandidateWindowTheme(true, &style);
+  EXPECT_EQ(0x3b4b38, Rgb(style.focused_background_color()));
+  EXPECT_EQ(0x1e201d, Rgb(style.candidate_style().background_color()));
+  EXPECT_EQ(0x78dc77, Rgb(style.primary_color()));
+
+  RendererStyleHandler::ApplyCandidateWindowTheme(false, MaterialSeed::kBlue,
+                                                  &style);
+  EXPECT_EQ(0xd7e3f8, Rgb(style.focused_background_color()));
+  EXPECT_EQ(0x0060a8, Rgb(style.primary_color()));
+}
+
+TEST(RendererStyleHandlerTest, CustomColorsReplaceTheSchemeExtras) {
+  RendererStyle style;
+  RendererStyleHandler::GetDefaultRendererStyle(&style);
+
+  RendererStyleHandler::ApplyCandidateWindowCustomColors(
+      0x010203, 0x040506, 0x070809, 0x0a0b0c, 0x0d0e0f,
+      0x101112, 0x131415, 0x161718, 0x191a1b, 0x1c1d1e,
+      0x1f2021, 0x222324, 0x252627, &style);
+
+  EXPECT_EQ(0x040506, Rgb(style.focused_text_color()));
+  EXPECT_EQ(0x0a0b0c, Rgb(style.primary_color()));
+  EXPECT_EQ(0x131415, Rgb(style.ai_label_background_color()));
+  EXPECT_EQ(0x1f2021, Rgb(style.divider_color()));
+  // The built-in scrollbar indicator is translucent; a custom colour is not.
+  EXPECT_DOUBLE_EQ(1.0, style.scrollbar_indicator_color().a());
 }
 
 TEST(RendererStyleHandlerTest, SetRendererWindowStylesSeparatesSuggestion) {

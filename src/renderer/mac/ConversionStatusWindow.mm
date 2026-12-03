@@ -7,9 +7,14 @@
 
 #include "config/config_handler.h"
 #include "protocol/renderer_command.pb.h"
+#include "protocol/renderer_style.pb.h"
+#include "renderer/mac/mac_view_util.h"
+#include "renderer/renderer_material_theme.h"
+#include "renderer/renderer_style_handler.h"
 
 using mozc::renderer::ConversionDisplayStatus;
 using mozc::renderer::ConversionStatusColor;
+using mozc::renderer::ConversionStatusUsesThemeColors;
 using mozc::renderer::ConversionStatusVerticalFullLabelFontReduction;
 namespace config = mozc::config;
 namespace {
@@ -33,7 +38,11 @@ NSFont* StatusFont(
       if (selected != nil) return selected;
     }
   }
-  return [NSFont systemFontOfSize:size weight:NSFontWeightMedium];
+  // Default family: Roboto / Noto Sans JP when installed, else the system font.
+  mozc::renderer::RendererStyle::TextStyle text_style;
+  text_style.set_font_size(size);
+  text_style.set_font_weight(mozc::renderer::kMaterialMediumWeight);
+  return mozc::renderer::mac::MacViewUtil::ToNSFont(text_style);
 }
 
 NSString* Label(ConversionDisplayStatus status,
@@ -66,7 +75,8 @@ NSString* Label(ConversionDisplayStatus status,
            radius:(CGFloat)radius
       borderWidth:(CGFloat)borderWidth
         font:(NSFont*)font
-      vertical:(BOOL)vertical;
+      vertical:(BOOL)vertical
+          flat:(BOOL)flat;
 @end
 @implementation MozkeyStatusView {
   NSString* title_;
@@ -77,11 +87,12 @@ NSString* Label(ConversionDisplayStatus status,
   CGFloat borderWidth_;
   NSFont* font_;
   BOOL vertical_;
+  BOOL flat_;
 }
 - (void)configure:(NSString*)title background:(NSColor*)background
        foreground:(NSColor*)foreground border:(NSColor*)border
            radius:(CGFloat)radius borderWidth:(CGFloat)borderWidth
-         font:(NSFont*)font vertical:(BOOL)vertical {
+         font:(NSFont*)font vertical:(BOOL)vertical flat:(BOOL)flat {
   title_ = [title copy];
   background_ = background;
   foreground_ = foreground;
@@ -90,6 +101,7 @@ NSString* Label(ConversionDisplayStatus status,
   borderWidth_ = borderWidth;
   font_ = font;
   vertical_ = vertical;
+  flat_ = flat;
   [self setNeedsDisplay:YES];
 }
 - (void)drawRect:(NSRect)dirtyRect {
@@ -101,8 +113,8 @@ NSString* Label(ConversionDisplayStatus status,
       initWithStartingColor:[background_ blendedColorWithFraction:0.11
                                                        ofColor:NSColor.whiteColor]
                 endingColor:background_];
-  if (radius_ >= r.size.height / 2 &&
-      r.size.width <= r.size.height + 1) {
+  if (flat_ || (radius_ >= r.size.height / 2 &&
+                r.size.width <= r.size.height + 1)) {
     [background_ setFill];
     [path fill];
   } else {
@@ -177,7 +189,24 @@ bool ConversionStatusWindow::Update(const commands::RendererCommand& command,
   const auto& style = settings->conversion_status_indicator_style();
   if (!window_) InitWindow();
   if (!window_) return false;
+
+  // Oshiruko look: unless the user chose custom colours, the indicator is a
+  // secondaryContainer square with onSecondaryContainer text, in the same
+  // light or dark scheme as the candidate window.
+  RendererStyle candidate_style;
+  const bool has_theme =
+      ConversionStatusUsesThemeColors(style) &&
+      RendererStyleHandler::GetRendererStyle(&candidate_style) &&
+      candidate_style.has_focused_text_color();
+  const uint32_t background_rgb =
+      has_theme ? mozc::renderer::MaterialRgb(candidate_style.focused_background_color())
+                : ConversionStatusColor(state, style);
+  const uint32_t foreground_rgb =
+      has_theme ? mozc::renderer::MaterialRgb(candidate_style.focused_text_color())
+                : style.text_color();
+
   if (last_status_ == state && last_vertical_ == vertical &&
+      last_background_ == background_rgb && last_foreground_ == foreground_rgb &&
       last_style_.SerializeAsString() == style.SerializeAsString()) {
     return true;
   }
@@ -198,19 +227,23 @@ bool ConversionStatusWindow::Update(const commands::RendererCommand& command,
     NSDictionary* attrs = @{
       NSFontAttributeName: display_font,
     };
-    const CGFloat padding = display_mode == config::Config::CONVERSION_STATUS_FULL_LABEL
-                                ? 28 : 16;
+    // A symbol keeps the 22 px square unless the glyph is wider than it.
+    const CGFloat padding =
+        display_mode == config::Config::CONVERSION_STATUS_FULL_LABEL ? 28
+        : display_mode == config::Config::CONVERSION_STATUS_SYMBOL ? 6 : 16;
     w = std::min<CGFloat>(360, std::max(w,
         [displayed_title sizeWithAttributes:attrs].width + padding));
   }
   if (vertical && style.shape() != config::Config::CONVERSION_STATUS_CIRCLE) {
     h = std::clamp<CGFloat>(style.width(), 12, 240);
     w = thickness;
-    if ([displayed_title length] > 0) {
+    // One symbol keeps the square; only longer labels make it taller.
+    if ([displayed_title length] > 1) {
       const CGFloat step = std::ceil([display_font ascender] -
                                      [display_font descender] + 3);
-      const CGFloat padding = display_mode == config::Config::CONVERSION_STATUS_FULL_LABEL
-                                  ? 30 : 12;
+      const CGFloat padding =
+          display_mode == config::Config::CONVERSION_STATUS_FULL_LABEL ? 30
+          : display_mode == config::Config::CONVERSION_STATUS_SYMBOL ? 6 : 12;
       h = std::min<CGFloat>(360, std::max(h,
           [displayed_title length] * step + padding));
     }
@@ -220,10 +253,10 @@ bool ConversionStatusWindow::Update(const commands::RendererCommand& command,
       ? std::min(w, h) / 2
       : std::clamp<CGFloat>(style.corner_radius(), 0, std::min(w, h) / 2);
   [(MozkeyStatusView*)view_ configure:displayed_title
-        background:Color(ConversionStatusColor(state, style))
-        foreground:Color(style.text_color()) border:Color(style.border_color())
+        background:Color(background_rgb)
+        foreground:Color(foreground_rgb) border:Color(style.border_color())
         radius:radius borderWidth:std::clamp<CGFloat>(style.border_width(), 0, 5)
-        font:display_font vertical:vertical];
+        font:display_font vertical:vertical flat:has_theme];
   ResizeWindow(static_cast<int32_t>(std::ceil(w)),
                static_cast<int32_t>(std::ceil(h)));
   RendererStyleHandler::WindowShadowStyle shadow;
@@ -234,6 +267,8 @@ bool ConversionStatusWindow::Update(const commands::RendererCommand& command,
   SetWindowEffects(std::clamp(style.opacity_percent(), 20u, 100u), radius,
                    shadow);
   last_status_ = state;
+  last_background_ = background_rgb;
+  last_foreground_ = foreground_rgb;
   last_style_.CopyFrom(style);
   last_vertical_ = vertical;
   return true;

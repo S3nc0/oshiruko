@@ -34,6 +34,7 @@
 #include <string>
 
 #include "protocol/renderer_style.pb.h"
+#include "renderer/renderer_material_theme.h"
 
 namespace mozc {
 namespace commands {
@@ -59,10 +60,11 @@ class RendererStyleHandler {
       const commands::CandidateWindow& candidate_window);
 
   struct WindowShadowStyle {
-    uint32_t size = 12;
-    uint32_t opacity_percent = 30;
-    uint32_t angle_degrees = 45;
-    uint32_t distance = 6;
+    // Material 3 elevation 2; same as the config defaults.
+    uint32_t size = 8;
+    uint32_t opacity_percent = 20;
+    uint32_t angle_degrees = 90;
+    uint32_t distance = 2;
   };
 
   struct CandidateWindowEffectStyle {
@@ -119,8 +121,11 @@ class RendererStyleHandler {
   // 150% display design baseline and are scaled by size_percent at rendering.
   static RubyWindowStyle GetRubyWindowStyle();
 
-  // Applies candidate window theme options to the given style.
+  // Applies the built-in Material 3 theme (light or dark) to the given style.
+  // The first form uses the default green seed.
   static void ApplyCandidateWindowTheme(bool use_dark_mode,
+                                        RendererStyle* style);
+  static void ApplyCandidateWindowTheme(bool use_dark_mode, MaterialSeed seed,
                                         RendererStyle* style);
 
   // Applies custom candidate-like window colors to the given style.

@@ -6,7 +6,7 @@
 
 ### お汁粉 · A warm, private Japanese + English input method for macOS
 
-Dictionary power from **Mozc + UT**, context from a **local Zenz model**, with a **Material 3** green UI on the way.<br>
+Dictionary power from **Mozc + UT**, context from a **local Zenz model**, in a **Material 3** green window.<br>
 Everything runs on your Mac. Nothing you type leaves it.
 
 **English** · [日本語](README.ja.md)
@@ -27,7 +27,7 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 - **Knows more words**: Mozc plus the UT dictionaries (SudachiDict, names, places) and net slang. *Planned:* Wikipedia and NEologd words.
 - **Understands context**: a small AI model picks 貴社 in a job email and 汽車 in a train story.
 - **Learns your writing** *(planned)*: fine-tuned on your own reports and stories, kept only if it scores better.
-- **Looks the way you want**: a candidate window with light, dark and custom colours. *Planned:* the Material 3 design.
+- **Looks the way you want**: a Material 3 candidate window in light, dark or your own colours ([details](docs/oshiruko_appearance.md)). *Planned:* a settings page for the new options.
 - **Types English too** *(planned)*: completion, spelling fixes and next-word ideas in the same window.
 
 > The name: *oshiruko* is sweet red bean soup with mochi, a cousin of *zenzai* (ぜんざい). Zenzai is the name of the AI conversion system inside, so Oshiruko is the bowl it's served in.
@@ -41,13 +41,13 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 | **You choose** | Number keys, arrows, Tab, Enter | Space types exactly what you wrote; nothing is auto-replaced |
 | **Speed** | The normal result shows first, the AI correction follows | Completions under 10 ms |
 
-**Also working:** a usage panel, and adjustable corner radius and opacity for the candidate window.
+**Also working:** a usage panel, a conversion status indicator, and adjustable corner radius and opacity for the candidate window.
 
-**Also planned:** an "AI" label on AI-picked candidates, a mode indicator, five base colours, and an opt-in typing log for training.
+**Also planned:** an "AI" label on AI-picked candidates (drawn, but nothing marks those candidates yet), choosing among five base colours in the settings, and an opt-in typing log for training.
 
 ## How it works
 
-The full design. Today the あ path up to the committed text works; the A path, the Material 3 window and the typing log are planned.
+The full design. Today the あ path up to the committed text works; the A path and the typing log are planned.
 
 ```mermaid
 flowchart LR
@@ -134,7 +134,7 @@ Oshiruko stands on these projects; the ones marked *planned* are not used in the
 | [SymSpell](https://github.com/wolfgarbe/symspell) | English completion and spelling *(planned)* | MIT |
 | [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) | English next-word model *(planned)* | Apache 2.0 |
 | [Codixel](https://github.com/mankidev/codixel) | Pixel-art logo | MIT |
-| [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | M3 colour schemes *(planned)* | Apache 2.0 |
+| [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Generated the M3 colour schemes | Apache 2.0 |
 
 The fork keeps upstream's [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A licence for Oshiruko's own additions has not been chosen yet.
 

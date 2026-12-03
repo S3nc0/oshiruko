@@ -66,7 +66,70 @@ NSFontWeight ToNSFontWeight(int renderer_weight) {
   return NSFontWeightBlack;
 }
 
-NSFont *CreateFont(
+bool FontFamilyInstalled(NSString *family) {
+  static NSSet<NSString *> *families = nil;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    families = [NSSet setWithArray:[[NSFontManager sharedFontManager]
+                                       availableFontFamilies]];
+  });
+  return [families containsObject:family];
+}
+
+// Returns nil when |family| has no font at |size|.
+NSFont *FontForFamily(NSString *family, CGFloat size, NSFontWeight weight) {
+  NSDictionary *traits = [NSDictionary
+      dictionaryWithObject:[NSNumber numberWithDouble:weight]
+                    forKey:NSFontWeightTrait];
+  NSDictionary *attributes = [NSDictionary
+      dictionaryWithObjectsAndKeys:
+          family, NSFontFamilyAttribute,
+          traits, NSFontTraitsAttribute,
+          nil];
+  NSFontDescriptor *descriptor =
+      [NSFontDescriptor fontDescriptorWithFontAttributes:attributes];
+  NSFont *font = [NSFont fontWithDescriptor:descriptor size:size];
+  if (font != nil) {
+    return font;
+  }
+  // Preserve the selected family even when the family does not publish
+  // the requested weight through its font descriptor.
+  return [NSFont fontWithName:family size:size];
+}
+
+// The default look: Roboto for Latin text and Noto Sans JP for Japanese when
+// they are installed, otherwise the system font (SF Pro with Hiragino Sans).
+NSFont *PreferredDefaultFont(CGFloat size, NSFontWeight weight) {
+  NSString *kRoboto = @"Roboto";
+  NSString *kNotoSansJp = @"Noto Sans JP";
+  const bool has_roboto = FontFamilyInstalled(kRoboto);
+  const bool has_noto = FontFamilyInstalled(kNotoSansJp);
+  if (!has_roboto && !has_noto) {
+    return nil;
+  }
+  NSFont *font =
+      FontForFamily(has_roboto ? kRoboto : kNotoSansJp, size, weight);
+  if (font == nil || !has_roboto || !has_noto) {
+    return font;
+  }
+  // Roboto has no Japanese glyphs: send them to Noto Sans JP, not to
+  // whichever font Core Text picks first.
+  // The fallback font gets the same weight, or Japanese text would stay at
+  // Regular when Roboto is Medium.
+  NSFont *noto_font = FontForFamily(kNotoSansJp, size, weight);
+  NSFontDescriptor *noto =
+      noto_font != nil
+          ? [noto_font fontDescriptor]
+          : [NSFontDescriptor fontDescriptorWithFontAttributes:@{
+              NSFontFamilyAttribute : kNotoSansJp
+            }];
+  NSFontDescriptor *cascaded = [[font fontDescriptor]
+      fontDescriptorByAddingAttributes:@{NSFontCascadeListAttribute : @[ noto ]}];
+  NSFont *result = [NSFont fontWithDescriptor:cascaded size:size];
+  return result != nil ? result : font;
+}
+
+NSFont *CreateFontForStyle(
     const mozc::renderer::RendererStyle::TextStyle &style) {
   const CGFloat font_size =
       std::max<CGFloat>(1.0, static_cast<CGFloat>(style.font_size()));
@@ -75,28 +138,12 @@ NSFont *CreateFont(
   if (style.has_font_name() && !style.font_name().empty()) {
     NSString *family =
         [NSString stringWithUTF8String:style.font_name().c_str()];
-
-    NSDictionary *traits = [NSDictionary
-        dictionaryWithObject:[NSNumber numberWithDouble:font_weight]
-                      forKey:NSFontWeightTrait];
-    NSDictionary *attributes = [NSDictionary
-        dictionaryWithObjectsAndKeys:
-            family, NSFontFamilyAttribute,
-            traits, NSFontTraitsAttribute,
-            nil];
-
-    NSFontDescriptor *descriptor =
-        [NSFontDescriptor fontDescriptorWithFontAttributes:attributes];
-    NSFont *font =
-        [NSFont fontWithDescriptor:descriptor size:font_size];
-
+    NSFont *font = FontForFamily(family, font_size, font_weight);
     if (font != nil) {
       return font;
     }
-
-    // Preserve the selected family even when the family does not publish
-    // the requested weight through its font descriptor.
-    font = [NSFont fontWithName:family size:font_size];
+  } else {
+    NSFont *font = PreferredDefaultFont(font_size, font_weight);
     if (font != nil) {
       return font;
     }
@@ -143,11 +190,16 @@ NSColor *MacViewUtil::MacViewUtil::ToNSColor(
                                    alpha:color.a()];
 }
 
+NSFont *MacViewUtil::ToNSFont(
+    const mozc::renderer::RendererStyle::TextStyle &style) {
+  return CreateFontForStyle(style);
+}
+
 NSAttributedString *MacViewUtil::ToNSAttributedString(
     const std::string &str,
     const RendererStyle::TextStyle &style) {
   NSString *nsstr = [NSString stringWithUTF8String:str.c_str()];
-  NSFont *font = CreateFont(style);
+  NSFont *font = CreateFontForStyle(style);
 
   NSMutableDictionary *attributes =
       [NSMutableDictionary dictionaryWithObject:font
