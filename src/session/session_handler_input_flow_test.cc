@@ -43,8 +43,6 @@
 #include "absl/flags/declare.h"
 #include "absl/flags/flag.h"
 #include "absl/flags/reflection.h"
-#include "absl/log/check.h"
-#include "absl/log/log.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
@@ -196,8 +194,10 @@ TEST_P(InputFlowTest, RunsScenario) {
   ASSERT_TRUE(path.ok()) << path.status();
   handler_->ClearAll();
   InputFileStream input(*path);
+  ASSERT_TRUE(input.is_open()) << "cannot open " << *path;
   std::string line;
   int line_number = 0;
+  int executed = 0;
   while (std::getline(input, line)) {
     ++line_number;
     SCOPED_TRACE(absl::StrFormat("Scenario: %s [%s:%d]", line, *path,
@@ -206,11 +206,13 @@ TEST_P(InputFlowTest, RunsScenario) {
     if (args.empty()) {
       continue;
     }
+    ++executed;
     const absl::Status status = handler_->Eval(args);
     ASSERT_TRUE(status.ok()) << line << "\n"
                              << status.message() << "\nlast reply: "
                              << DescribeOutput(handler_->LastOutput());
   }
+  EXPECT_GE(executed, 10) << *path << " has too few commands to be a flow";
 }
 
 // With the candidate window open, the number key N moves the focus to row N of
