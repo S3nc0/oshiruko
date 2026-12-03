@@ -651,6 +651,15 @@ def _run(argv: list[str] | None = None) -> int:
     model_label = "none"
     host_load = sample_host_load(args.busy_load_threshold)
 
+    if has_next_word and not args.mock_next_word and not args.server_url and not args.model:
+        ap.error(
+            "english.tsv contains next-word rows: pass --model, --server-url, or --mock-next-word"
+        )
+
+    for out_path in (args.out, args.out_json):
+        if out_path is not None and out_path.is_file():
+            out_path.unlink()
+
     if args.mock_next_word:
         model_label = args.model_label or "MOCK local HTTP server (not a real model)"
         canned = {
@@ -671,10 +680,6 @@ def _run(argv: list[str] | None = None) -> int:
                     next_word_is_mock=True,
                 )
     elif has_next_word:
-        if not args.server_url and not args.model:
-            ap.error(
-                "english.tsv contains next-word rows: pass --model, --server-url, or --mock-next-word"
-            )
         with LlamaServerClient(
             server_url=args.server_url,
             llama_server=args.llama_server,
@@ -683,11 +688,11 @@ def _run(argv: list[str] | None = None) -> int:
             threads=args.threads,
             request_timeout_s=args.request_timeout,
         ) as client:
-            client.fetch_props()  # detects a mock marked only in /props
+            props = client.fetch_props()  # detects a mock marked only in /props
             if args.model_label:
                 model_label = args.model_label
             elif args.server_url:
-                probed = client.probe_model_name()
+                probed = client.probe_model_name(props)
                 if not probed:
                     print(
                         "ERROR: --server-url requires --model-label because GET /props did not report a model name.",

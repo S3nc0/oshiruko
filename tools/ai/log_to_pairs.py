@@ -81,10 +81,18 @@ def _should_drop_context(key: tuple[str, ...], empty_context_ratio: float) -> bo
 
 
 def _ensure_out_dir(out_dir: Path) -> None:
-    """Create out_dir (mode 0700 if newly created); never chmod existing dirs."""
-    if not out_dir.exists():
-        out_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(out_dir, 0o700)
+    """Create out_dir and any missing parent dirs with mode 0700; never chmod existing dirs."""
+    missing: list[Path] = []
+    cur = out_dir
+    while not cur.exists():
+        missing.append(cur)
+        parent = cur.parent
+        if parent == cur:
+            break
+        cur = parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(d, 0o700)
 
 
 def _write_owner_only_jsonl(

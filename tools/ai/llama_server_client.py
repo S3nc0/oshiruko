@@ -196,9 +196,12 @@ class LlamaServerClient:
             return {}
         return {}
 
-    def probe_model_name(self) -> str | None:
+    def probe_model_name(
+        self, props: dict[str, Any] | None = None
+    ) -> str | None:
         """Attempt to discover the served model name from GET /props."""
-        props = self.fetch_props()
+        if props is None:
+            props = self.fetch_props()
         if not props:
             return None
         for key in ("model_path", "model_alias", "model"):
@@ -271,8 +274,18 @@ class LlamaServerClient:
         )
         try:
             with urllib.request.urlopen(req, timeout=self._request_timeout_s) as resp:
-                parsed = json.loads(resp.read().decode("utf-8"))
-                if isinstance(parsed, dict) and parsed.get("mock") is True:
+                raw_bytes = resp.read()
+                try:
+                    parsed = json.loads(raw_bytes.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise LlamaServerGoneError(
+                        f"llama-server returned malformed JSON ({type(exc).__name__})"
+                    ) from exc
+                if not isinstance(parsed, dict):
+                    raise LlamaServerGoneError(
+                        "llama-server returned non-object JSON"
+                    )
+                if parsed.get("mock") is True:
                     self.detected_mock = True
                 self._consecutive_failures = 0
                 return parsed

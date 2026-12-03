@@ -15,12 +15,14 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 
 ### Fixed
 
+- 2026-12-04: Harden `tools/ai/` scoring and pair scripts: treat malformed JSON from `llama-server` as a fatal server error (exit 3), remove stale `--out`/`--out-json` files before scoring begins, avoid a duplicate `/props` request, include trailing-symbol counts in mock Markdown reports, parse nested `\item[...]` labels, defer raw line-number scans until an overlap is found, and apply mode `0700` to newly created parent output directories ([#11](https://github.com/S3nc0/oshiruko/pull/11)).
 - 2026-12-04: Recompile C++ code when only a header or a generated file changed. Incremental builds on macOS kept old objects, so a package could carry an old dictionary. `tools/check_incremental_build.sh` checks this in the regression run and before packaging; see [the build guide](docs/build_oshiruko_macos.md#stale-objects) ([#8](https://github.com/S3nc0/oshiruko/pull/8)).
 
 ### Added
 
-- 2026-12-03: Optional Wikipedia and NEologd dictionary, with pinned downloads, ranked low so common conversions stay the same, and a guide to the dictionaries and word lists ([#7](https://github.com/S3nc0/oshiruko/pull/7)).
+- 2026-12-04: Colab fine-tuning notebook (`tools/ai/colab/finetune_zenz.ipynb`) and helpers for Zenz Base A (`zenz-v3.1-small` safetensors) and Base B (`zenz-v3.2-small` unpacked from GGUF with a 1,000-sentence tokenizer parity check), exporting verified `Q5_K_M` GGUF files, with a [guide](docs/fine_tune_colab.md). Full training runs are still planned ([#11](https://github.com/S3nc0/oshiruko/pull/11)).
 - 2026-12-04: Opt-in typing logger that saves confirmed conversions to a local, owner-only file, with a [guide](docs/typing_logger.md) ([#9](https://github.com/S3nc0/oshiruko/pull/9)).
+- 2026-12-03: Optional Wikipedia and NEologd dictionary, with pinned downloads, ranked low so common conversions stay the same, and a guide to the dictionaries and word lists ([#7](https://github.com/S3nc0/oshiruko/pull/7)).
 - 2026-12-03: Scripts in `tools/ai/` that build training pairs and score the conversion models on local test sets, with a [guide](docs/ai_data_and_scoring.md) ([#4](https://github.com/S3nc0/oshiruko/pull/4)).
 - 2026-12-03: One regression command, `tools/run_regression.sh`, with input-flow tests and a baseline ([#3](https://github.com/S3nc0/oshiruko/pull/3)).
 - 2026-12-03: READMEs in English and Japanese, the logo and this changelog. Mozkey's README moved to `docs/upstream/` ([#2](https://github.com/S3nc0/oshiruko/pull/2)).
