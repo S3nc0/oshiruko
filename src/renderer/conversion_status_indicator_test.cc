@@ -199,6 +199,12 @@ TEST(ConversionStatusIndicatorTest, HiddenWithoutPreedit) {
   commands::Output out;
   EXPECT_EQ(ResolveConversionDisplayStatus(out), ConversionDisplayStatus::kHidden);
 }
+TEST(ConversionStatusIndicatorTest, HiddenInEnglishMode) {
+  auto out = PreeditOutput();
+  ASSERT_NE(ResolveConversionDisplayStatus(out), ConversionDisplayStatus::kHidden);
+  out.set_mode(commands::ENGLISH);
+  EXPECT_EQ(ResolveConversionDisplayStatus(out), ConversionDisplayStatus::kHidden);
+}
 TEST(ConversionStatusIndicatorTest, ReadingIsNotMozcConversion) {
   auto out = PreeditOutput();
   out.set_pre_live_conversion_reading(true);

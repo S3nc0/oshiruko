@@ -1,0 +1,201 @@
+# Copyright 2010-2021, Google Inc.
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are
+# met:
+#
+#     * Redistributions of source code must retain the above copyright
+# notice, this list of conditions and the following disclaimer.
+#     * Redistributions in binary form must reproduce the above
+# copyright notice, this list of conditions and the following disclaimer
+# in the documentation and/or other materials provided with the
+# distribution.
+#     * Neither the name of Google Inc. nor the names of its
+# contributors may be used to endorse or promote products derived from
+# this software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+# A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+# LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+# DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+load(
+    "//:build_defs.bzl",
+    "mozc_cc_library",
+    "mozc_cc_test",
+)
+
+package(default_visibility = ["//visibility:private"])
+
+mozc_cc_library(
+    name = "word_index",
+    srcs = ["word_index.cc"],
+    hdrs = ["word_index.h"],
+    visibility = ["//session:__pkg__"],
+    deps = [
+        "@com_google_absl//absl/numeric:bits",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_test(
+    name = "word_index_test",
+    size = "small",
+    srcs = ["word_index_test.cc"],
+    deps = [
+        ":word_index",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_library(
+    name = "english_engine",
+    srcs = ["english_engine.cc"],
+    hdrs = ["english_engine.h"],
+    visibility = ["//session:__pkg__"],
+    deps = [
+        ":word_index",
+        "//base:util",
+        "@com_google_absl//absl/algorithm:container",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_test(
+    name = "english_engine_test",
+    size = "small",
+    srcs = ["english_engine_test.cc"],
+    deps = [
+        ":english_engine",
+        ":word_index",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_test(
+    name = "english_engine_benchmark_test",
+    size = "small",
+    srcs = ["english_engine_benchmark_test.cc"],
+    data = ["//data/english:word_list"],
+    tags = ["manual"],
+    deps = [
+        ":english_engine",
+        ":word_index",
+        "//base:file_util",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+        "@com_google_absl//absl/container:flat_hash_set",
+        "@com_google_absl//absl/status:statusor",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_library(
+    name = "english_handler",
+    srcs = ["english_handler.cc"],
+    hdrs = ["english_handler.h"],
+    visibility = ["//session:__pkg__"],
+    deps = [
+        ":english_engine",
+        ":learned_words",
+        "//base:util",
+        "//protocol:candidate_window_cc_proto",
+        "//protocol:commands_cc_proto",
+        "@com_google_absl//absl/algorithm:container",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_test(
+    name = "english_handler_test",
+    size = "small",
+    srcs = ["english_handler_test.cc"],
+    deps = [
+        ":english_engine",
+        ":english_handler",
+        ":learned_words",
+        ":word_index",
+        "//base:file_util",
+        "//base/file:temp_dir",
+        "//protocol:candidate_window_cc_proto",
+        "//protocol:commands_cc_proto",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_library(
+    name = "english_engine_loader",
+    srcs = ["english_engine_loader.cc"],
+    hdrs = ["english_engine_loader.h"],
+    visibility = ["//session:__pkg__"],
+    deps = [
+        ":english_engine",
+        ":word_index",
+        "//base:file_stream",
+        "//base:file_util",
+        "//base:system_util",
+        "//base:thread",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/status:statusor",
+    ],
+)
+
+mozc_cc_test(
+    name = "english_engine_loader_test",
+    size = "small",
+    srcs = ["english_engine_loader_test.cc"],
+    deps = [
+        ":english_engine_loader",
+        "//base:file_util",
+        "//base/file:temp_dir",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+    ],
+)
+
+mozc_cc_library(
+    name = "learned_words",
+    srcs = ["learned_words.cc"],
+    hdrs = ["learned_words.h"],
+    visibility = ["//session:__pkg__"],
+    deps = [
+        ":word_index",
+        "//base:file_util",
+        "//base:system_util",
+        "//base:thread",
+        "//storage:encrypted_string_storage",
+        "@com_google_absl//absl/algorithm:container",
+        "@com_google_absl//absl/container:flat_hash_map",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_test(
+    name = "learned_words_test",
+    size = "small",
+    srcs = ["learned_words_test.cc"],
+    deps = [
+        ":learned_words",
+        "//base:file_util",
+        "//base:system_util",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+        "@com_google_absl//absl/status:statusor",
+        "@com_google_absl//absl/strings",
+    ],
+)

@@ -28,18 +28,20 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 - **Understands context**: a small AI model picks 貴社 in a job email and 汽車 in a train story.
 - **Learns your writing** *(planned)*: fine-tuned on your own reports and stories, kept only if it scores better.
 - **Looks the way you want**: a Material 3 candidate window in light, dark or your own colours, with five base colours, corner radius, opacity and a live preview on the Appearance page of the settings ([details](docs/oshiruko_appearance.md)).
-- **Types English too** *(planned)*: completion, spelling fixes and next-word ideas in the same window.
+- **Types English too**: completion and spelling fixes in the same window. *Planned:* next-word ideas.
 
 > The name: *oshiruko* is sweet red bean soup with mochi, a cousin of *zenzai* (ぜんざい). Zenzai is the name of the AI conversion system inside, so Oshiruko is the bowl it's served in.
 
 ## Features
 
-| | Japanese mode (あ), working | English mode (A), planned |
+| | Japanese mode (あ), working | English mode (A), working without the AI |
 | --- | --- | --- |
-| **Engine** | Mozc + UT dictionaries + your user dictionary | SymSpell word list (82,765 words) + your own words |
-| **AI** | Zenz v3.2-small picks by context (your fine-tune: planned) | SmolLM2 suggests the next word |
+| **Engine** | Mozc + UT dictionaries + your user dictionary | SymSpell word list (82,834 words) + your own words |
+| **AI** | Zenz v3.2-small picks by context (your fine-tune: planned) | SmolLM2 suggests the next word (planned) |
 | **You choose** | Number keys, arrows, Tab, Enter | Space types exactly what you wrote; nothing is auto-replaced |
 | **Speed** | The normal result shows first, the AI correction follows | Completions under 10 ms |
+
+**English mode** replaces direct input in "A". Letters are underlined until you commit the word; Tab or ↓ enters the list. Terminals, VS Code and Xcode keep direct input by default, and the setting `english_suggestions` turns English mode off everywhere. It can also put the words you use often first (`english_learn_words`, off by default). These settings have no settings page yet. The word list is an optional build step ([details](docs/build_oshiruko_macos.md)).
 
 **Also working:** a usage panel, a conversion status indicator, adjustable corner radius and opacity for the candidate window, and an opt-in [typing log](docs/typing_logger.md) for training.
 
@@ -47,7 +49,7 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 
 ## How it works
 
-The full design. Today the あ path up to the committed text and the typing log work; the A path is planned.
+The full design. Today the あ path and the A path up to the committed text, and the typing log, work; SmolLM2 is planned.
 
 ```mermaid
 flowchart LR
@@ -80,7 +82,7 @@ Training runs on Google Colab with [tools/ai/colab/finetune_zenz.ipynb](tools/ai
 - [x] Material 3 green design (candidate window, settings, tokens)
 - [x] Opt-in typing logger
 - [x] **A** · Fork Mozkey, build, rename to Oshiruko, test baseline
-- [ ] **B** · English engine, M3 renderer, UT dictionaries, training-data tools
+- [x] **B** · English engine, M3 renderer, UT dictionaries, training-data tools
 - [ ] **C** · AI next-word, settings page, Colab fine-tunes
 - [ ] **D** · Model comparison, reviews, first release on your Mac
 
@@ -105,6 +107,7 @@ oshiruko/
 ├── docs/           build guide, plus the docs that came with Mozc and Mozkey
 │   └── upstream/   Mozkey's own README
 ├── src/            the input method (Mozc + Mozkey code, Bazel workspace)
+│   ├── english/    English mode: completion, spelling and key handling
 │   ├── gui/        settings, dictionary tool and other dialogs
 │   ├── mac/        macOS app, installer, uninstaller and Zenz runtime
 │   └── renderer/   candidate window
@@ -117,6 +120,7 @@ Inside `src/`, files, bundle IDs and install paths keep their Mozc names, so tha
 ## Privacy
 
 - Conversion and AI run on your Mac. No network calls while typing.
+- English typing is not logged. In "A", every key goes to the converter process on your Mac and is kept in memory only, except in password fields, during Secure Event Input, in the listed apps and with the setting off. Learning your English words is off until you turn it on. It keeps single words and their counts in an encrypted file on your Mac, and nothing from incognito mode or password fields. Clearing the history deletes it.
 - The typing log is off until you turn it on and stays on your Mac. It skips incognito mode, password fields, emails, long numbers and ASCII-only text; [the guide](docs/typing_logger.md) lists the exact rules and limits.
 - Only cleaned training pairs (`train.jsonl` and `check.jsonl`) go to Colab, never raw logs or your writing folder; delete them from Drive after downloading the `.gguf`.
 - Generated dictionaries, models, logs and your corpus are never pushed to GitHub.
@@ -131,7 +135,7 @@ Oshiruko stands on these projects; the ones marked *planned* are not used in the
 | [Mozkey](https://github.com/koyasi777/mozkey) | Mozc + Zenz on macOS, base of the fork ([its README](docs/upstream/README.mozkey.md)) | See its LICENSE |
 | [merge-ut-dictionaries](https://github.com/utuhiro78/merge-ut-dictionaries) | UT dictionaries | Apache 2.0 (code), mixed (data) |
 | [Zenz](https://huggingface.co/Miwa-Keita) | Japanese AI models | CC BY-SA 4.0 |
-| [SymSpell](https://github.com/wolfgarbe/symspell) | English completion and spelling *(planned)* | MIT |
+| [SymSpell](https://github.com/wolfgarbe/symspell) | Word list and algorithm for English completion and spelling | MIT |
 | [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) | English next-word model *(planned)* | Apache 2.0 |
 | [Codixel](https://github.com/mankidev/codixel) | Pixel-art logo | MIT |
 | [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Generated the M3 colour schemes | Apache 2.0 |

@@ -84,3 +84,10 @@ notes.
 * Pinned revision and archive hash: recorded in `tools/dictionary/locks/oshiruko_ut_sources.json`.
 * Used for: optional local jawiki + neologd dictionary (`tools/dictionary/prepare_oshiruko_ut.sh`). Not committed; personal use only.
 * License note: Apache License 2.0 (`mecab-ipadic-NEologd` `COPYING`), plus five upstream data notices: Hatena Keyword list (personal, hobby and academic use only; commercial use requires Hatena's approval; archived terms, live page gone), Japan Post postal-code data (no copyright claimed, as quoted in `COPYING`), station-name list by スナフキん (copyright retained, free use, no liability, as quoted in `COPYING`; original page is 404), personal-name entries by Taku Kudo (工藤拓), and web-crawled surface/reading pairs. See `src/data/installer/DICTIONARY_NOTICES.md` and `docs/dictionaries.md`.
+
+### SymSpell English word list (optional)
+
+* Source: [https://github.com/wolfgarbe/SymSpell](https://github.com/wolfgarbe/SymSpell)
+* Pinned revision, size and hash: recorded in `tools/english/prepare_word_list.sh`.
+* Used for: completion and spelling fixes in English mode. Not committed; personal use only. The spelling code in `src/english/` is Oshiruko's own and follows SymSpell's Symmetric Delete idea.
+* License note: MIT (SymSpell); word list from Google Books Ngram data (CC BY 3.0) and SCOWL (own notices). See `src/data/installer/DICTIONARY_NOTICES.md`.

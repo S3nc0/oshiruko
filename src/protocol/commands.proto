@@ -55,6 +55,9 @@ enum CompositionMode {
   FULL_ASCII = 4;
   HALF_KATAKANA = 5;
   NUM_OF_COMPOSITIONS = 6;
+  // Oshiruko: English mode (src/english). The number is far from upstream's.
+  // Only the macOS client selects it. NUM_OF_COMPOSITIONS does not count it.
+  ENGLISH = 5150;
 }
 
 message KeyEvent {
@@ -592,6 +595,11 @@ message Context {
 
   // Repeated fields to be used for experimental features.
   repeated string experimental_features = 100;
+
+  // Oshiruko, English mode: the cursor is directly behind a letter, so a key
+  // edits a word instead of starting one. The client sends only this answer,
+  // never the text it looked at.
+  optional bool cursor_behind_letter = 5150 [default = false];
 }
 
 // Clients' capability.
@@ -1598,6 +1606,14 @@ message Output {
     CONFIG_UPDATE_UNKNOWN = 3;
   }
   optional ConfigUpdateResult config_update_result = 35;
+
+  // Oshiruko fields use 5150 and up, far from upstream's numbers.
+  //
+  // English mode: insert `result`, update the preedit, then let the application
+  // handle the key as if the input method had not taken it. Only set together
+  // with consumed = true, because clients ignore the rest of an unconsumed
+  // output.
+  optional bool pass_key_to_application = 5150 [default = false];
 
   reserved 19;  // Deprecated storage_entry
   reserved 20;  // Deprecated cloud_sync_status

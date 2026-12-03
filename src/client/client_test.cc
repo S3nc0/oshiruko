@@ -42,8 +42,10 @@
 #include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
 #include "base/const.h"
+#include "base/file_util.h"
 #include "base/number_util.h"
 #include "base/strings/assign.h"
+#include "base/system_util.h"
 #include "base/version.h"
 #include "client/character_renderability.h"
 #include "client/client_interface.h"
@@ -70,6 +72,7 @@ class ClientTestPeer : public testing::TestPeer<Client> {
 
   PEER_METHOD(GetHistoryInputs);
   PEER_METHOD(CreateSession);
+  PEER_METHOD(DumpHistorySnapshot);
 };
 
 namespace {
@@ -1198,6 +1201,46 @@ class SessionPlaybackTest : public ::testing::Test {
   std::unique_ptr<Client> client_;
   SessionPlaybackTestServerLauncher* server_launcher_;
 };
+
+// The crash dump must not write down English typing.
+TEST_F(ClientTest, HistorySnapshotLeavesOutEnglishTyping) {
+  const std::string path = FileUtil::JoinPath(
+      SystemUtil::GetUserProfileDirectory(), "snapshot_test.log");
+  const int mock_id = 123;
+  ASSERT_TRUE(SetupConnection(mock_id));
+  const auto send = [&](commands::CompositionMode mode, bool commit = false) {
+    commands::KeyEvent key;
+    key.set_key_code('a');
+    key.set_mode(mode);
+    commands::Output mock_output;
+    mock_output.set_id(mock_id);
+    mock_output.set_consumed(true);
+    mock_output.set_mode(mode);
+    if (commit) {
+      mock_output.mutable_result()->set_type(commands::Result::STRING);
+      mock_output.mutable_result()->set_value("a");
+    }
+    SetMockOutput(mock_output);
+    commands::Output output;
+    ASSERT_TRUE(client_->SendKey(key, &output));
+  };
+  ClientTestPeer peer(*client_);
+
+  send(commands::ENGLISH);
+  peer.DumpHistorySnapshot("snapshot_test.log", "test");
+  EXPECT_FALSE(FileUtil::FileExists(path).ok());
+
+  // The English keys are still in the history after the switch.
+  send(commands::HIRAGANA);
+  peer.DumpHistorySnapshot("snapshot_test.log", "test");
+  EXPECT_FALSE(FileUtil::FileExists(path).ok());
+
+  // A committed text starts a new history.
+  send(commands::HIRAGANA, /*commit=*/true);
+  send(commands::HIRAGANA);
+  peer.DumpHistorySnapshot("snapshot_test.log", "test");
+  EXPECT_TRUE(FileUtil::FileExists(path).ok());
+}
 
 // b/2797557
 TEST_F(SessionPlaybackTest, PushAndResetHistoryWithNoModeTest) {

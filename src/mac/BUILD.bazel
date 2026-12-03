@@ -94,6 +94,7 @@ mozc_macos_application(
         },
         # prod_macos also refers to oss_macos settings.
         oss_macos = {
+            "//data/english:word_list": "Resources/English",
             "//gui/about_dialog:about_dialog_macos": "Resources",
             "//gui/config_dialog:config_dialog_macos": "Resources",
             "//gui/dictionary_tool:dictionary_tool_macos": "Resources",

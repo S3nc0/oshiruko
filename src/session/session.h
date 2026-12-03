@@ -46,6 +46,7 @@
 #include "composer/composer.h"
 #include "composer/table.h"
 #include "engine/engine_interface.h"
+#include "english/english_handler.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "session/ime_context.h"
@@ -988,6 +989,19 @@ class Session {
 
   // Commits the raw text of the composition.
   bool CommitRawText(commands::Command* command);
+
+  // English mode, see session_english.cc.
+  bool WantsEnglishMode(const mozc::commands::Command& command) const;
+  void EnterEnglishMode(mozc::commands::Output* output);
+  // Counts the word of the last commit if the settings allow it.
+  void LearnEnglishWord(const mozc::commands::Input& input);
+  bool RunOutsideEnglishMode(mozc::commands::Command* command);
+  bool SendKeyEnglish(mozc::commands::Command* command);
+  bool TestSendKeyEnglish(mozc::commands::Command* command) const;
+  bool SendCommandEnglish(mozc::commands::Command* command);
+
+  // Exists only in English mode; the state of context_ is then DIRECT.
+  std::unique_ptr<english::EnglishHandler> english_;
 };
 
 }  // namespace session

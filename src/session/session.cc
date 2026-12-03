@@ -2186,6 +2186,9 @@ bool Session::SendCommand(commands::Command* command) {
   if (!command->input().has_command()) {
     return false;
   }
+  if (WantsEnglishMode(*command)) {
+    return SendCommandEnglish(command);
+  }
   TransformInput(command->mutable_input());
 
   const commands::SessionCommand& session_command = command->input().command();
@@ -2373,6 +2376,9 @@ bool Session::SendCommand(commands::Command* command) {
 bool Session::TestSendKey(commands::Command* command) {
   UpdateTime();
   UpdatePreferences(command);
+  if (WantsEnglishMode(*command)) {
+    return TestSendKeyEnglish(command);
+  }
   TransformInput(command->mutable_input());
 
   if (context_->state() == ImeContext::NONE) {
@@ -2512,6 +2518,9 @@ bool Session::SendKey(commands::Command* command) {
   command_sequence_waits_for_reconversion_ = false;
   UpdateTime();
   UpdatePreferences(command);
+  if (WantsEnglishMode(*command)) {
+    return SendKeyEnglish(command);
+  }
   TransformInput(command->mutable_input());
   // To support indirect IME on/off by using KeyEvent::activated, use effective
   // state instead of directly using context_->state().
@@ -11389,7 +11398,8 @@ void Session::OutputMode(commands::Command* command) const {
   commands::Output* output = command->mutable_output();
   commands::Status* status = output->mutable_status();
   if (context_->state() == ImeContext::DIRECT) {
-    output->set_mode(commands::DIRECT);
+    output->set_mode(english_ != nullptr ? commands::ENGLISH
+                                         : commands::DIRECT);
     status->set_activated(false);
   } else {
     output->set_mode(mode);

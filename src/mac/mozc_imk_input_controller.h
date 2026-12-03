@@ -109,6 +109,8 @@
   bool suppressLiveConversion_;
   /** True when live conversion is enabled for this input session. */
   bool useLiveConversion_;
+  /** True when "A" means English mode in the current application. */
+  bool useEnglishMode_;
   /** True when the current config enables the independent status overlay. */
   bool useConversionStatusIndicator_;
   /** True when a Zenz context-length preflight is useful for this config. */
@@ -141,6 +143,7 @@
 @property(readwrite, assign) NSRange replacementRange;
 @property(readwrite, retain) id imkClientForTest;
 @property(readwrite, assign) bool useLiveConversionForTest;
+@property(readwrite, assign) bool useEnglishModeForTest;
 @property(readwrite, assign) bool useZenzContextAcquisitionForTest;
 @property(readwrite, assign) int secureEventInputStateForTest;
 
@@ -219,6 +222,13 @@
  * @param url The URL information.
  */
 - (void)openLink:(NSURL *)url;
+
+/** Applies the input source that the user chose in the menu bar or with a key.
+ *
+ * @param value The input mode identifier, such as "com.apple.inputmethod.Roman".
+ * @param sender The sender of this request.
+ */
+- (void)selectInputModeWithValue:(id)value client:(id)sender;
 
 /** Switches to a new mode and sync the current mode with the converter.
  *

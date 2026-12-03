@@ -20,6 +20,7 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 
 ### Added
 
+- 2026-12-04: English mode in the "A" input source: completion and spelling fixes from a pinned word list, with Space always committing exactly what was typed. It replaces direct input unless `english_suggestions` is off; terminals, VS Code and Xcode keep direct input. Learning your own words is off by default (`english_learn_words`). See the [design note](docs/design/english-mode.md). The settings have no settings page yet ([#12](https://github.com/S3nc0/oshiruko/pull/12)).
 - 2026-12-04: Colab fine-tuning notebook (`tools/ai/colab/finetune_zenz.ipynb`) and helpers for Zenz Base A (`zenz-v3.1-small` safetensors) and Base B (`zenz-v3.2-small` unpacked from GGUF with a 1,000-sentence tokenizer parity check), exporting verified `Q5_K_M` GGUF files, with a [guide](docs/fine_tune_colab.md). Full training runs are still planned ([#11](https://github.com/S3nc0/oshiruko/pull/11)).
 - 2026-12-04: Opt-in typing logger that saves confirmed conversions to a local, owner-only file, with a [guide](docs/typing_logger.md) ([#9](https://github.com/S3nc0/oshiruko/pull/9)).
 - 2026-12-03: Optional Wikipedia and NEologd dictionary, with pinned downloads, ranked low so common conversions stay the same, and a guide to the dictionaries and word lists ([#7](https://github.com/S3nc0/oshiruko/pull/7)).
