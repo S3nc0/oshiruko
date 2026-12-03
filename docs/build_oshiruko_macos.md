@@ -60,6 +60,11 @@ The result is `src/bazel-bin/mac/Mozc.pkg`, about 136 MB. Do not commit it.
     (`merge-ut-source.json`, `dic-nico-intersection-pixiv-source.json`), which
     the build does not use.
 
+## Test
+
+`tools/run_regression.sh` runs the whole test suite after the dictionary and Qt
+steps above. See [the test guide](test_oshiruko_macos.md).
+
 ## arm64 only
 
 `Mozc.app` and the converter contain only arm64 code, so this package does not

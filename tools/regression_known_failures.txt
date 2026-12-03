@@ -1,0 +1,4 @@
+# Bazel test targets that fail on the unchanged fork, one per line:
+#   //package:target   short reason (the error is in the A3 report)
+# They still run. The suite fails if one of them starts passing, so remove
+# the line when that happens. Do not add a target here to make a run green.
