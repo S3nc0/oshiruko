@@ -192,7 +192,10 @@ mozc_cc_library(
     name = "ipc_test_util",
     srcs = ["ipc_test_util.cc"],
     hdrs = ["ipc_test_util.h"],
-    visibility = ["//renderer:__subpackages__"],
+    visibility = [
+        "//renderer:__subpackages__",
+        "//session:__pkg__",
+    ],
     deps = [
         ":ipc",
         "@com_google_absl//absl/log:check",

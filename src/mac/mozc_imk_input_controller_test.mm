@@ -1756,5 +1756,273 @@ TEST_F(MozcImkInputControllerTest, fillSurroundingContext) {
   EXPECT_EQ([mock_client_ getCounter:"markedRange"], 0);
 }
 
+// English mode.
+
+BOOL SendLetter(NSString *characters, MozcImkInputController *controller, MockClient *client,
+                NSEventModifierFlags flags = 0) {
+  NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:flags
+                                   timestamp:0
+                                windowNumber:0
+                                     context:nil
+                                  characters:characters
+                 charactersIgnoringModifiers:characters
+                                   isARepeat:NO
+                                     keyCode:kVK_ANSI_A];
+  return [controller handleEvent:event client:client];
+}
+
+commands::Output EnglishOutput(absl::string_view typed) {
+  commands::Output output;
+  output.set_consumed(true);
+  output.set_mode(commands::ENGLISH);
+  if (!typed.empty()) {
+    commands::Preedit::Segment *segment = output.mutable_preedit()->add_segment();
+    segment->set_annotation(commands::Preedit::Segment::UNDERLINE);
+    segment->set_key(typed);
+    segment->set_value(typed);
+    segment->set_value_length(typed.size());
+    output.mutable_preedit()->set_cursor(typed.size());
+  }
+  return output;
+}
+
+TEST_F(MozcImkInputControllerTest, EnglishSettingAndAppList) {
+  struct TestCase {
+    bool suggestions;
+    const char *apps;
+    bool expected;
+  };
+  const TestCase cases[] = {
+      {true, "", true},
+      {false, "", false},
+      {true, "com.example.Other\n com.google.exampleBundle \n", false},
+      {true, "com.google.exampleBundle2\ncom.google", true},
+  };
+  for (const TestCase &test : cases) {
+    SCOPED_TRACE(test.apps);
+    config::Config config;
+    config.set_english_suggestions(test.suggestions);
+    config.set_english_direct_input_apps(test.apps);
+    EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull()))
+        .WillOnce(DoAll(SetArgPointee<0>(config), Return(true)));
+    [controller_ handleConfig];
+    EXPECT_EQ(controller_.useEnglishModeForTest, test.expected);
+  }
+}
+
+// With the setting off, no key may reach the converter in "A".
+TEST_F(MozcImkInputControllerTest, EnglishSuggestionsOffSendsNothing) {
+  config::Config config;
+  config.set_english_suggestions(false);
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull()))
+      .WillRepeatedly(DoAll(SetArgPointee<0>(config), Return(true)));
+  EXPECT_CALL(*mock_mozc_client_, IsDirectModeCommand(_)).WillRepeatedly(Return(false));
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+
+  [controller_ selectInputModeWithValue:@"com.apple.inputmethod.Roman" client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 0);
+}
+
+TEST_F(MozcImkInputControllerTest, SelectingRomanStartsEnglishMode) {
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull()))
+      .WillRepeatedly(DoAll(SetArgPointee<0>(config::Config()), Return(true)));
+  commands::SessionCommand command;
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SaveArg<0>(&command), SetArgPointee<2>(EnglishOutput("")), Return(true)));
+
+  [controller_ selectInputModeWithValue:@"com.apple.inputmethod.Roman" client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_THAT(command, Type(commands::SessionCommand::SWITCH_COMPOSITION_MODE));
+  EXPECT_THAT(command, CompositionMode(commands::ENGLISH));
+}
+
+TEST_F(MozcImkInputControllerTest, EisuKeyStartsEnglishMode) {
+  controller_.useEnglishModeForTest = true;
+  controller_.mode = commands::HIRAGANA;
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  EXPECT_TRUE(SendKeyEvent(kVK_JIS_Eisu, controller_, mock_client_));
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_EQ(mock_client_.selectedMode, "com.apple.inputmethod.Roman");
+}
+
+// As today: inside a composition the key only switches the letters.
+TEST_F(MozcImkInputControllerTest, EisuKeyInsideJapaneseComposition) {
+  controller_.useEnglishModeForTest = true;
+  controller_.mode = commands::HIRAGANA;
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::HALF_ASCII), _,
+                                                         NotNull()))
+      .WillOnce(Return(true));
+  EXPECT_TRUE(SendKeyEvent(kVK_JIS_Eisu, controller_, mock_client_));
+  EXPECT_EQ(controller_.mode, commands::HALF_ASCII);
+}
+
+TEST_F(MozcImkInputControllerTest, EnglishLetterSendsOnlyOneBit) {
+  controller_.useEnglishModeForTest = true;
+  controller_.mode = commands::ENGLISH;
+  [mock_client_ setAttributedString:[[NSAttributedString alloc] initWithString:@"ab cdは"]];
+  commands::KeyEvent key;
+  commands::Context context;
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillRepeatedly(DoAll(SaveArg<0>(&key), SaveArg<1>(&context),
+                            SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  struct TestCase {
+    NSUInteger cursor;
+    bool behind_letter;
+  };
+  for (const TestCase &test : {TestCase{0, false}, {2, true}, {3, false}, {5, true}, {6, false}}) {
+    SCOPED_TRACE(test.cursor);
+    mock_client_.expectedRange = NSMakeRange(test.cursor, 0);
+    EXPECT_TRUE(SendLetter(@"a", controller_, mock_client_));
+    EXPECT_EQ(key.mode(), commands::ENGLISH);
+    EXPECT_EQ(key.key_code(), 'a');
+    EXPECT_FALSE(key.has_key_string());
+    commands::Context expected;
+    expected.set_cursor_behind_letter(test.behind_letter);
+    EXPECT_EQ(context.SerializeAsString(), expected.SerializeAsString());
+  }
+  // One character each, except at the start of the text.
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 4);
+
+  // Inside a word the text is not read at all.
+  [controller_ updateComposedString:&EnglishOutput("a").preedit()];
+  EXPECT_TRUE(SendLetter(@"b", controller_, mock_client_));
+  EXPECT_EQ(context.ByteSizeLong(), 0);
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 4);
+}
+
+TEST_F(MozcImkInputControllerTest, EnglishCapsLockLetter) {
+  controller_.mode = commands::ENGLISH;
+  commands::KeyEvent key;
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillRepeatedly(
+          DoAll(SaveArg<0>(&key), SetArgPointee<2>(EnglishOutput("A")), Return(true)));
+  EXPECT_TRUE(SendLetter(@"A", controller_, mock_client_, NSEventModifierFlagCapsLock));
+  EXPECT_EQ(key.key_code(), 'A');
+  EXPECT_TRUE(SendLetter(@"A", controller_, mock_client_, NSEventModifierFlagShift));
+  EXPECT_EQ(key.key_code(), 'A');
+}
+
+TEST_F(MozcImkInputControllerTest, EnglishCommitAndPassKey) {
+  controller_.mode = commands::ENGLISH;
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  commands::Output output = EnglishOutput("");
+  output.set_pass_key_to_application(true);
+  output.mutable_result()->set_type(commands::Result::STRING);
+  output.mutable_result()->set_value("abc");
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(HasSpecialKey(commands::KeyEvent::ENTER), _,
+                                                     NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(output), Return(true)));
+  EXPECT_FALSE(SendKeyEvent(kVK_Return, controller_, mock_client_));
+  EXPECT_TRUE([@"abc" isEqualToString:mock_client_.insertedText]);
+  EXPECT_EQ([[controller_ composedString:nil] length], 0);
+}
+
+// Secure input: the word is committed and the key goes past the converter.
+TEST_F(MozcImkInputControllerTest, EnglishSecureInputSendsNoKey) {
+  controller_.mode = commands::ENGLISH;
+  controller_.secureEventInputStateForTest = 1;
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
+  EXPECT_EQ([mock_client_ getCounter:"selectedRange"], 0);
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 0);
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, NotNull()))
+      .WillOnce(Return(true));
+  EXPECT_FALSE(SendLetter(@"d", controller_, mock_client_));
+  EXPECT_TRUE([@"abc" isEqualToString:mock_client_.insertedText]);
+}
+
+TEST_F(MozcImkInputControllerTest, EnglishYenKey) {
+  config::Config config;
+  config.set_yen_sign_character(config::Config::BACKSLASH);
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull()))
+      .WillRepeatedly(DoAll(SetArgPointee<0>(config), Return(true)));
+  [controller_ handleConfig];
+  controller_.mode = commands::ENGLISH;
+  commands::Output output;
+  output.set_consumed(false);
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(output), Return(true)));
+  EXPECT_TRUE(SendKeyEvent(kVK_JIS_Yen, controller_, mock_client_));
+  EXPECT_TRUE([@"\\" isEqualToString:mock_client_.insertedText]);
+}
+
+// The list has no focus at first, and live conversion hides such lists in
+// Japanese mode only.
+TEST_F(MozcImkInputControllerTest, EnglishListIsShownWithLiveConversionOn) {
+  controller_.useLiveConversionForTest = true;
+  commands::Output output = EnglishOutput("th");
+  commands::CandidateWindow *window = output.mutable_candidate_window();
+  window->set_category(commands::SUGGESTION);
+  window->set_size(1);
+  window->set_position(0);
+  window->add_candidate()->set_value("the");
+  mock_client_.expectedCursor = NSMakeRect(50, 50, 1, 10);
+  mock_client_.expectedAttributes =
+      @{@"IMKBaseline" : [NSValue valueWithPoint:NSMakePoint(50, 718)]};
+  [controller_ updateCandidates:&output];
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+  EXPECT_TRUE(controller_.rendererCommand.visible());
+
+  // Without a list there is nothing to show, also no conversion status.
+  output.clear_candidate_window();
+  [controller_ updateCandidates:&output];
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+  EXPECT_FALSE(controller_.rendererCommand.visible());
+}
+
+// A converter that does not answer must not lose the typed word.
+TEST_F(MozcImkInputControllerTest, EnglishWordIsKeptWhenTurningOffFails) {
+  controller_.mode = commands::ENGLISH;
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  EXPECT_CALL(*mock_mozc_client_,
+              SendKeyWithContext(HasSpecialKey(commands::KeyEvent::OFF), _, NotNull()))
+      .WillOnce(Return(false));
+  [controller_ switchMode:commands::DIRECT client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 1);
+  EXPECT_TRUE([@"abc" isEqualToString:mock_client_.insertedText]);
+  EXPECT_EQ([[controller_ composedString:nil] length], 0);
+}
+
+// Japanese mode is unchanged: its preedit may show a candidate nobody chose.
+TEST_F(MozcImkInputControllerTest, JapanesePreeditIsDroppedWhenTurningOffFails) {
+  controller_.mode = commands::HIRAGANA;
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  EXPECT_CALL(*mock_mozc_client_,
+              SendKeyWithContext(HasSpecialKey(commands::KeyEvent::OFF), _, NotNull()))
+      .WillOnce(Return(false));
+  [controller_ switchMode:commands::DIRECT client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+  EXPECT_EQ([[controller_ composedString:nil] length], 0);
+}
+
+TEST_F(MozcImkInputControllerTest, JapaneseTurnedOffByKeyStartsEnglishMode) {
+  controller_.useEnglishModeForTest = true;
+  controller_.mode = commands::HIRAGANA;
+  commands::Output output;
+  output.set_consumed(true);
+  output.set_mode(commands::DIRECT);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  [controller_ processOutput:&output client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+}
+
 }  // namespace
 }  // namespace mozc

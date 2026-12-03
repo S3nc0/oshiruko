@@ -37,6 +37,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -55,6 +56,8 @@
 #include "mac/zenz_context_acquisition.h"
 
 #include "absl/log/log.h"
+#include "absl/strings/ascii.h"
+#include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
 #include "base/const.h"
 #include "base/mac/mac_process.h"
@@ -145,6 +148,7 @@ CompositionMode GetCompositionMode(absl::string_view mode_id) {
 absl::string_view GetModeId(CompositionMode mode) {
   switch (mode) {
     case mozc::commands::DIRECT:
+    case mozc::commands::ENGLISH:
     case mozc::commands::HALF_ASCII:
       return kRomanModeId;
     case mozc::commands::FULL_KATAKANA:
@@ -201,6 +205,17 @@ bool CanSurroundingText(absl::string_view bundle_id) {
   return bundle_id != "com.evernote.Evernote";
 }
 
+// Whether |apps|, bundle identifiers separated by newlines, names |bundle_id|.
+bool IsEnglishDirectInputApp(absl::string_view apps, absl::string_view bundle_id) {
+  for (absl::string_view app : absl::StrSplit(apps, '\n')) {
+    app = absl::StripAsciiWhitespace(app);
+    if (!app.empty() && app == bundle_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool HasLiveConversionReading(const Output &output) {
   return output.has_preedit() &&
          (output.live_conversion() || output.pre_live_conversion_reading());
@@ -209,7 +224,7 @@ bool HasLiveConversionReading(const Output &output) {
 bool ShouldDisplayRendererForOutput(const Output &output,
                                     bool show_conversion_status_indicator) {
   const bool status_visible = show_conversion_status_indicator &&
-      output.has_preedit() && output.preedit().segment_size() > 0;
+      output.mode() != mozc::commands::ENGLISH && output.has_preedit() && output.preedit().segment_size() > 0;
   return (output.has_candidate_window() &&
           output.candidate_window().candidate_size() > 0) ||
          HasLiveConversionReading(output) || status_visible;
@@ -218,6 +233,8 @@ bool ShouldDisplayRendererForOutput(const Output &output,
 bool ShouldSuppressCandidateWindowForLiveConversion(
     const Output &output, bool use_live_conversion) {
   if (!use_live_conversion ||
+      // English mode has no live conversion; its list starts without a focus.
+      output.mode() == mozc::commands::ENGLISH ||
       !output.has_candidate_window() ||
       output.candidate_window().candidate_size() == 0 ||
       output.live_conversion()) {
@@ -324,6 +341,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 @synthesize replacementRange = replacementRange_;
 @synthesize imkClientForTest = imkClientForTest_;
 @synthesize useLiveConversionForTest = useLiveConversion_;
+@synthesize useEnglishModeForTest = useEnglishMode_;
 @synthesize useZenzContextAcquisitionForTest = useZenzContextAcquisition_;
 @synthesize secureEventInputStateForTest = secureEventInputStateForTest_;
 - (mozc::client::ClientInterface *)mozcClient {
@@ -370,6 +388,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   hasLiveConversionAnchorLeft_ = false;
   suppressLiveConversion_ = false;
   useLiveConversion_ = false;
+  useEnglishMode_ = false;
   useConversionStatusIndicator_ = false;
   useZenzContextAcquisition_ = false;
   secureEventInputStateForTest_ = (server == nil) ? 0 : -1;
@@ -449,6 +468,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     mozcRenderer_->ExecCommand(rendererCommand_);
   }
   [self handleConfig];
+  if (mode_ == mozc::commands::ENGLISH && !useEnglishMode_) {
+    // English suggestions were turned off in the meantime.
+    [self switchMode:mozc::commands::DIRECT client:sender];
+  }
 
   // Sets this controller as the active controller to receive messages from the renderer process.
   [gRendererReceiver setCurrentController:self];
@@ -495,19 +518,28 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     return;
   }
 
-  CompositionMode new_mode = [value isKindOfClass:[NSString class]]
-                                 ? GetCompositionMode([value UTF8String])
-                                 : mozc::commands::DIRECT;
-  if (new_mode == mozc::commands::HALF_ASCII && [composedString_ length] == 0) {
-    new_mode = mozc::commands::DIRECT;
-  }
-
-  [self switchMode:new_mode client:sender];
-  [self handleConfig];
+  [self selectInputModeWithValue:value client:sender];
   [super setValue:value forTag:tag client:sender];
 }
 
 #pragma mark internal methods
+
+// The input source chosen in the menu bar or with a key.
+- (void)selectInputModeWithValue:(id)value client:(id)sender {
+  CompositionMode new_mode = [value isKindOfClass:[NSString class]]
+                                 ? GetCompositionMode([value UTF8String])
+                                 : mozc::commands::DIRECT;
+  if (new_mode == mozc::commands::HALF_ASCII) {
+    new_mode = [self romanMode];
+  }
+
+  [self switchMode:new_mode client:sender];
+  [self handleConfig];
+  // The settings may have changed, or were not known before.
+  if (mode_ == mozc::commands::DIRECT || mode_ == mozc::commands::ENGLISH) {
+    [self switchMode:[self directOrEnglishMode] client:sender];
+  }
+}
 
 - (void)handleConfig {
   // Get the config and set client-side behaviors
@@ -526,6 +558,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   useLiveConversion_ =
       config.use_live_conversion() && !suppressLiveConversion_;
   useConversionStatusIndicator_ = config.show_conversion_status_indicator();
+  useEnglishMode_ = config.english_suggestions() &&
+                    !IsEnglishDirectInputApp(config.english_direct_input_apps(), clientBundle_);
   // Avoid an extra TEST_SEND_KEY round trip for ordinary Mozc input.
   useZenzContextAcquisition_ =
       useLiveConversion_ && config.use_zenz_live_correction();
@@ -561,6 +595,45 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   mozcClient_->set_client_capability(capability);
 }
 
+// What the "A" input source means here: English mode, or plain direct input if
+// English suggestions are off or the application is on the direct input list.
+- (CompositionMode)directOrEnglishMode {
+  return useEnglishMode_ ? mozc::commands::ENGLISH : mozc::commands::DIRECT;
+}
+
+// What selecting "A" means now. Inside a Japanese composition it only switches
+// the letters to half-width ASCII.
+- (CompositionMode)romanMode {
+  if ([composedString_ length] > 0 && mode_ != mozc::commands::ENGLISH) {
+    return mozc::commands::HALF_ASCII;
+  }
+  return [self directOrEnglishMode];
+}
+
+// Leaves Japanese mode, committing its composition, and starts English mode.
+- (void)switchToEnglishMode:(id)sender {
+  SessionCommand command;
+  command.set_type(SessionCommand::SWITCH_COMPOSITION_MODE);
+  command.set_composition_mode(mozc::commands::ENGLISH);
+  Output output;
+  // Without the converter, or if it knows that the setting is off, "A" is
+  // plain direct input.
+  mode_ = mozc::commands::DIRECT;
+  if (!mozcClient_->SendCommand(command, &output)) {
+    return;
+  }
+  if (output.has_result()) {
+    [self commitText:output.result().value().c_str() client:sender];
+  }
+  if ([composedString_ length] > 0) {
+    [self updateComposedString:nullptr];
+    [self clearCandidates];
+  }
+  if (output.mode() == mozc::commands::ENGLISH) {
+    mode_ = mozc::commands::ENGLISH;
+  }
+}
+
 // Mode changes to direct and clean up the status.
 - (void)switchModeToDirect:(id)sender {
   mode_ = mozc::commands::DIRECT;
@@ -583,15 +656,28 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     return;
   }
 
+  if (new_mode == mozc::commands::ENGLISH) {
+    [self switchToEnglishMode:sender];
+    return;
+  }
+  if (mode_ == mozc::commands::ENGLISH && new_mode != mozc::commands::DIRECT) {
+    // Commits the typed word; Japanese mode then starts from direct input.
+    [self switchMode:mozc::commands::DIRECT client:sender];
+  }
+
   if (new_mode == mozc::commands::DIRECT) {
     // Turn off the IME and commit the composing text.
     DLOG(INFO) << "Mode switch: HIRAGANA, KATAKANA, etc. -> DIRECT";
     KeyEvent keyEvent;
     Output output;
     keyEvent.set_special_key(mozc::commands::KeyEvent::OFF);
-    mozcClient_->SendKey(keyEvent, &output);
+    const bool sent = mozcClient_->SendKey(keyEvent, &output);
     if (output.has_result()) {
       [self commitText:output.result().value().c_str() client:sender];
+    } else if (!sent && mode_ == mozc::commands::ENGLISH && [composedString_ length] > 0) {
+      // The converter did not answer. The English preedit is exactly the typed
+      // letters, so it is committed as the Eisu key does, not dropped.
+      [self commitText:[[composedString_ string] UTF8String] client:sender];
     }
     if ([composedString_ length] > 0) {
       [self updateComposedString:nullptr];
@@ -721,7 +807,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     return;
   }
 
-  DLOG(INFO) << output->Utf8DebugString();
+  // English mode output holds the typed word; it must not reach a log.
+  if (mode_ != mozc::commands::ENGLISH && output->mode() != mozc::commands::ENGLISH) {
+    DLOG(INFO) << output->Utf8DebugString();
+  }
   if (output->has_url()) {
     NSString *url = [NSString stringWithUTF8String:output->url().c_str()];
     [self openLink:[NSURL URLWithString:url]];
@@ -765,8 +854,15 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     // handled in the converter, but just in case.
     if (new_mode == mozc::commands::HALF_ASCII &&
         (!output->has_preedit() || output->preedit().segment_size() == 0)) {
-      new_mode = mozc::commands::DIRECT;
+      new_mode = [self directOrEnglishMode];
       [self switchMode:new_mode client:sender];
+      new_mode = mode_;
+    } else if (new_mode == mozc::commands::DIRECT && mode_ != mozc::commands::DIRECT &&
+               mode_ != mozc::commands::ENGLISH && useEnglishMode_) {
+      // Japanese mode was turned off with a key.
+      [self switchMode:mozc::commands::ENGLISH client:sender];
+      new_mode = mode_;
+      [self switchDisplayMode];
     }
     if (new_mode != mode_) {
       mode_ = new_mode;
@@ -1357,6 +1453,88 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   return IsSecureEventInputEnabled();
 }
 
+// Yen sign special hack: in direct input, backslash is sent instead of yen sign
+// for JIS yen key with no modifiers.  This behavior is based on the
+// configuration.
+- (BOOL)handleYenKeyForDirectInput:(NSEvent *)event client:(id)sender {
+  if ([event keyCode] == kVK_JIS_Yen && [event modifierFlags] == 0 &&
+      yenSignCharacter_ == mozc::config::Config::BACKSLASH) {
+    [self commitText:"\\" client:sender];
+    return YES;
+  }
+  return NO;
+}
+
+// True if the application says that the character before the cursor is a
+// letter. Reads that one character and keeps nothing of it.
+- (BOOL)isCursorBehindLetter:(id<IMKTextInput>)client {
+  if (!CanSelectedRange(clientBundle_) || !CanSurroundingText(clientBundle_)) {
+    return NO;
+  }
+  @try {
+    const NSRange selectedRange = [client selectedRange];
+    if (selectedRange.location == NSNotFound || selectedRange.location == 0) {
+      return NO;
+    }
+    NSString *before =
+        [[client attributedSubstringFromRange:NSMakeRange(selectedRange.location - 1, 1)] string];
+    return [before length] == 1 &&
+           [[NSCharacterSet letterCharacterSet] characterIsMember:[before characterAtIndex:0]] &&
+           // Japanese text has no spaces: "これはtest" starts a word.
+           [before characterAtIndex:0] < 0x2E80;
+  } @catch (NSException *exception) {
+    LOG(ERROR) << "Exception while checking the character before the cursor: "
+               << [[exception name] UTF8String];
+    return NO;
+  }
+}
+
+// English mode. Sends no surrounding text to the converter, and in a password
+// field not even the key.
+- (BOOL)handleEnglishKeyEvent:(KeyEvent *)keyEvent event:(NSEvent *)event client:(id)sender {
+  if ([self isSecureEventInputEnabledForContext]) {
+    if ([composedString_ length] > 0) {
+      // REVERT, not SUBMIT: the converter must not count this as a typed word.
+      [self commitText:[[composedString_ string] UTF8String] client:sender];
+      SessionCommand command;
+      command.set_type(SessionCommand::REVERT);
+      Output output;
+      mozcClient_->SendCommand(command, &output);
+      [self clearCandidates];
+      [self updateComposedString:nullptr];
+    }
+    return [self handleYenKeyForDirectInput:event client:sender];
+  }
+
+  // |keyEvent| ignores Caps Lock, but here the letter itself is the text.
+  NSString *characters =
+      [event type] == NSEventTypeKeyDown ? [event characters] : nil;
+  if (keyEvent->has_key_code() && keyEvent->modifier_keys_size() == 0 &&
+      [characters length] == 1 && [characters characterAtIndex:0] < 0x80 &&
+      isalpha([characters characterAtIndex:0])) {
+    keyEvent->set_key_code([characters characterAtIndex:0]);
+  }
+  // Kana typing does not exist here.
+  keyEvent->clear_key_string();
+  keyEvent->set_mode(mode_);
+
+  mozc::commands::Context context;
+  if ([composedString_ length] == 0 && keyEvent->has_key_code() && isalpha(keyEvent->key_code()) &&
+      keyEvent->modifier_keys_size() == 0) {
+    context.set_cursor_behind_letter([self isCursorBehindLetter:sender]);
+  }
+
+  Output output;
+  if (!mozcClient_->SendKeyWithContext(*keyEvent, context, &output)) {
+    return NO;
+  }
+  [self processOutput:&output client:sender];
+  if (output.consumed() && !output.pass_key_to_application()) {
+    return YES;
+  }
+  return [self handleYenKeyForDirectInput:event client:sender];
+}
+
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
   if (event == nullptr || [event isEqual:[NSNull null]]) {
     return NO;
@@ -1403,8 +1581,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
         command.set_type(SessionCommand::COMMIT_RAW_TEXT);
         [self sendCommand:command];
       }
-      CompositionMode new_mode =
-          ([composedString_ length] == 0) ? mozc::commands::DIRECT : mozc::commands::HALF_ASCII;
+      const CompositionMode new_mode = [self romanMode];
+      if (mode_ == mozc::commands::ENGLISH) {
+        [self commitComposition:sender];
+      }
       [self switchMode:new_mode client:sender];
       [self switchDisplayMode];
     }
@@ -1428,15 +1608,11 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   // If the key event is turn on event, the key event has to be sent
   // to the server anyway.
   if (mode_ == mozc::commands::DIRECT && !mozcClient_->IsDirectModeCommand(keyEvent)) {
-    // Yen sign special hack: although the current mode is DIRECT,
-    // backslash is sent instead of yen sign for JIS yen key with no
-    // modifiers.  This behavior is based on the configuration.
-    if ([event keyCode] == kVK_JIS_Yen && [event modifierFlags] == 0 &&
-        yenSignCharacter_ == mozc::config::Config::BACKSLASH) {
-      [self commitText:"\\" client:sender];
-      return YES;
-    }
-    return NO;
+    return [self handleYenKeyForDirectInput:event client:sender];
+  }
+
+  if (mode_ == mozc::commands::ENGLISH) {
+    return [self handleEnglishKeyEvent:&keyEvent event:event client:sender];
   }
 
   // Send the key event to the server actually

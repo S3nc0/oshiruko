@@ -16,6 +16,10 @@ enum class ConversionDisplayStatus { kHidden, kReading, kMozc, kZenzPending, kZe
 
 inline ConversionDisplayStatus ResolveConversionDisplayStatus(
     const commands::Output& output) {
+  // English mode has no reading and no conversion to report.
+  if (output.mode() == commands::ENGLISH) {
+    return ConversionDisplayStatus::kHidden;
+  }
   if (!output.has_preedit() || output.preedit().segment_size() == 0) {
     return ConversionDisplayStatus::kHidden;
   }

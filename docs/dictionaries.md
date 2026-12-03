@@ -1,6 +1,6 @@
 # Oshiruko Dictionaries and Word Lists
 
-This document describes the built-in UT dictionaries, Japanese user dictionaries, English word lists prepared for a planned English mode, and their licences. All generated dictionary files stay out of Git.
+This document describes the built-in UT dictionaries, Japanese user dictionaries, the English word lists of English mode, and their licences. All generated dictionary files stay out of Git.
 
 ## 1. Built-in UT dictionaries
 
@@ -62,9 +62,14 @@ To import or update it:
 1.  Open **辞書ツール** -> **管理** -> **選択した辞書にインポート...** (or **新規辞書にインポート...** on first import).
 2.  Select `~/ime/user-dicts/personal.tsv` (UTF-8).
 
-## 3. English word lists (prepared for planned English mode)
+## 3. English word lists
 
-English mode is not implemented or merged yet. The following word lists are staged under `~/ime/user-dicts/` for that planned feature:
+English mode ([design note](design/english-mode.md)) uses two lists:
+
+*   The frequency list, copied into the app. `tools/english/prepare_word_list.sh` downloads the pinned file below to `src/data/english/generated/`, which Git ignores. Without it the app builds, and English mode shows no completions or fixes.
+*   `english-personal.txt` in the profile folder (`~/Library/Application Support/Mozc/`). Put a copy of the personal list there; it is read again when its date changes and English mode starts.
+
+The source files are kept under `~/ime/user-dicts/`:
 
 *   `~/ime/user-dicts/frequency_dictionary_en_82_765.txt` — SymSpell's English frequency list (`word<SPACE>count`, lowercase terms).
     *   Pinned source: `https://raw.githubusercontent.com/wolfgarbe/SymSpell/6b8efd7d5053b68013e0193357a79011aa648ce2/SymSpell/frequency_dictionary_en_82_765.txt`
@@ -87,7 +92,7 @@ All combined dictionary builds are for **personal use only**; do not publish bui
 | `mozcdic-ut-jawiki` | [utuhiro78/mozcdic-ut-jawiki](https://github.com/utuhiro78/mozcdic-ut-jawiki) | CC BY-SA (Japanese Wikipedia; upstream `LICENSE`/`README.md` give no version number) | Optional Oshiruko UT dictionary |
 | `mozcdic-ut-neologd` | [utuhiro78/mozcdic-ut-neologd](https://github.com/utuhiro78/mozcdic-ut-neologd) | **Apache-2.0** (`mecab-ipadic-NEologd` `COPYING`), plus five upstream data notices: (1) Hatena Keyword list — **personal, hobby and academic use only** (commercial use needs Hatena's approval; archived terms, live page gone); (2) Japan Post postal-code data (no copyright claimed, as quoted in `COPYING`); (3) nationwide station-name list by スナフキん (copyright retained, free to use, no liability, as quoted in `COPYING`); (4) personal-name entries by Taku Kudo (工藤拓); (5) surface/reading pairs crawled from public web pages | Optional Oshiruko UT dictionary |
 | `UniDic-to-Mozc` | [jassdack/UniDic-to-Mozc](https://github.com/jassdack/UniDic-to-Mozc) | MIT (scripts); upstream `README.md` selects **BSD-3-Clause** (`UNIDIC_LICENSE.txt`) for the generated data from UniDic Consortium's triple licence (GPLv2 / LGPLv2.1 / BSD-3-Clause) | Japanese user dictionary |
-| SymSpell (`frequency_dictionary_en_82_765.txt`) | [wolfgarbe/SymSpell](https://github.com/wolfgarbe/SymSpell) | **MIT** (SymSpell code); per SymSpell's `README.md`, the word list is the intersection of **Google Books Ngram data** (**CC BY 3.0**) and **SCOWL** (Spell Checker Oriented Word Lists; permissive copyright/attribution licence by Kevin Atkinson verified in `scowl_v1-readme`, plus component word-list notices) | Staged for planned English mode |
+| SymSpell (`frequency_dictionary_en_82_765.txt`) | [wolfgarbe/SymSpell](https://github.com/wolfgarbe/SymSpell) | **MIT** (SymSpell code); per SymSpell's `README.md`, the word list is the intersection of **Google Books Ngram data** (**CC BY 3.0**) and **SCOWL** (Spell Checker Oriented Word Lists; permissive copyright/attribution licence by Kevin Atkinson verified in `scowl_v1-readme`, plus component word-list notices) | English mode, optional build step |
 
 ### Unverified upstream items
 

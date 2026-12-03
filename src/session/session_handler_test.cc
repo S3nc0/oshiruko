@@ -47,7 +47,9 @@
 #include "absl/time/time.h"
 #include "base/clock.h"
 #include "base/clock_mock.h"
+#include "base/file_util.h"
 #include "base/port.h"
+#include "base/system_util.h"
 #include "config/config_handler.h"
 #include "data_manager/data_manager.h"
 #include "data_manager/testing/mock_data_manager.h"
@@ -55,6 +57,7 @@
 #include "engine/engine_interface.h"
 #include "engine/engine_mock.h"
 #include "engine/mock_data_engine_factory.h"
+#include "english/learned_words.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "protocol/engine_builder.pb.h"
@@ -230,6 +233,27 @@ class SessionHandlerTest : public SessionHandlerTestBase {
   EngineReloadRequest invalid_path_request_;
   EngineReloadRequest invalid_data_request_;
 };
+
+// The learned words of English mode are saved and deleted with the history.
+TEST_F(SessionHandlerTest, LearnedEnglishWords) {
+  const std::string path = FileUtil::JoinPath(
+      SystemUtil::GetUserProfileDirectory(), "english_words_test.db");
+  english::LearnedWords words(path);
+  english::LearnedWords::SetForTesting(&words);
+  words.Learn("element", /*known=*/true);
+
+  commands::Command command;
+  command.mutable_input()->set_type(commands::Input::SYNC_DATA);
+  EXPECT_TRUE(handler_->EvalCommand(&command));
+  EXPECT_TRUE(FileUtil::FileExists(path).ok());
+
+  command.Clear();
+  command.mutable_input()->set_type(commands::Input::CLEAR_USER_HISTORY);
+  EXPECT_TRUE(handler_->EvalCommand(&command));
+  EXPECT_FALSE(FileUtil::FileExists(path).ok());
+  EXPECT_TRUE(words.Complete("").empty());
+  english::LearnedWords::SetForTesting(nullptr);
+}
 
 TEST_F(SessionHandlerTest, MaxSessionSizeTest) {
   uint32_t expected_session_created_num = 0;

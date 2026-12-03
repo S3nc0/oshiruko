@@ -116,7 +116,9 @@ lines do not change later candidates.
 
 ## Not covered yet
 
-English mode (completion, spelling, next word) and the speed benchmark need the
-code of B1 and C1. The tests for them are added with those tasks. Anything that
-needs real typing in an app (secure fields, sleep and wake, appearance) is for
-the owner.
+Next-word suggestions in English mode are not built yet; their tests come with
+that code. English mode has unit, session and controller tests in the run. Its two
+speed tests are run by hand, because a busy Mac would make them fail:
+`//english:english_engine_benchmark_test` and
+`//session:session_english_benchmark_test` (`-c opt --test_output=all`). Anything that needs real typing in
+an app (secure fields, sleep and wake, appearance) is for the owner.

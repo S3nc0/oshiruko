@@ -28,6 +28,9 @@ export SSL_CERT_FILE=/etc/ssl/cert.pem
 tools/dictionary/prepare_daily_dictionary.sh
 tools/dictionary/prepare_oshiruko_ut.sh
 
+# English word list (optional, for English mode)
+tools/english/prepare_word_list.sh
+
 # 2. Dependencies and Qt
 cd src
 python3 build_tools/update_deps.py
@@ -65,6 +68,9 @@ dictionary. Do not commit it.
     `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate`. The
     variable points it at the certificates that come with macOS; verification
     stays on. The dictionary script sets it by itself.
+*   **English word list**: the script downloads SymSpell's frequency list from a
+    pinned commit and checks its SHA-256. It is not committed. Without it the
+    build works.
 *   **Dictionary script**: follows `prepare_daily_dictionary.ps1` with the same
     pinned inputs. It does not write the two provenance files
     (`merge-ut-source.json`, `dic-nico-intersection-pixiv-source.json`), which

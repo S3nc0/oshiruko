@@ -58,6 +58,7 @@
 #include "config/config_handler.h"
 #include "engine/engine.h"
 #include "engine/engine_interface.h"
+#include "english/learned_words.h"
 #include "protocol/commands.pb.h"
 #include "protocol/dictionary_cost_limits.h"
 #include "protocol/config.pb.h"
@@ -281,6 +282,7 @@ void SessionHandler::UpdateSessions(
 bool SessionHandler::SyncData(commands::Command* command) {
   MOZC_VLOG(1) << "Syncing user data";
   engine_->Sync();
+  english::LearnedWords::Get().SaveAndWait();
   engine_->Wait();
   return true;
 }
@@ -309,6 +311,7 @@ bool SessionHandler::ReloadAndWait(commands::Command* command) {
 bool SessionHandler::ClearUserHistory(commands::Command* command) {
   MOZC_VLOG(1) << "Clearing user history";
   engine_->ClearUserHistory();
+  english::LearnedWords::Get().Clear();
   return true;
 }
 
@@ -724,6 +727,7 @@ bool SessionHandler::CreateSession(commands::Command* command) {
 bool SessionHandler::DeleteSession(commands::Command* command) {
   DeleteSessionID(command->input().id());
   engine_->Sync();
+  english::LearnedWords::Get().Save();
   return true;
 }
 
@@ -792,6 +796,7 @@ bool SessionHandler::Cleanup(commands::Command* command) {
 
   // Sync all data. This is a regression bug fix http://b/3033708
   engine_->Sync();
+  english::LearnedWords::Get().Save();
 
   // timeout is enabled.
   if (absl::GetFlag(FLAGS_timeout) > 0 &&

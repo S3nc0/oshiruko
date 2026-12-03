@@ -1,0 +1,11 @@
+package(default_visibility = ["//visibility:public"])
+
+# Downloaded by tools/english/prepare_word_list.sh and not committed. Without it
+# the build still works and English mode has no completions or fixes.
+filegroup(
+    name = "word_list",
+    srcs = glob(
+        ["generated/frequency_dictionary_en_82_765.txt"],
+        allow_empty = True,
+    ),
+)

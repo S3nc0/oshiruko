@@ -152,6 +152,19 @@ must not be redistributed.
   5. Surface/reading pairs crawled from public web documents (filtered to
      combinations of items 1–4).
 
+## English word list (optional, personal use only)
+
+Present as `Contents/Resources/English/` only if the build included it.
+
+- File: `frequency_dictionary_en_82_765.txt` from SymSpell
+  (https://github.com/wolfgarbe/SymSpell), MIT License, Copyright (c) Wolf Garbe.
+- According to SymSpell's `README.md` the list is the intersection of Google
+  Books Ngram data (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/) and
+  SCOWL, Spell Checker Oriented Word Lists, by Kevin Atkinson
+  (http://wordlist.aspell.net/), under SCOWL's own copyright notices.
+- SCOWL's full notices are not reproduced here. Add them before any
+  redistribution of a build with this list.
+
 ## Redistribution and other dependencies
 
 This file should be supplied **with the binary package**, not merely linked

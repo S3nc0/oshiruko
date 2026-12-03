@@ -31,6 +31,7 @@
 
 #include "client/client.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <ios>
@@ -244,6 +245,14 @@ void Client::DumpQueryOfDeath() {
 
 void Client::DumpHistorySnapshot(const absl::string_view filename,
                                  const absl::string_view label) const {
+  // English typing is never written to disk.
+  if (last_mode_ == commands::ENGLISH ||
+      std::any_of(history_inputs_.begin(), history_inputs_.end(),
+                  [](const commands::Input& input) {
+                    return input.key().mode() == commands::ENGLISH;
+                  })) {
+    return;
+  }
   const std::string snapshot_file =
       FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(), filename);
   // open with append mode
@@ -268,7 +277,9 @@ void Client::PlaybackHistory() {
   for (size_t i = 0; i < history_inputs_.size(); ++i) {
     history_inputs_[i].set_id(id_);
     if (!Call(history_inputs_[i], &output)) {
-      LOG(ERROR) << "playback history failed: " << history_inputs_[i];
+      // The type only: in English mode the input is a typed letter.
+      LOG(ERROR) << "playback history failed, command type: "
+                 << history_inputs_[i].type();
       break;
     }
   }

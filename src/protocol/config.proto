@@ -801,6 +801,33 @@ message Config {
   // Show the usage panel (example sentences) beside the candidate window.
   optional bool oshiruko_show_usage_panel = 5102 [default = true];
 
+  //////////////////////////////////////////////////////////////
+  //
+  // Oshiruko English mode (5150-5199).
+  //
+  // "English suggestions": the A input source uses English mode (completion
+  // and spelling fixes). Off: A is plain direct input, and its keys never reach
+  // the converter.
+  optional bool english_suggestions = 5150 [default = true];
+  // Applications that keep direct input in A even when english_suggestions is
+  // on: bundle identifiers, one per line. A string, not a repeated field, so
+  // that it can have a default and an empty list is possible.
+  optional string english_direct_input_apps = 5151 [
+    default = "com.apple.Terminal\n"
+              "com.googlecode.iterm2\n"
+              "com.mitchellh.ghostty\n"
+              "net.kovidgoyal.kitty\n"
+              "com.github.wez.wezterm\n"
+              "org.alacritty\n"
+              "dev.warp.Warp-Stable\n"
+              "com.microsoft.VSCode\n"
+              "com.apple.dt.Xcode"
+  ];
+  // Count the words that are committed in English mode and suggest them first.
+  // Keeps single words and counts only. Also follows incognito_mode and
+  // history_learning_level.
+  optional bool english_learn_words = 5152 [default = false];
+
   // Do not reuse these tags. A locally tested build assigned Ruby spacing to
   // them and could reinterpret unknown fields preserved in existing configs.
   reserved 164, 165, 166;
