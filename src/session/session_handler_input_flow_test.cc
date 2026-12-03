@@ -35,8 +35,10 @@
 // uses), not the small mock dictionary of session_handler_scenario_test.
 // The scenario syntax is the one of session_handler_tool.h.
 
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -45,11 +47,14 @@
 #include "absl/flags/reflection.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_replace.h"
+#include "absl/strings/string_view.h"
 #include "base/file_stream.h"
 #include "base/file_util.h"
+#include "base/system_util.h"
 #include "config/config_handler.h"
 #include "data_manager/data_manager.h"
 #include "engine/engine.h"
@@ -251,6 +256,129 @@ TEST_F(InputFlowBase, NumberKeyWithoutCandidateWindowTypesADigit) {
   ASSERT_TRUE(Run("SEND_KEYS\t7").ok());
   EXPECT_EQ(Preedit(), "７");
   EXPECT_FALSE(handler_->LastOutput().has_candidate_window());
+}
+
+// The opt-in typing log, from key presses to the file in the (temporary)
+// profile. The filters are tested in rewriter/typing_log_rewriter_test.cc.
+class TypingLogFlowTest : public InputFlowBase {
+ protected:
+  void SetUp() override {
+    InputFlowBase::SetUp();
+    handler_.reset();  // This fixture talks to the session handler directly.
+    auto engine = CreateOssEngine();
+    ASSERT_TRUE(engine.ok()) << engine.status();
+    client_ =
+        std::make_unique<session::SessionHandlerTool>(std::move(*engine));
+    ASSERT_TRUE(client_->CreateSession());
+    dir_ = FileUtil::JoinPath(SystemUtil::GetUserProfileDirectory(),
+                              "typing_log");
+    SetLearning(config::Config::DEFAULT_HISTORY, /*incognito=*/false);
+    SendSpecialKey(commands::KeyEvent::ON);
+  }
+
+  void TearDown() override {
+    client_.reset();
+    InputFlowBase::TearDown();
+  }
+
+  void Enable() {
+    ASSERT_TRUE(FileUtil::CreateDirectory(dir_).ok());
+    ASSERT_TRUE(
+        FileUtil::SetContents(FileUtil::JoinPath(dir_, "ENABLED"), "").ok());
+  }
+
+  void SetLearning(config::Config::HistoryLearningLevel level,
+                   bool incognito) {
+    config::Config config = config::ConfigHandler::GetCopiedConfig();
+    config.set_history_learning_level(level);
+    config.set_incognito_mode(incognito);
+    commands::Output output;
+    ASSERT_TRUE(client_->SetConfig(config, &output));
+  }
+
+  void SendSpecialKey(commands::KeyEvent::SpecialKey special,
+                      const commands::Input& option = {}) {
+    commands::KeyEvent key;
+    key.set_special_key(special);
+    ASSERT_TRUE(client_->SendKeyWithOption(key, option, &output_));
+  }
+
+  // Types "kisha", converts it and commits. `context` goes with every key.
+  void TypeKisha(const commands::Context& context = {}) {
+    commands::Input option;
+    *option.mutable_context() = context;
+    for (const char c : absl::string_view("kisha")) {
+      commands::KeyEvent key;
+      key.set_key_code(c);
+      ASSERT_TRUE(client_->SendKeyWithOption(key, option, &output_));
+    }
+    SendSpecialKey(commands::KeyEvent::SPACE, option);
+    SendSpecialKey(commands::KeyEvent::ENTER, option);
+    ASSERT_FALSE(output_.result().value().empty());
+  }
+
+  // All log files together.
+  std::string Log() const {
+    std::string log;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dir_, ec)) {
+      if (absl::StartsWith(entry.path().filename().string(), "typing-")) {
+        absl::StrAppend(
+            &log, FileUtil::GetContents(entry.path().string()).value_or("?"));
+      }
+    }
+    return log;
+  }
+
+  std::unique_ptr<session::SessionHandlerTool> client_;
+  commands::Output output_;
+  std::string dir_;
+};
+
+TEST_F(TypingLogFlowTest, OffWithoutEnabledFile) {
+  TypeKisha();
+  EXPECT_FALSE(FileUtil::FileExists(dir_).ok());
+}
+
+TEST_F(TypingLogFlowTest, LogsCommitUndoAndClear) {
+  Enable();
+  TypeKisha();
+  EXPECT_TRUE(absl::StrContains(
+      Log(), absl::StrCat("\"reading\":\"きしゃ\",\"output\":\"",
+                          output_.result().value(), "\"")))
+      << Log();
+  EXPECT_FALSE(absl::StrContains(Log(), "revert"));
+
+  ASSERT_TRUE(client_->UndoOrRewind(&output_));
+  EXPECT_TRUE(absl::StrContains(Log(), "{\"revert\":")) << Log();
+
+  ASSERT_TRUE(client_->ClearUserHistory());
+  EXPECT_EQ(Log(), "");
+}
+
+TEST_F(TypingLogFlowTest, PrivateModesWriteNothing) {
+  Enable();
+  SetLearning(config::Config::DEFAULT_HISTORY, /*incognito=*/true);
+  TypeKisha();
+  ASSERT_TRUE(client_->UndoOrRewind(&output_));
+  EXPECT_EQ(Log(), "");
+
+  ASSERT_TRUE(client_->ResetContext());
+  SetLearning(config::Config::NO_HISTORY, /*incognito=*/false);
+  TypeKisha();
+  EXPECT_EQ(Log(), "");
+
+  // What the macOS client sends while Secure Event Input is on.
+  ASSERT_TRUE(client_->ResetContext());
+  SetLearning(config::Config::DEFAULT_HISTORY, /*incognito=*/false);
+  commands::Context context;
+  context.set_input_field_type(commands::Context::PASSWORD);
+  TypeKisha(context);
+  EXPECT_EQ(Log(), "");
+
+  ASSERT_TRUE(client_->ResetContext());
+  TypeKisha();
+  EXPECT_NE(Log(), "");  // The steps above would have been logged.
 }
 
 }  // namespace

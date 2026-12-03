@@ -41,13 +41,13 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 | **You choose** | Number keys, arrows, Tab, Enter | Space types exactly what you wrote; nothing is auto-replaced |
 | **Speed** | The normal result shows first, the AI correction follows | Completions under 10 ms |
 
-**Also working:** a usage panel, a conversion status indicator, and adjustable corner radius and opacity for the candidate window.
+**Also working:** a usage panel, a conversion status indicator, adjustable corner radius and opacity for the candidate window, and an opt-in [typing log](docs/typing_logger.md) for training.
 
-**Also planned:** an "AI" label on AI-picked candidates (drawn, but nothing marks those candidates yet), choosing among five base colours in the settings, and an opt-in typing log for training.
+**Also planned:** an "AI" label on AI-picked candidates (drawn, but nothing marks those candidates yet) and choosing among five base colours in the settings.
 
 ## How it works
 
-The full design. Today the あ path up to the committed text works; the A path and the typing log are planned.
+The full design. Today the あ path up to the committed text and the typing log work; the A path is planned.
 
 ```mermaid
 flowchart LR
@@ -78,7 +78,7 @@ Training will run on Google Colab; your Mac only runs the models. A three-way te
 
 - [x] Plan, data sources and licences
 - [x] Material 3 green design (candidate window, settings, tokens)
-- [x] Opt-in typing logger (written, not yet compiled)
+- [x] Opt-in typing logger
 - [x] **A** · Fork Mozkey, build, rename to Oshiruko, test baseline
 - [ ] **B** · English engine, M3 renderer, UT dictionaries, training-data tools
 - [ ] **C** · AI next-word, settings page, Colab fine-tunes
@@ -117,7 +117,7 @@ Inside `src/`, files, bundle IDs and install paths keep their Mozc names, so tha
 ## Privacy
 
 - Conversion and AI run on your Mac. No network calls while typing.
-- Planned: the typing log will be off until you turn it on, stay on your Mac, and skip incognito mode, emails, long numbers and passwords.
+- The typing log is off until you turn it on and stays on your Mac. It skips incognito mode, password fields, emails, long numbers and ASCII-only text; [the guide](docs/typing_logger.md) lists the exact rules and limits.
 - Planned: only cleaned training pairs will ever go to Colab, never raw logs or your writing folder.
 - Generated dictionaries, models, logs and your corpus are never pushed to GitHub.
 

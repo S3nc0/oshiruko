@@ -1,0 +1,131 @@
+# Typing logger
+
+Saves every conversion you confirm (reading, result and the text before it) to a
+private file on your Mac, so that it can become training data for your own Zenz
+model.
+
+**It is off until you turn it on.** Nothing is sent anywhere.
+
+| File | What it is |
+| --- | --- |
+| `src/rewriter/typing_log_rewriter.cc` | The logger, part of the converter |
+| `tools/ai/log_to_pairs.py` | Turns the log into `train.jsonl` / `check.jsonl` training pairs |
+
+## Turn it on or off
+
+The log lives in the profile folder, `~/Library/Application Support/Mozc/`:
+
+```sh
+LOG=~/Library/Application\ Support/Mozc/typing_log
+
+mkdir -m 700 -p "$LOG" && touch "$LOG/ENABLED"   # on
+rm "$LOG/ENABLED"                                 # off
+```
+
+The switch is checked on every conversion, and again just before each line is
+written, so no restart is needed. It counts only if `ENABLED` is a regular file
+(not a folder, link or pipe) that belongs to you and has no second hard link.
+`mkdir -m 700` makes the folder private from the start; if it already exists,
+the logger fixes its mode at the first write.
+
+The logger sets the folder to 0700 and its files to 0600 each time it writes. It
+writes nothing if `typing_log` or the log file is a symbolic link, if the log
+file has a second hard link, or if the folder or file belongs to another user.
+
+The logger makes no copies, but a backup of your profile contains the log. To
+keep it out of Time Machine: `tmutil addexclusion "$LOG"`.
+
+## What gets saved
+
+One line per confirmed conversion, in `typing-YYYY-MM.jsonl` (one file a month):
+
+```json
+{"t":"2026-12-03T17:40:01+09:00","id":101,"context":"グリーンリーフ","reading":"せんじつはきしゃの","output":"先日は貴社の","segs":[["せんじつは","先日は"],["きしゃの","貴社の"]]}
+```
+
+`context` is only text from the logger's own previous entries, committed just
+before (at most 40 characters). The text that the app reports around the cursor
+is never saved, because it may be pasted, typed in incognito mode or written by
+someone else. If you undo a conversion, a `{"revert":101}` line is added and the
+script drops that entry. One-character conversions such as 。 get no line, but can
+be part of the next context.
+
+The context is left empty after an undo, and when the IME rebuilt the text
+before the cursor from the app (after you move the cursor or switch fields),
+even if that text matches what was logged.
+
+## What is never saved
+
+- Anything while **incognito mode** (シークレットモード) is on, or when history
+  learning is set to "no history" or "read only".
+- Anything typed in a password field or while macOS Secure Event Input is on.
+- Conversions whose reading or result contains `@` (email addresses).
+- Conversions with a number (phone, card and account numbers): 6 or more digits
+  in a row, 9 or more digits joined only by separators, or 9 or more digits that
+  make up half the text. These checks run on the whole reading and result and
+  on each segment, so a number in one segment of a long sentence is caught.
+  - Digits are 0-9, full-width ０-９, the kanji 〇零一二三四五六七八九 (one
+    character each) and the circled numbers ⓪ and ①-⑳ (each counts as one
+    digit). So 一二三四五六 counts as six digits; 十, 百 and 千 are not digits.
+  - Separators are `- / . , ( ) : _`, the dashes and long vowel marks
+    － ー ｰ − ‐ ‑ – — ―, the middle dots ・ and ･, spaces (half- and
+    full-width), tabs and line breaks.
+  - Dates such as 2026年12月31日, 二〇二六年一二月三一日 and 2026-12-31 have 8
+    digits and are kept inside Japanese text.
+- Conversions whose reading or result is only ASCII (passwords, URLs, codes).
+  This check runs on the whole text only, so `Pythonで` is kept.
+- Conversions the IME already marks as "don't learn".
+
+Full-width letters, digits and symbols (U+FF01 to U+FF5E) and the full-width
+space count like their half-width forms in all of these checks. The context is
+left empty if it looks like an email address, a number or ASCII-only text, or if
+any part of it was kept out of the log.
+
+**Clear user history** in the settings also deletes every log file: the regular
+files named `typing-*.jsonl` in `typing_log`. It leaves `ENABLED` and any other
+file in place, and deletes nothing if `typing_log` is a symbolic link or belongs
+to another user. The other clear buttons (input history, Zenz learning) do not
+touch the log.
+
+## Limits
+
+- An ASCII word inside a longer Japanese conversion is saved, such as a password
+  typed and converted together with Japanese text. A long number typed in several
+  short conversions is saved in pieces. Numbers written with 十, 百 or 千, or
+  spelled out in kana, are not recognised as numbers.
+- With the setting that keeps learning after an undo (off by default), undo
+  writes no `revert` line: **the undone text stays in the log** and becomes
+  training data.
+- If you turn the logger off between a conversion and its undo, the entry stays.
+- Text that is committed without the converter is not seen by the logger: a
+  visible Zenz live correction, and live conversion text committed before its
+  result arrived. A Zenz correction is saved only if it is also learned as Mozc
+  history (off by default).
+- The log records your final choice, not what the AI suggested first. English
+  mode has no logging.
+
+## Make training pairs
+
+```sh
+python3 tools/ai/log_to_pairs.py \
+  --out ~/ime/pairs/typing-log \
+  --exclude ~/ime/exclude.txt \
+  --testset ~/ime/testset/testset.tsv \
+  --testset ~/ime/testset/general.tsv
+```
+
+- `--exclude`: a text file with one word per line, such as friends' names. Any
+  pair that contains one is dropped.
+- Readings are converted to katakana, duplicates removed, and 5% kept aside in
+  `check.jsonl` to test the fine-tune.
+
+[The AI data guide](ai_data_and_scoring.md) has the details. Read through
+`train.jsonl` before training and delete anything you don't want in a model.
+
+## Tests
+
+`//rewriter:typing_log_rewriter_test` (filters, permissions, links, clearing),
+the `TypingLogFlowTest` cases of `//session:session_handler_input_flow_test`
+(from key presses to the file), and
+`python3 -m unittest tools.ai.tests.test_typing_log_format` (the script reads
+what the logger writes). They use temporary profiles and made-up text.

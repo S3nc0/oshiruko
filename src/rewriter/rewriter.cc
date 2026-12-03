@@ -59,6 +59,7 @@
 #include "rewriter/symbol_rewriter.h"
 #include "rewriter/t13n_promotion_rewriter.h"
 #include "rewriter/transliteration_rewriter.h"
+#include "rewriter/typing_log_rewriter.h"
 #include "rewriter/unicode_rewriter.h"
 #include "rewriter/user_boundary_history_rewriter.h"
 #include "rewriter/user_segment_history_rewriter.h"
@@ -206,6 +207,12 @@ Rewriter::Rewriter(const engine::Modules& modules) {
   AddRewriter(std::make_unique<RemoveRedundantCandidateRewriter>());
   AddRewriter(make_unique_from_tuples<A11yDescriptionRewriter>(
       data_manager.GetA11yDescriptionRewriterData()));
+
+  // Opt-in local typing log for personal model training. Writes nothing
+  // unless <profile>/typing_log/ENABLED exists.
+  if (absl::GetFlag(FLAGS_use_history_rewriter)) {
+    AddRewriter(std::make_unique<TypingLogRewriter>());
+  }
 }
 
 }  // namespace mozc

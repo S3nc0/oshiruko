@@ -19,6 +19,7 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 ### Added
 
 - 2026-12-03: Optional Wikipedia and NEologd dictionary, with pinned downloads, ranked low so common conversions stay the same, and a guide to the dictionaries and word lists ([#7](https://github.com/S3nc0/oshiruko/pull/7)).
+- 2026-12-04: Opt-in typing logger that saves confirmed conversions to a local, owner-only file, with a [guide](docs/typing_logger.md) ([#9](https://github.com/S3nc0/oshiruko/pull/9)).
 - 2026-12-03: Scripts in `tools/ai/` that build training pairs and score the conversion models on local test sets, with a [guide](docs/ai_data_and_scoring.md) ([#4](https://github.com/S3nc0/oshiruko/pull/4)).
 - 2026-12-03: One regression command, `tools/run_regression.sh`, with input-flow tests and a baseline ([#3](https://github.com/S3nc0/oshiruko/pull/3)).
 - 2026-12-03: READMEs in English and Japanese, the logo and this changelog. Mozkey's README moved to `docs/upstream/` ([#2](https://github.com/S3nc0/oshiruko/pull/2)).
