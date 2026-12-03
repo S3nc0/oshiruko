@@ -1,0 +1,25 @@
+# Undo (Ctrl+Backspace on the KOTOERI keymap) after committing.
+SEND_KEY	ON
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HIRAGANA
+
+# Commit a converted word, then undo: the converted text comes back for editing.
+SEND_KEYS	kousei
+SEND_KEY	SPACE
+SEND_KEY	ENTER
+EXPECT_PREEDIT
+SEND_KEY	CTRL BACKSPACE
+EXPECT_PREEDIT	構成
+EXPECT_IN_ALL_CANDIDATE_WORDS	更生
+
+# After undo, Esc returns to the hiragana that was typed.
+SEND_KEY	ESCAPE
+EXPECT_PREEDIT	こうせい
+SEND_KEY	ESCAPE
+EXPECT_PREEDIT
+
+# Undo with nothing to undo does nothing and does not crash.
+RESET_CONTEXT
+CLEAR_ALL
+TEST_SEND_KEY	CTRL BACKSPACE
+EXPECT_PREEDIT

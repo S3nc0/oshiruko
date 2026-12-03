@@ -1,0 +1,39 @@
+# Esc cancels what is being typed or converted and leaves the application text alone.
+SEND_KEY	ON
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HIRAGANA
+
+# Esc while composing clears the preedit and commits nothing.
+SEND_KEYS	nihongo
+EXPECT_PREEDIT	にほんご
+SEND_KEY	ESCAPE
+EXPECT_PREEDIT
+EXPECT_RESULT
+EXPECT_NO_CANDIDATES
+
+# Esc during conversion goes back to the typed hiragana, not to nothing.
+RESET_CONTEXT
+SEND_KEYS	nihongo
+SEND_KEY	SPACE
+EXPECT_PREEDIT	日本語
+SEND_KEY	ESCAPE
+EXPECT_PREEDIT	にほんご
+EXPECT_RESULT
+SEND_KEY	ENTER
+EXPECT_RESULT	にほんご
+
+# Esc with the candidate window open closes it and commits nothing.
+RESET_CONTEXT
+SEND_KEYS	kousei
+SEND_KEY	SPACE
+SEND_KEY	SPACE
+EXPECT_HAS_CANDIDATES
+SEND_KEY	ESCAPE
+EXPECT_NO_CANDIDATES
+EXPECT_RESULT
+EXPECT_PREEDIT	こうせい
+
+# Esc with nothing typed is not consumed.
+RESET_CONTEXT
+TEST_SEND_KEY	ESCAPE
+EXPECT_CONSUMED	false

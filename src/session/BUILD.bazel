@@ -1179,6 +1179,42 @@ mozc_cc_library(
     visibility = ["//session:__pkg__"],
 )
 
+# Input-flow regression tests: key sequences in, preedit, candidates and
+# committed text out, on the real OSS dictionary.
+mozc_cc_test(
+    name = "session_handler_input_flow_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["session_handler_input_flow_test.cc"],
+    data = [
+        "//data/test/session/input_flow:input_flow_files",
+        "//data_manager/oss:mozc.data",
+    ],
+    deps = [
+        ":session_handler_test_util",
+        ":session_handler_tool",
+        "//base:file_stream",
+        "//base:file_util",
+        "//config:config_handler",
+        "//data_manager",
+        "//engine",
+        "//engine:engine_interface",
+        "//protocol:candidate_window_cc_proto",
+        "//protocol:commands_cc_proto",
+        "//protocol:config_cc_proto",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+        "@com_google_absl//absl/flags:flag",
+        "@com_google_absl//absl/flags:reflection",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/log:check",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:statusor",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:str_format",
+    ],
+)
+
 # SessionHandler-level external-dictionary integration tests (mock + OSS data).
 mozc_cc_test(
     name = "external_dictionary_session_handler_e2e_test",

@@ -1,0 +1,255 @@
+// Copyright 2010-2021, Google Inc.
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+// Input-flow regression tests for Oshiruko.
+//
+// Each scenario file in data/test/session/input_flow/ is a key sequence with
+// assertions on the preedit, the candidates and the committed text. The
+// scenarios run against the real OSS dictionary (the data the installed IME
+// uses), not the small mock dictionary of session_handler_scenario_test.
+// The scenario syntax is the one of session_handler_tool.h.
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "absl/flags/declare.h"
+#include "absl/flags/flag.h"
+#include "absl/flags/reflection.h"
+#include "absl/log/check.h"
+#include "absl/log/log.h"
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
+#include "absl/strings/str_format.h"
+#include "absl/strings/str_replace.h"
+#include "base/file_stream.h"
+#include "base/file_util.h"
+#include "config/config_handler.h"
+#include "data_manager/data_manager.h"
+#include "engine/engine.h"
+#include "engine/engine_interface.h"
+#include "protocol/candidate_window.pb.h"
+#include "protocol/commands.pb.h"
+#include "protocol/config.pb.h"
+#include "session/session_handler_test_util.h"
+#include "session/session_handler_tool.h"
+#include "testing/gunit.h"
+#include "testing/mozctest.h"
+
+ABSL_DECLARE_FLAG(bool, use_history_rewriter);
+
+namespace mozc {
+namespace {
+
+using ::mozc::session::SessionHandlerInterpreter;
+using ::mozc::session::testing::SessionHandlerTestBase;
+using ::testing::TestParamInfo;
+using ::testing::WithParamInterface;
+
+// The defaults a user gets on a fresh install, except for the AI features:
+// the tests must not depend on a running Zenz scorer or on learned history.
+void SetFlowTestConfig() {
+  config::Config config;
+  config::ConfigHandler::GetDefaultConfig(&config);
+  config.set_session_keymap(config::Config::KOTOERI);
+  config.set_use_live_conversion(false);
+  config.set_use_direct_commit(false);
+  config.set_direct_commit_key(0);
+  config.set_use_zenz_live_correction(false);
+  config.set_use_zenz_feedback_learning(false);
+  config.set_enable_english_input_exceptions(false);
+  // Keep conversion deterministic across runs: no learning from earlier lines.
+  config.set_history_learning_level(config::Config::NO_HISTORY);
+  config::ConfigHandler::SetConfig(config);
+}
+
+absl::StatusOr<std::unique_ptr<EngineInterface>> CreateOssEngine() {
+  const std::string data_path =
+      testing::GetSourcePath({"data_manager", "oss", "mozc.data"});
+  auto data = DataManager::CreateFromFile(data_path, "\xEFMOZC\r\n");
+  if (!data.ok()) {
+    return data.status();
+  }
+  auto engine = Engine::CreateEngine(std::move(*data));
+  if (!engine.ok()) {
+    return engine.status();
+  }
+  return std::unique_ptr<EngineInterface>(std::move(*engine));
+}
+
+// Describes the last server reply in plain text. Release builds redact
+// protobuf DebugString(), so a failing scenario would otherwise show nothing.
+std::string DescribeOutput(const commands::Output& output) {
+  std::string preedit;
+  for (const auto& segment : output.preedit().segment()) {
+    absl::StrAppend(&preedit, segment.value());
+  }
+  std::string candidates;
+  for (const auto& candidate : output.candidate_window().candidate()) {
+    absl::StrAppend(&candidates, candidate.index(), ":", candidate.value(),
+                    " ");
+  }
+  return absl::StrCat("preedit=[", preedit, "] result=[",
+                      output.result().value(), "] consumed=",
+                      output.has_consumed() ? (output.consumed() ? "true" : "false")
+                                            : "unset",
+                      " candidates=[", candidates, "]");
+}
+
+class InputFlowBase : public SessionHandlerTestBase {
+ protected:
+  void SetUp() override {
+    flagsaver_ = std::make_unique<absl::FlagSaver>();
+    absl::SetFlag(&FLAGS_use_history_rewriter, true);
+    SessionHandlerTestBase::SetUp();
+    SetFlowTestConfig();
+    auto engine = CreateOssEngine();
+    ASSERT_TRUE(engine.ok()) << engine.status();
+    handler_ = std::make_unique<SessionHandlerInterpreter>(std::move(*engine));
+  }
+
+  void TearDown() override {
+    handler_.reset();
+    SessionHandlerTestBase::TearDown();
+    flagsaver_.reset();
+  }
+
+  // Runs one scenario line, e.g. "SEND_KEY\tSPACE".
+  absl::Status Run(const std::string& line) {
+    std::vector<std::string> args = handler_->Parse(line);
+    if (args.empty()) {
+      return absl::OkStatus();
+    }
+    return handler_->Eval(args);
+  }
+
+  std::string Preedit() const {
+    std::string preedit;
+    for (const auto& segment : handler_->LastOutput().preedit().segment()) {
+      absl::StrAppend(&preedit, segment.value());
+    }
+    return preedit;
+  }
+
+  std::unique_ptr<SessionHandlerInterpreter> handler_;
+  std::unique_ptr<absl::FlagSaver> flagsaver_;
+};
+
+class InputFlowTest : public InputFlowBase,
+                      public WithParamInterface<const char*> {
+ public:
+  static std::string GetTestName(const TestParamInfo<ParamType>& info) {
+    return absl::StrReplaceAll(FileUtil::Basename(info.param), {{".", "_"}});
+  }
+};
+
+// Every file here is one flow. Add new files to the list and to the
+// filegroup in data/test/session/input_flow/BUILD.bazel.
+const char* kFlowFiles[] = {
+#define DATA_DIR "test/session/input_flow/"
+    DATA_DIR "japanese_conversion.txt",
+    DATA_DIR "mode_switching.txt",
+    DATA_DIR "enter.txt",
+    DATA_DIR "escape.txt",
+    DATA_DIR "space.txt",
+    DATA_DIR "undo.txt",
+    DATA_DIR "empty_input.txt",
+    DATA_DIR "long_input.txt",
+#undef DATA_DIR
+};
+
+INSTANTIATE_TEST_SUITE_P(InputFlows, InputFlowTest,
+                         ::testing::ValuesIn(kFlowFiles),
+                         InputFlowTest::GetTestName);
+
+TEST_P(InputFlowTest, RunsScenario) {
+  const absl::StatusOr<std::string> path =
+      mozc::testing::GetSourceFile({"data", GetParam()});
+  ASSERT_TRUE(path.ok()) << path.status();
+  handler_->ClearAll();
+  InputFileStream input(*path);
+  std::string line;
+  int line_number = 0;
+  while (std::getline(input, line)) {
+    ++line_number;
+    SCOPED_TRACE(absl::StrFormat("Scenario: %s [%s:%d]", line, *path,
+                                 line_number));
+    std::vector<std::string> args = handler_->Parse(line);
+    if (args.empty()) {
+      continue;
+    }
+    const absl::Status status = handler_->Eval(args);
+    ASSERT_TRUE(status.ok()) << line << "\n"
+                             << status.message() << "\nlast reply: "
+                             << DescribeOutput(handler_->LastOutput());
+  }
+}
+
+// With the candidate window open, the number key N moves the focus to row N of
+// the page; Enter then commits that row. This does not hard-code any candidate:
+// it compares the key's effect with the candidate list the server sent.
+TEST_F(InputFlowBase, NumberKeyFocusesTheMatchingCandidateRow) {
+  ASSERT_TRUE(Run("SEND_KEY\tON").ok());
+  for (int digit = 1; digit <= 9; ++digit) {
+    SCOPED_TRACE(absl::StrCat("digit ", digit));
+    ASSERT_TRUE(Run("RESET_CONTEXT").ok());
+    ASSERT_TRUE(Run("SWITCH_COMPOSITION_MODE\tHIRAGANA").ok());
+    ASSERT_TRUE(Run("SEND_KEYS\tkousei").ok());
+    ASSERT_TRUE(Run("SEND_KEY\tSPACE").ok());
+    ASSERT_TRUE(Run("SEND_KEY\tSPACE").ok());
+    const commands::Output& window = handler_->LastOutput();
+    ASSERT_GE(window.candidate_window().candidate_size(), digit)
+        << DescribeOutput(window);
+    const std::string expected =
+        window.candidate_window().candidate(digit - 1).value();
+
+    ASSERT_TRUE(Run(absl::StrCat("SEND_KEYS\t", digit)).ok());
+    EXPECT_EQ(Preedit(), expected) << DescribeOutput(handler_->LastOutput());
+    EXPECT_TRUE(handler_->LastOutput().result().value().empty())
+        << "a number key must not commit by itself";
+
+    ASSERT_TRUE(Run("SEND_KEY\tENTER").ok());
+    EXPECT_EQ(handler_->LastOutput().result().value(), expected);
+    EXPECT_EQ(Preedit(), "");
+  }
+}
+
+// A number key outside the candidate window is an ordinary character.
+TEST_F(InputFlowBase, NumberKeyWithoutCandidateWindowTypesADigit) {
+  ASSERT_TRUE(Run("SEND_KEY\tON").ok());
+  ASSERT_TRUE(Run("SWITCH_COMPOSITION_MODE\tHIRAGANA").ok());
+  ASSERT_TRUE(Run("SEND_KEYS\t7").ok());
+  EXPECT_EQ(Preedit(), "７");
+  EXPECT_FALSE(handler_->LastOutput().has_candidate_window());
+}
+
+}  // namespace
+}  // namespace mozc

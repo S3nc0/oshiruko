@@ -1,0 +1,32 @@
+# Enter commits what is on screen, and does nothing when there is nothing.
+SEND_KEY	ON
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HIRAGANA
+
+# Enter while composing commits the hiragana as typed.
+SEND_KEYS	kyouhaiitenkidesu
+SEND_KEY	ENTER
+EXPECT_RESULT	きょうはいいてんきです
+EXPECT_PREEDIT
+EXPECT_NO_CANDIDATES
+
+# Enter after converting commits the converted text.
+RESET_CONTEXT
+SEND_KEYS	nihongo
+SEND_KEY	SPACE
+EXPECT_PREEDIT	日本語
+SEND_KEY	ENTER
+EXPECT_RESULT	日本語
+EXPECT_PREEDIT
+
+# Enter on a chosen candidate commits that candidate: the second Space focuses
+# the second row, and that row's text is what gets committed.
+RESET_CONTEXT
+SEND_KEYS	kousei
+SEND_KEY	SPACE
+EXPECT_PREEDIT	構成
+SEND_KEY	SPACE
+EXPECT_PREEDIT	厚生
+SEND_KEY	ENTER
+EXPECT_RESULT	厚生
+EXPECT_PREEDIT

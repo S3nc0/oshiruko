@@ -1,0 +1,42 @@
+# Space converts while composing, moves to the next candidate while converting,
+# and in alphanumeric mode it is committed with the typed text unchanged.
+SEND_KEY	ON
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HIRAGANA
+
+# Space on an empty line is not consumed (the application gets a space)
+# or inserts a space; either way no preedit is left behind.
+SEND_KEY	SPACE
+EXPECT_PREEDIT
+
+# First Space converts, further Spaces walk through the candidates.
+RESET_CONTEXT
+SEND_KEYS	kousei
+SEND_KEY	SPACE
+EXPECT_PREEDIT	構成
+SEND_KEY	SPACE
+EXPECT_HAS_CANDIDATES
+SEND_KEY	SPACE
+EXPECT_HAS_CANDIDATES
+SEND_KEY	ENTER
+EXPECT_PREEDIT
+
+# Baseline (unchanged fork): in alphanumeric mode Space adds a space to the
+# composition and Enter commits exactly what was typed, with no spelling "fix"
+# and no candidates. English mode (task B1) will change when Space commits.
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HALF_ASCII
+SEND_KEYS	teh
+EXPECT_PREEDIT	teh
+SEND_KEY	SPACE
+EXPECT_PREEDIT	teh 
+EXPECT_NO_CANDIDATES
+EXPECT_RESULT
+SEND_KEY	ENTER
+EXPECT_RESULT	teh 
+EXPECT_PREEDIT
+
+RESET_CONTEXT
+SEND_KEYS	wrold
+SEND_KEY	ENTER
+EXPECT_RESULT	wrold
