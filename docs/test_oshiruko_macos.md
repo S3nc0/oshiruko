@@ -88,6 +88,10 @@ Number keys are checked in C++ (`NumberKeyFocusesTheMatchingCandidateRow`,
 server sends, so they do not depend on the dictionary's candidate order. A
 number key moves the focus to that row; Enter commits it.
 
+The `TypingLogFlowTest` cases check the [typing logger](typing_logger.md) from
+key presses to the file: off by default, commit, undo, clear history, incognito,
+"no history" and password fields.
+
 ### Adding a flow
 
 1. Add `name.txt` to `src/data/test/session/input_flow/`. Each line is a tab
@@ -109,7 +113,7 @@ lines do not change later candidates.
 
 ## Not covered yet
 
-English mode (completion, spelling, next word), the typing logger and its
-privacy filters, and the speed benchmark need the code of B1, A2 and C1. The
-tests for them are added with those tasks. Anything that needs real typing in
-an app (secure fields, sleep and wake, appearance) is for the owner.
+English mode (completion, spelling, next word) and the speed benchmark need the
+code of B1 and C1. The tests for them are added with those tasks. Anything that
+needs real typing in an app (secure fields, sleep and wake, appearance) is for
+the owner.

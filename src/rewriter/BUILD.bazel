@@ -788,6 +788,53 @@ mozc_cc_test(
 )
 
 mozc_cc_library(
+    name = "typing_log_rewriter",
+    srcs = ["typing_log_rewriter.cc"],
+    hdrs = ["typing_log_rewriter.h"],
+    deps = [
+        ":rewriter_interface",
+        "//base:clock",
+        "//base:file_util",
+        "//base:system_util",
+        "//base:util",
+        "//base/strings:japanese",
+        "//base/strings:unicode",
+        "//converter:attribute",
+        "//converter:segments",
+        "//protocol:commands_cc_proto",
+        "//protocol:config_cc_proto",
+        "//request:conversion_request",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:str_format",
+        "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_test(
+    name = "typing_log_rewriter_test",
+    size = "small",
+    srcs = ["typing_log_rewriter_test.cc"],
+    deps = [
+        ":typing_log_rewriter",
+        "//base:clock_mock",
+        "//base:file_util",
+        "//base:system_util",
+        "//converter:attribute",
+        "//converter:segments",
+        "//protocol:commands_cc_proto",
+        "//protocol:config_cc_proto",
+        "//request:conversion_request",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_library(
     name = "dice_rewriter",
     srcs = ["dice_rewriter.cc"],
     hdrs = ["dice_rewriter.h"],
@@ -1630,6 +1677,7 @@ mozc_cc_library(
         ":symbol_rewriter",
         ":t13n_promotion_rewriter",
         ":transliteration_rewriter",
+        ":typing_log_rewriter",
         ":unicode_rewriter",
         ":user_boundary_history_rewriter",
         ":user_dictionary_rewriter",
