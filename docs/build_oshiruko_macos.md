@@ -1,8 +1,9 @@
 # How to build Oshiruko on macOS (Apple Silicon)
 
 These steps turn a clean checkout into an installable arm64 `.pkg` with the
-daily dictionary and the bundled Zenz model. PowerShell is not needed. The app,
-paths and package IDs still use the original `Mozc` and `Mozkey` names.
+daily dictionary and the bundled Zenz model. PowerShell is not needed. The
+product is shown as Oshiruko, but file names, install paths, bundle and package
+IDs and the profile folder keep their original `Mozc` names.
 
 ## Requirements
 
@@ -42,7 +43,7 @@ bazelisk build --config=oss_macos --config=release_build --macos_cpus=arm64 \
 cd ..
 ```
 
-The result is `src/bazel-bin/mac/Mozc.pkg`, about 136 MB. Do not commit it.
+The result is `src/bazel-bin/mac/Mozc.pkg`, about 131 MB. Do not commit it.
 
 *   **Installable gate**: without both `--config=oss_macos` and
     `--define=MOZKEY_INSTALLABLE=1`, the package builds but refuses to install.
@@ -94,6 +95,10 @@ For the full verification, build Qt and the package with
 
 ## Install
 
+Oshiruko replaces an installed Mozc or Mozkey and cannot sit beside it: all
+three use the same bundle ID and `/Library/Input Methods/Mozc.app`. Settings,
+history and user dictionaries in `~/Library/Application Support/Mozc` carry over.
+
 ```sh
 sudo installer -pkg src/bazel-bin/mac/Mozc.pkg -target /
 ```
@@ -102,7 +107,8 @@ Or open the package in Finder. It is unsigned, so macOS blocks it at first:
 allow it in System Settings > Privacy & Security.
 
 `installer` does not enable the input source. Log out and in, then add the
-Mozkey input sources in System Settings > Keyboard > Input Sources.
+Oshiruko input sources, such as "Hiragana (Oshiruko)", in System Settings >
+Keyboard > Input Sources.
 
 ## Uninstall
 

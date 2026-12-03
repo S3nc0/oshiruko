@@ -68,9 +68,10 @@ QString ReplaceString(const QString &str) {
           "https://support.google.com/gboard/community?hl=ja");
   Replace(replaced, "[ForumName]", QObject::tr("product forum"));
 #else  // GOOGLE_JAPANESE_INPUT_BUILD
-  Replace(replaced, "[ProductUrl]", "https://github.com/koyasi777/mozkey");
-  Replace(replaced, "[ForumUrl]", "https://github.com/koyasi777/mozkey/issues");
-  Replace(replaced, "[ForumName]", QObject::tr("issues"));
+  Replace(replaced, "[ProductUrl]", "https://github.com/S3nc0/oshiruko");
+  // Credit the upstream project. Oshiruko problems do not belong in its issues.
+  Replace(replaced, "[ForumUrl]", "https://github.com/koyasi777/mozkey");
+  Replace(replaced, "[ForumName]", QLatin1String("Mozkey"));
 #endif  // GOOGLE_JAPANESE_INPUT_BUILD
 
   const std::string credit_filepath =
