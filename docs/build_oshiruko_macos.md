@@ -39,6 +39,7 @@ cd src
 bazelisk build --config=oss_macos --config=release_build --macos_cpus=arm64 \
   --define=macos_zenz_runtime=1 --define=MOZKEY_INSTALLABLE=1 \
   //mac:package --verbose_failures
+cd ..
 ```
 
 The result is `src/bazel-bin/mac/Mozc.pkg`, about 136 MB. Do not commit it.
