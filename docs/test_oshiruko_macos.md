@@ -22,10 +22,14 @@ builds nothing and leaves no files).
    steps are in [the build guide](build_oshiruko_macos.md) (dictionary script,
    `update_deps.py`, `build_qt.py`). The Zenz runtime and the package are not
    needed for the tests.
-2. **Bazel tests**: every `*_test` target under `src/` with
+2. **Incremental build check**: `tools/check_incremental_build.sh` builds a tiny
+   program, changes a header and a generated include file, and builds again. If
+   Bazel does not recompile it, the run stops and fails, because the tests could
+   pass on old objects. It takes a few seconds.
+3. **Bazel tests**: every `*_test` target under `src/` with
    `--config=oss_macos --macos_cpus=arm64 -c opt --jobs=4`. Targets that exist
    only for Linux or Windows are skipped by Bazel and counted separately.
-3. **Python checks**: offline audit, release preflight and postflight, release
+4. **Python checks**: offline audit, release preflight and postflight, release
    tools, dictionary tools, Zenz runtime lock, and the self-test of the
    script itself (`tools/tests/test_run_regression.py`).
 

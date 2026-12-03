@@ -12,6 +12,10 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 - 2026-12-03: Draw the candidate window, usage panel and status indicator in a Material 3 scheme, light and dark, with a green default. The new settings have no settings page yet; see [the appearance guide](docs/oshiruko_appearance.md) ([#5](https://github.com/S3nc0/oshiruko/pull/5)).
 - 2026-12-03: Show the product as Oshiruko (お汁粉) with its own icon. Bundle IDs, install paths and the profile folder stay as they were ([#2](https://github.com/S3nc0/oshiruko/pull/2)).
 
+### Fixed
+
+- 2026-12-04: Recompile C++ code when only a header or a generated file changed. Incremental builds on macOS kept old objects, so a package could carry an old dictionary. `tools/check_incremental_build.sh` checks this in the regression run and before packaging; see [the build guide](docs/build_oshiruko_macos.md#stale-objects) ([#8](https://github.com/S3nc0/oshiruko/pull/8)).
+
 ### Added
 
 - 2026-12-03: Optional Wikipedia and NEologd dictionary, with pinned downloads, ranked low so common conversions stay the same, and a guide to the dictionaries and word lists ([#7](https://github.com/S3nc0/oshiruko/pull/7)).

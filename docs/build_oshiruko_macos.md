@@ -38,11 +38,13 @@ cd ..
 src/mac/installer/zenz_runtime/build_universal_runtime.zsh "$HOME/mozkey-zenz-runtime"
 src/mac/installer/zenz_runtime/stage_runtime_assets.zsh "$HOME/mozkey-zenz-runtime"
 
-# 4. Package
-cd src
+# 4. Package. The check stops here if Bazel would reuse old objects.
+tools/check_incremental_build.sh --config=oss_macos --config=release_build \
+  --macos_cpus=arm64 --define=macos_zenz_runtime=1 --define=MOZKEY_INSTALLABLE=1 &&
+cd src &&
 bazelisk build --config=oss_macos --config=release_build --macos_cpus=arm64 \
   --define=macos_zenz_runtime=1 --define=MOZKEY_INSTALLABLE=1 \
-  //mac:package --verbose_failures
+  //mac:package --verbose_failures &&
 cd ..
 ```
 
@@ -50,10 +52,8 @@ The result is `src/bazel-bin/mac/Mozc.pkg`, about 131 MB with the daily
 dictionary only and roughly 10 MB more with the optional jawiki + neologd
 dictionary. Do not commit it.
 
-*   **After running a dictionary script, clean first**: an incremental build has
-    been seen to keep the old dictionary in the package without an error. Run
-    `bazelisk clean` in `src/` before building the package.
-
+*   **After a dictionary script**: no `bazelisk clean` is needed as long as the
+    check in step 4 passes. See [Stale objects](#stale-objects).
 *   **Installable gate**: without both `--config=oss_macos` and
     `--define=MOZKEY_INSTALLABLE=1`, the package builds but refuses to install.
     See [the installer tests](../src/mac/MOZKEY_MACOS_INSTALL_TESTING.md).
@@ -69,6 +69,20 @@ dictionary. Do not commit it.
     pinned inputs. It does not write the two provenance files
     (`merge-ut-source.json`, `dic-nico-intersection-pixiv-source.json`), which
     the build does not use.
+
+## Stale objects
+
+apple_support 2.4.0 lists all of `~/Library` as a system include directory, and
+Bazel 9 keeps its output in `~/Library/Caches`. Bazel therefore ignored every
+header of the build: after a change to a header or a generated include file (a
+new dictionary, for example) it kept the old objects and reported success.
+`src/bazel/apple_support_dotd.patch` fixes this. The first build with the patch
+recompiles all C++ code once, so older output folders need no clean. Packages
+and test results made incrementally without the patch are not reliable.
+
+`tools/check_incremental_build.sh [bazel flags]` shows whether a checkout is
+affected. If it fails, run `bazelisk clean` in `src/` before every package or
+test run until the cause is fixed.
 
 ## Test
 
