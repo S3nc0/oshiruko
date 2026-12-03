@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from dataclasses import replace as dataclass_replace
 import hashlib
 import json
 import os
@@ -214,7 +215,11 @@ def _strip_brace_group(text: str, start: int) -> int:
 
 
 def _strip_bracket_group(text: str, start: int) -> int:
-    """Given text[start] == '[', return index after matching ']'."""
+    """Given text[start] == '[', return index after matching ']'.
+
+    Brace groups inside [...] (such as \\item[{[一]}] or \\item[{a]b}]) are
+    skipped atomically so nested brackets inside braces never terminate early.
+    """
     if start >= len(text) or text[start] != "[":
         return start
     depth = 0
@@ -224,6 +229,9 @@ def _strip_bracket_group(text: str, start: int) -> int:
         if ch == "\\" and i + 1 < len(text):
             i += 2
             continue
+        if ch == "{":
+            i = _strip_brace_group(text, i)
+            continue
         if ch == "[":
             depth += 1
         elif ch == "]":
@@ -232,6 +240,31 @@ def _strip_bracket_group(text: str, start: int) -> int:
                 return i + 1
         i += 1
     return len(text)
+
+
+_ITEM_CMD_RE = re.compile(r"\\item(?![A-Za-z])")
+
+
+def _replace_item_commands(text: str) -> str:
+    """Replace \\item and any balanced optional [...] label with a paragraph break."""
+    if "\\item" not in text:
+        return text
+    pieces: list[str] = []
+    pos = 0
+    while pos < len(text):
+        m = _ITEM_CMD_RE.search(text, pos)
+        if not m:
+            pieces.append(text[pos:])
+            break
+        pieces.append(text[pos : m.start()])
+        i = m.end()
+        while i < len(text) and text[i] in " \t":
+            i += 1
+        if i < len(text) and text[i] == "[":
+            i = _strip_bracket_group(text, i)
+        pieces.append("\n\n")
+        pos = i
+    return "".join(pieces)
 
 
 def _replace_two_arg_command(text: str, command: str, keep_arg: int) -> str:
@@ -424,7 +457,7 @@ def strip_latex(text: str) -> str:
     cleaned = re.sub(
         r"\\itemsep(?![A-Za-z])\s*=?\s*(?:-?[\d.]+\s*[a-z]{2})?", "\n\n", cleaned
     )
-    cleaned = re.sub(r"\\item(?![A-Za-z])(?:\s*\[[^\]]*\])?", "\n\n", cleaned)
+    cleaned = _replace_item_commands(cleaned)
     cleaned = re.sub(
         r"\\(?:newline|linebreak|par)(?![A-Za-z])(?:\[\d\])?", "\n\n", cleaned
     )
@@ -753,6 +786,36 @@ def _find_line_number(raw_lines: Sequence[str], sentence: str, start_idx: int) -
     return max(1, start_idx + 1)
 
 
+def _resolve_overlap_locations(
+    matches: Sequence,
+    pairs: Sequence[dict[str, str]],
+) -> list:
+    """Resolve lazy file paths to exact file:line only for overlapping pairs."""
+    file_cache: dict[str, list[str]] = {}
+    resolved = []
+    for m in matches:
+        loc = m.source_location
+        if loc and not re.search(r":\d+$", loc):
+            p = Path(loc)
+            if p.is_file():
+                lines = file_cache.get(loc)
+                if lines is None:
+                    try:
+                        lines = p.read_text(encoding="utf-8-sig").splitlines()
+                    except OSError:
+                        lines = []
+                    file_cache[loc] = lines
+                sentence = (
+                    pairs[m.pair_index].get("output", "")
+                    if 0 <= m.pair_index < len(pairs)
+                    else ""
+                )
+                line_no = _find_line_number(lines, sentence, 0) if lines else 1
+                m = dataclass_replace(m, source_location=f"{loc}:{line_no}")
+        resolved.append(m)
+    return resolved
+
+
 def _hash_fraction(tag: str, key: tuple[str, ...], seed: int) -> float:
     digest = hashlib.sha1(
         f"{seed}:{tag}:{json.dumps(key, ensure_ascii=False)}".encode("utf-8")
@@ -778,10 +841,18 @@ def _matches_exclude(
 
 
 def _ensure_out_dir(out_dir: Path) -> None:
-    """Create out_dir (mode 0700 if newly created); never chmod existing dirs."""
-    if not out_dir.exists():
-        out_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(out_dir, 0o700)
+    """Create out_dir and any missing parent dirs with mode 0700; never chmod existing dirs."""
+    missing: list[Path] = []
+    cur = out_dir
+    while not cur.exists():
+        missing.append(cur)
+        parent = cur.parent
+        if parent == cur:
+            break
+        cur = parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(d, 0o700)
 
 
 def _write_owner_only_jsonl(
@@ -850,8 +921,6 @@ def extract_pairs_from_dir(
             )
             continue
 
-        raw_lines = raw.splitlines()
-        search_cursor = 0
         text = strip_latex(raw) if path.suffix.lower() == ".tex" else raw
         for sentences in split_paragraphs_and_sentences(text):
             prev_clean = ""
@@ -880,9 +949,6 @@ def extract_pairs_from_dir(
                     stats["excluded"] += 1
                     prev_clean = ""
                     continue
-
-                line_no = _find_line_number(raw_lines, sentence, search_cursor)
-                search_cursor = max(search_cursor, line_no - 1)
 
                 prev_sent = prev_clean
                 next_sent = ""
@@ -920,7 +986,7 @@ def extract_pairs_from_dir(
                     "input": reading,
                     "output": sentence,
                     "_raw_context": raw_ctx,
-                    "_source_loc": f"{path}:{line_no}",
+                    "_source_loc": str(path),
                 }
                 if right_context:
                     pair["right_context"] = right_context
@@ -1493,7 +1559,7 @@ def main(argv: list[str] | None = None) -> int:
                     source_locations=train_locs + check_locs,
                 )
             else:
-                assert_no_testset_overlap(
+                matches = find_testset_overlaps(
                     combined_pairs,
                     args.testset,
                     min_overlap_chars=args.min_overlap_chars,
@@ -1501,6 +1567,10 @@ def main(argv: list[str] | None = None) -> int:
                     raw_contexts=combined_ctx,
                     source_locations=combined_locs,
                 )
+                if matches:
+                    raise TestsetOverlapError(
+                        _resolve_overlap_locations(matches, combined_pairs)
+                    )
         except (TestsetOverlapError, ValueError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2

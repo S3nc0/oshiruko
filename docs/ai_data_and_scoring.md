@@ -2,7 +2,8 @@
 
 Scripts in `tools/ai/` prepare Japanese fine-tuning pairs for Zenz v3/v3.2 and
 score Japanese (`testset.tsv`, `general.tsv`) and English (`english.tsv`)
-models locally on Apple Silicon. Training itself runs on Google Colab (C3);
+models locally on Apple Silicon. Training itself runs on Google Colab using
+`tools/ai/colab/finetune_zenz.ipynb` (see [docs/fine_tune_colab.md](fine_tune_colab.md));
 the Mac only prepares data and scores GGUF models.
 
 ## Zenz v3 / v3.2 prompt format
@@ -66,9 +67,9 @@ Minimal prompt without context or conditions: `\uEE02\uEE00{reading_katakana}\uE
     replaces that key in the prompt with `__MOZC_ZENZ_PROTECTED_0__` (and
     restores it after inference). Plain numbers are not replaced. `make_japanese_pairs.py`
     keeps `personal.tsv` readings and case-preserved half-width Latin tokens
-    without injecting placeholders; C3 will add roughly 5% placeholder rows
-    during training setup and C4 will verify that fine-tuned models still copy
-    `__MOZC_ZENZ_PROTECTED_0__` verbatim.
+    without injecting placeholders; the Colab fine-tuning pipeline adds roughly
+    5% placeholder rows during training setup, and the model comparison verifies
+    that fine-tuned models still copy `__MOZC_ZENZ_PROTECTED_0__` verbatim.
 *   **Sanitization**: strips `U+EE00..U+EE0F`, maps `\t`, `\n`, and `\r` to
     single ASCII spaces, and drops other ASCII control characters (`< 0x20` or
     `0x7F`).
@@ -115,8 +116,8 @@ stop by default on any overlap showing source `file:line` and test-set
 `file:line` without printing text (pass `--drop-overlaps` to drop overlapping
 rows and print a count instead), refuse to overwrite existing `train.jsonl` /
 `check.jsonl` without `--force`, write owner-only files (`0600`, and `0700`
-only on newly created output directories — pre-existing folders keep their
-mode), and hash only `(input, output)` for the 5% hold-out split so changing
+on newly created output directories and newly created parent directories —
+pre-existing folders keep their mode), and hash only `(input, output)` for the 5% hold-out split so changing
 seeds or context lengths never moves sentences between `train.jsonl` and
 `check.jsonl`.
 
@@ -149,8 +150,9 @@ python3 tools/ai/log_to_pairs.py \
     special-token literals (`<s>`, `</s>`, etc.).
 *   Checks untrimmed context against `--testset` before trimming to 24 chars.
 *   **English typing logs (deferred)**: the IME does not emit English-mode
-    typing logs yet (A2/B1 will define the schema). Non-Japanese / English
-    entries are counted and skipped until that format is finalized.
+    typing logs yet (the typing logger and English mode will define the schema).
+    Non-Japanese / English entries are counted and skipped until that format is
+    finalized.
 
 ### 2. `tools/ai/make_japanese_pairs.py`
 
@@ -254,12 +256,18 @@ python3 tools/ai/score_japanese.py \
         `時間:10時` stays wrong for `時間：10時`.
     *   Extra final `! ? . 。 ~ …` (and variants) that the user did not type are
         removed, as in the IME. Rows that needed this are counted separately as
-        `trailing_symbol_rescued`. Both counts are part of `correct` and appear
-        in stdout (when above 0), Markdown, and JSON.
+        `trailing_symbol_rescued`. Rows that need both width repair and
+        trailing-symbol removal count only under `trailing_symbol_rescued` so
+        the two counts stay disjoint (`symbol_width_rescued +
+        trailing_symbol_rescued <= correct`). Both counts are part of `correct`
+        and appear in stdout (when above 0), Markdown, and JSON.
     *   The C++ also needs the visible preedit and Mozc's own conversion, which
         a test file does not have. The scorer assumes that both use the symbol
-        style of the expected text. A raw answer equal to the expected text is
-        always correct. Later IME steps (validation, adoption) are not modelled.
+        style of the expected text (so if a real preedit had `?` while the test
+        expected `？`, the IME would keep `?` whereas the scorer counts it
+        correct; this assumption applies identically to every model compared).
+        A raw answer equal to the expected text is always correct. Later IME
+        steps (validation, adoption) are not modelled.
     *   The unit tests compare the port with the groups in the C++ source and,
         when a C++ compiler is available, with the compiled C++ functions.
 *   Sends `right_context` only when the test file has a `right_context` column.
@@ -267,8 +275,11 @@ python3 tools/ai/score_japanese.py \
     rows) never stall on a 64 KB pipe buffer.
 *   Counts per-row HTTP errors and timeouts (`--request-timeout`, default 30 s)
     as misses and reports the error count instead of aborting. A server that
-    dies, drops the connection, or gives 5 timeouts or HTTP 5xx answers in a row
-    ends the run with exit code 3 and no score or report.
+    dies, drops the connection, returns malformed JSON, or gives 5 timeouts or
+    HTTP 5xx answers in a row ends the run with exit code 3 and no score or
+    report. Any pre-existing file at `--out` or `--out-json` is removed once
+    inputs are validated and scoring starts, so a failed run never leaves an
+    older report behind.
 *   With `--server-url`, reads the model name from `GET /props` or requires
     `--model-label`; auto-detects `"mock": true` in `/health`, `/props` (also
     with `--model-label`), or any completion (or `--mark-mock`),

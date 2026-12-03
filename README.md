@@ -72,7 +72,7 @@ flowchart LR
 | zenz-v3.2-small (fine-tune B) | 95M | Your writing, unpacked from GGUF (planned) |
 | SmolLM2-135M / 360M | 135M / 360M | English next-word suggestions (planned) |
 
-Training will run on Google Colab; your Mac only runs the models. A three-way test on your own sentences will pick the Japanese winner.
+Training runs on Google Colab with [tools/ai/colab/finetune_zenz.ipynb](tools/ai/colab/finetune_zenz.ipynb) ([guide](docs/fine_tune_colab.md)); your Mac only runs the models. Full training runs and a three-way test on your own sentences are still planned.
 
 ## Status and roadmap
 
@@ -108,7 +108,7 @@ oshiruko/
 │   ├── gui/        settings, dictionary tool and other dialogs
 │   ├── mac/        macOS app, installer, uninstaller and Zenz runtime
 │   └── renderer/   candidate window
-├── tools/          dictionary preparation, training pairs and scoring, release and runtime checks
+├── tools/          dictionary preparation, training pairs, Colab fine-tuning and scoring, release and runtime checks
 └── CHANGELOG.md    what changed in the fork
 ```
 
@@ -118,7 +118,7 @@ Inside `src/`, files, bundle IDs and install paths keep their Mozc names, so tha
 
 - Conversion and AI run on your Mac. No network calls while typing.
 - The typing log is off until you turn it on and stays on your Mac. It skips incognito mode, password fields, emails, long numbers and ASCII-only text; [the guide](docs/typing_logger.md) lists the exact rules and limits.
-- Planned: only cleaned training pairs will ever go to Colab, never raw logs or your writing folder.
+- Only cleaned training pairs (`train.jsonl` and `check.jsonl`) go to Colab, never raw logs or your writing folder; delete them from Drive after downloading the `.gguf`.
 - Generated dictionaries, models, logs and your corpus are never pushed to GitHub.
 
 ## Credits and licences

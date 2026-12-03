@@ -5,20 +5,24 @@ from __future__ import annotations
 
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import random
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
-from tools.ai import make_japanese_pairs, score_english, score_japanese, testset_guard
+from tools.ai import log_to_pairs, make_japanese_pairs, score_english, score_japanese, testset_guard
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WIDTH_TSV = REPO_ROOT / "src/data/preedit/fullwidthascii-halfwidthascii.tsv"
@@ -60,8 +64,11 @@ class _Server:
         die_after: int | None = None,
         hang_after: int | None = None,
         drop_after: int | None = None,
+        status_after: tuple[int, int] | None = None,
+        broken_json_after: int | None = None,
     ) -> None:
         self.calls = 0
+        self.props_calls = 0
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -76,7 +83,11 @@ class _Server:
                 self.wfile.write(body)
 
             def do_GET(self) -> None:
-                self._send((props or {}) if self.path == "/props" else {"status": "ok"})
+                if self.path == "/props":
+                    outer.props_calls += 1
+                    self._send(props or {})
+                else:
+                    self._send({"status": "ok"})
 
             def do_POST(self) -> None:
                 self.rfile.read(int(self.headers.get("Content-Length", "0")))
@@ -87,6 +98,21 @@ class _Server:
                     return
                 if drop_after is not None and n >= drop_after:
                     self.connection.shutdown(socket.SHUT_RDWR)
+                    return
+                if broken_json_after is not None and n >= broken_json_after:
+                    body = b'{"content": "truncated'
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if status_after is not None and n >= status_after[0]:
+                    code = status_after[1]
+                    body = b'{"error": "forced"}'
+                    self.send_response(code)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
                     return
                 if die_after is not None and n + 1 >= die_after:
                     # Stop listening, then answer this last request.
@@ -320,6 +346,51 @@ class DeadServerTest(unittest.TestCase):
             _score(self.ROWS, "--request-timeout", "0.1", hang_after=4)
         )
 
+    def test_five_consecutive_5xx_aborts(self) -> None:
+        rc, data, out = _score(self.ROWS, status_after=(2, 500))
+        self.assertEqual(rc, 3)
+        self._assert_aborted((rc, data, out))
+
+    def test_six_consecutive_400_stays_alive(self) -> None:
+        rows = [("あめ", "雨", "雨")] * 8
+        rc, data, out = _score(rows, status_after=(2, 400))
+        self.assertEqual(rc, 0, out)
+        assert data is not None
+        ds = data["datasets"][0]
+        self.assertEqual(ds["correct"], 2)
+        self.assertEqual(ds["errors"], 6)
+
+    def test_broken_json_aborts_cleanly_without_traceback(self) -> None:
+        rc, data, out = _score(self.ROWS, broken_json_after=2)
+        self.assertEqual(rc, 3)
+        self._assert_aborted((rc, data, out))
+        self.assertNotIn("Traceback", out)
+        self.assertIn("malformed JSON", out)
+
+    def test_stale_reports_removed_when_server_dies(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ts = root / "ts.tsv"
+            ts.write_text(
+                "reading\texpected\tcategory\n" + "あめ\t雨\tformal\n" * 12,
+                encoding="utf-8",
+            )
+            out_md = root / "old.md"
+            out_json = root / "old.json"
+            out_md.write_text("stale score 99%", encoding="utf-8")
+            out_json.write_text('{"stale": true}', encoding="utf-8")
+            buf = io.StringIO()
+            with _Server(["雨"], die_after=4) as srv:
+                with redirect_stdout(buf), redirect_stderr(buf):
+                    rc = score_japanese.main(
+                        ["--testset", str(ts), "--server-url", srv.url,
+                         "--model-label", "fake",
+                         "--out", str(out_md), "--out-json", str(out_json)]
+                    )
+            self.assertEqual(rc, 3)
+            self.assertFalse(out_md.exists())
+            self.assertFalse(out_json.exists())
+
     def test_english_scorer_also_fails(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -328,27 +399,73 @@ class DeadServerTest(unittest.TestCase):
                 "typed\texpected\tkind\n" + "thank you very\tmuch\tnext-word\n" * 12,
                 encoding="utf-8",
             )
+            out_md = root / "en.md"
+            out_json = root / "en.json"
+            out_md.write_text("stale english report", encoding="utf-8")
+            out_json.write_text('{"stale": true}', encoding="utf-8")
             buf = io.StringIO()
             with _Server([" much"], die_after=4) as srv:
                 with redirect_stdout(buf), redirect_stderr(buf):
                     rc = score_english.main(
                         ["--testset", str(root / "en.tsv"), "--freq-dict", str(root / "freq.txt"),
                          "--server-url", srv.url, "--model-label", "fake",
-                         "--out", str(root / "en.md")]
+                         "--out", str(out_md), "--out-json", str(out_json)]
                     )
-            self.assertNotEqual(rc, 0)
-            self.assertFalse((root / "en.md").exists())
+            self.assertEqual(rc, 3)
+            self.assertFalse(out_md.exists())
+            self.assertFalse(out_json.exists())
 
 
 class MockInPropsTest(unittest.TestCase):
     """NB 6: a mock marked only in /props is found even with --model-label."""
 
     def test_mock_marked_only_in_props(self) -> None:
-        rc, data, out = _score([("あめ", "雨", "雨")], props={"mock": True})
-        self.assertEqual(rc, 0)
-        assert data is not None
-        self.assertTrue(data["is_mock"])
-        self.assertNotRegex(out, r"\d+(\.\d+)?%")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ts = root / "ts.tsv"
+            ts.write_text("reading\texpected\tcategory\nあめ\t雨\tformal\n", encoding="utf-8")
+            out_md = root / "mock.md"
+            out_json = root / "mock.json"
+            buf = io.StringIO()
+            with _Server(["雨"], props={"mock": True}) as srv:
+                with redirect_stdout(buf), redirect_stderr(buf):
+                    rc = score_japanese.main(
+                        ["--testset", str(ts), "--server-url", srv.url,
+                         "--model-label", "fake",
+                         "--out", str(out_md), "--out-json", str(out_json)]
+                    )
+            self.assertEqual(rc, 0)
+            data = json.loads(out_json.read_text("utf-8"))
+            self.assertTrue(data["is_mock"])
+            self.assertNotRegex(buf.getvalue(), r"\d+(\.\d+)?%")
+            md = out_md.read_text("utf-8")
+            self.assertIn("- Symbol-width rescued rows: **n/a (mock)**", md)
+            self.assertIn("- Trailing-symbol rescued rows: **n/a (mock)**", md)
+
+    def test_props_fetched_once_without_model_label(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ts = root / "ts.tsv"
+            ts.write_text("reading\texpected\tcategory\nあめ\t雨\tformal\n", encoding="utf-8")
+            (root / "freq.txt").write_text("much 100\n", encoding="utf-8")
+            (root / "en.tsv").write_text(
+                "typed\texpected\tkind\nthank you very\tmuch\tnext-word\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with _Server(["雨"], props={"model_alias": "zenz-test.gguf"}) as srv:
+                with redirect_stdout(buf), redirect_stderr(buf):
+                    rc = score_japanese.main(["--testset", str(ts), "--server-url", srv.url])
+                self.assertEqual(rc, 0)
+                self.assertEqual(srv.props_calls, 1)
+            with _Server([" much"], props={"model_alias": "smollm2-test.gguf"}) as srv:
+                with redirect_stdout(buf), redirect_stderr(buf):
+                    rc = score_english.main(
+                        ["--testset", str(root / "en.tsv"), "--freq-dict", str(root / "freq.txt"),
+                         "--server-url", srv.url]
+                    )
+                self.assertEqual(rc, 0)
+                self.assertEqual(srv.props_calls, 1)
 
 
 class LatexBreakTest(unittest.TestCase):
@@ -394,6 +511,101 @@ class LatexBreakTest(unittest.TestCase):
             ),
             ["入力の正規化", "候補の並べ替え"],
         )
+
+    def test_nested_item_label_does_not_leave_bracket_debris(self) -> None:
+        self.assertEqual(
+            self._sentences(
+                "\\begin{itemize}\n"
+                "\\item[{[一]}] 最初の項目です。\n"
+                "\\item[{見出し]補足}] 二つ目の項目です。\n"
+                "\\end{itemize}"
+            ),
+            ["最初の項目です。", "二つ目の項目です。"],
+        )
+
+
+class PairFollowUpTest(unittest.TestCase):
+    """Tests for lazy line-number lookup and private parent directory modes."""
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("sudachipy") is not None,
+        "SudachiPy not installed",
+    )
+    def test_extract_defers_line_lookup_and_resolves_on_overlap(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            corpus = root / "corpus"
+            corpus.mkdir()
+            tex = corpus / "big.tex"
+            # Sentences with inline commands near the start used to trigger
+            # quadratic full-file rescans during extraction.
+            body = "\n".join(
+                f"\\textbf{{項目{i}}}の変換品質を確認する長い文章です。"
+                for i in range(40)
+            )
+            tex.write_text(
+                "\\begin{document}\n" + body + "\nテスト重複確認用の固有な文章です。\n\\end{document}\n",
+                encoding="utf-8",
+            )
+            ts_clean = root / "clean.tsv"
+            ts_clean.write_text(
+                "reading\texpected\tcategory\nべつのぶんしょう\tまったく別の文章です。\tcasual\n",
+                encoding="utf-8",
+            )
+            ts_hit = root / "hit.tsv"
+            ts_hit.write_text(
+                "reading\texpected\tcategory\nてすとちょうふくかくにんようのこゆうなぶんしょうです。\tテスト重複確認用の固有な文章です。\tcasual\n",
+                encoding="utf-8",
+            )
+
+            buf = io.StringIO()
+            with mock.patch.object(
+                make_japanese_pairs,
+                "_find_line_number",
+                wraps=make_japanese_pairs._find_line_number,
+            ) as spy:
+                with redirect_stdout(buf), redirect_stderr(buf):
+                    rc = make_japanese_pairs.main(
+                        [
+                            "--corpus-dir", str(corpus),
+                            "--testset", str(ts_clean),
+                            "--out-dir", str(root / "out_clean"),
+                        ]
+                    )
+                self.assertEqual(rc, 0, buf.getvalue())
+                self.assertEqual(spy.call_count, 0)
+
+            err_buf = io.StringIO()
+            with redirect_stdout(err_buf), redirect_stderr(err_buf):
+                rc_hit = make_japanese_pairs.main(
+                    [
+                        "--corpus-dir", str(corpus),
+                        "--testset", str(ts_hit),
+                        "--out-dir", str(root / "out_hit"),
+                    ]
+                )
+            self.assertEqual(rc_hit, 2)
+            # Line 42: line 1 is \begin{document}, lines 2..41 are the 40 items, line 42 is the hit.
+            self.assertIn(f"{tex}:42", err_buf.getvalue())
+
+    def test_newly_created_parent_dirs_are_0700_while_existing_ancestor_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            existing = root / "existing_755"
+            existing.mkdir(mode=0o755)
+            os.chmod(existing, 0o755)
+
+            make_out = existing / "new_parent_a" / "new_child_a"
+            make_japanese_pairs._ensure_out_dir(make_out)
+            self.assertEqual(stat.S_IMODE(existing.stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE((existing / "new_parent_a").stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(make_out.stat().st_mode), 0o700)
+
+            log_out = existing / "new_parent_b" / "new_child_b"
+            log_to_pairs._ensure_out_dir(log_out)
+            self.assertEqual(stat.S_IMODE(existing.stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE((existing / "new_parent_b").stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(log_out.stat().st_mode), 0o700)
 
 
 if __name__ == "__main__":

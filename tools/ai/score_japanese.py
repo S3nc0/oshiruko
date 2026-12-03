@@ -218,6 +218,8 @@ def evaluate_rows(
             if predicted != row.expected:
                 shown = repair_user_controlled_symbols(preedit, row.expected, predicted)
                 if shown == row.expected:
+                    # Keep width and trailing counters disjoint: rows that need
+                    # both rules are counted under trailing_symbol_rescued only.
                     width_rescued = (
                         restore_user_visible_symbol_style(
                             preedit, row.expected, predicted
@@ -374,6 +376,7 @@ def format_markdown_report(
                     f"- Right context column sent: `{'yes' if s.used_right_context else 'no'}`",
                     f"- Overall exact match: **n/a (mock)** ({s.total} rows)",
                     "- Symbol-width rescued rows: **n/a (mock)**",
+                    "- Trailing-symbol rescued rows: **n/a (mock)**",
                     "- Character error rate (CER): **n/a (mock)**",
                     f"- Server errors / timeouts: **{s.errors}**",
                     f"- Latency: mean **{s.mean_ms:.2f} ms**, p50 **{s.p50_ms:.2f} ms**, p95 **{s.p95_ms:.2f} ms**"
@@ -547,6 +550,10 @@ def _run(argv: list[str] | None = None) -> int:
     summaries: list[DatasetSummary] = []
     host_load = sample_host_load(args.busy_load_threshold)
 
+    for out_path in (args.out, args.out_json):
+        if out_path is not None and out_path.is_file():
+            out_path.unlink()
+
     with LlamaServerClient(
         server_url=args.server_url,
         llama_server=args.llama_server,
@@ -555,11 +562,11 @@ def _run(argv: list[str] | None = None) -> int:
         threads=args.threads,
         request_timeout_s=args.request_timeout,
     ) as client:
-        client.fetch_props()  # detects a mock marked only in /props
+        props = client.fetch_props()  # detects a mock marked only in /props
         if args.model_label:
             model_label = args.model_label
         elif args.server_url:
-            probed = client.probe_model_name()
+            probed = client.probe_model_name(props)
             if not probed:
                 print(
                     "ERROR: --server-url requires --model-label because GET /props did not report a model name.",
