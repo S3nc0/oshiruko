@@ -29,6 +29,9 @@ builds nothing and leaves no files).
 3. **Bazel tests**: every `*_test` target under `src/` with
    `--config=oss_macos --macos_cpus=arm64 -c opt --jobs=4`. Targets that exist
    only for Linux or Windows are skipped by Bazel and counted separately.
+   This includes `//gui/config_dialog:config_dialog_appearance_test`, which
+   opens the settings dialog on Qt's offscreen platform (no window appears) with
+   a fake settings server and a temporary profile.
 4. **Python checks**: offline audit, release preflight and postflight, release
    tools, dictionary tools, Zenz runtime lock, and the self-test of the
    script itself (`tools/tests/test_run_regression.py`).

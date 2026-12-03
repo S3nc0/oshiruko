@@ -36,6 +36,7 @@
 #include <QSet>
 #include <QUuid>
 #include <QAbstractScrollArea>
+#include <QAbstractSlider>
 #include <QAbstractSpinBox>
 #include <QByteArray>
 #include <QComboBox>
@@ -75,7 +76,10 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSignalBlocker>
+#include <QIcon>
+#include <QPixmap>
 #include <QSizePolicy>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStyle>
 #include <QStringList>
@@ -91,6 +95,7 @@
 #include <cstdint>
 #include <istream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <set>
 #include <memory>
@@ -122,11 +127,13 @@
 #include "gui/base/util.h"
 #include "gui/base/external_dictionary_settings_dialog.h"
 #include "gui/config_dialog/keymap_editor.h"
+#include "gui/config_dialog/oshiruko_window_preview.h"
 #include "gui/config_dialog/roman_table_editor.h"
 #include "protocol/config.pb.h"
 #include "renderer/conversion_status_indicator.h"
 #include "renderer/renderer_color_theme.h"
 #include "renderer/renderer_material_theme.h"
+#include "renderer/renderer_style_config.h"
 #include "renderer/renderer_style_handler.h"
 #include "session/keymap.h"
 #include "session/zenz_feedback_store.h"
@@ -1519,8 +1526,7 @@ CandidateWindowPaletteDefaults GetCandidatePaletteButtons(
   return palette;
 }
 
-#if !defined(_WIN32) && !defined(__APPLE__)
-// Preserve optional palette field presence when Linux controls have not
+// Preserve optional palette field presence when the controls have not
 // actually changed any of the 13 stored colors.  A default-only read must not
 // create a new message in base_config_ on an unrelated Apply operation.
 bool CandidatePaletteMatchesProto(
@@ -1540,7 +1546,115 @@ bool CandidatePaletteMatchesProto(
          colors.scrollbar_background_color == proto.scrollbar_background_color() &&
          colors.scrollbar_indicator_color == proto.scrollbar_indicator_color();
 }
-#endif  // !defined(_WIN32) && !defined(__APPLE__)
+
+// The theme of the candidate window as stored, including a profile that only
+// has the older dark-mode switch.
+int StoredCandidateWindowTheme(const config::Config& config) {
+  if (config.has_candidate_window_color_theme()) {
+    return static_cast<int>(config.candidate_window_color_theme());
+  }
+  if (config.has_use_dark_mode_candidate_window()) {
+    return static_cast<int>(config.use_dark_mode_candidate_window()
+                                ? config::Config::RENDERER_WINDOW_COLOR_DARK
+                                : config::Config::RENDERER_WINDOW_COLOR_LIGHT);
+  }
+  return static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_AUTO);
+}
+
+// Writes the themes the controls show, but leaves a theme that did not change
+// as it is stored (absent, or only in the older dark-mode switch).
+void SaveWindowThemes(int candidate, const int* suggest, const int* ruby,
+                      config::Config* config) {
+  if (candidate != StoredCandidateWindowTheme(*config)) {
+    config->set_candidate_window_color_theme(
+        static_cast<config::Config::RendererWindowColorTheme>(candidate));
+    config->set_use_dark_mode_candidate_window(
+        candidate == static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_DARK));
+  }
+  if (suggest != nullptr &&
+      *suggest != static_cast<int>(config->suggest_window_color_theme())) {
+    config->set_suggest_window_color_theme(
+        static_cast<config::Config::RendererWindowColorTheme>(*suggest));
+  }
+  if (ruby != nullptr &&
+      *ruby != static_cast<int>(config->ruby_window_color_theme())) {
+    config->set_ruby_window_color_theme(
+        static_cast<config::Config::RendererWindowColorTheme>(*ruby));
+  }
+}
+
+// The value a spin box is loaded with for a stored uint32: a value above INT_MAX
+// must reach the box as a large number, which the box clamps to its maximum
+// (as the renderer does), not wrap to a negative one that becomes the minimum.
+int SpinValueOf(uint32_t stored) {
+  return static_cast<int>(
+      std::min<uint32_t>(stored, std::numeric_limits<int>::max()));
+}
+
+// The Appearance page writes a field only when its control shows something
+// other than what the stored value shows. Opening the dialog and pressing OK
+// or Apply without a change then leaves the stored profile as it is: a field
+// that was absent stays absent (so a later change of a default still reaches
+// the profile), and a value outside the current limits is kept (older versions
+// allowed 0-24 px and 20-100 %; the renderer clamps it when drawing). The field
+// is written once the user picks another value.
+//
+// Writes the value of |spin| unless the control only shows the stored value
+// moved into its range. |stored| is the stored value as the control is loaded
+// with it (for the shadow angle, already reduced modulo 360).
+template <typename Setter>
+void SaveSpinUnlessClamped(const QSpinBox* spin, int64_t stored,
+                           Setter set_value) {
+  if (spin == nullptr) {
+    return;
+  }
+  const int64_t shown = std::clamp<int64_t>(stored, spin->minimum(),
+                                            spin->maximum());
+  if (spin->value() != shown) {
+    set_value(spin->value());
+  }
+}
+
+// The twin for a combo box with numeric item data (enums, font weights).
+// |stored| is the stored value as the control is loaded with it; a value that
+// has no item shows the first item.
+template <typename Setter>
+void SaveComboUnlessShown(const QComboBox* combo, int stored,
+                          Setter set_value) {
+  if (combo == nullptr) {
+    return;
+  }
+  const int index = std::max(combo->findData(stored), 0);
+  const int shown = combo->itemData(index).toInt();
+  const QVariant current = combo->currentData();
+  if (current.isValid() && current.toInt() != shown) {
+    set_value(current.toInt());
+  }
+}
+
+// The twin for a font combo box, whose item data is the family name (empty for
+// "default font").
+template <typename Setter>
+void SaveFontUnlessShown(const QComboBox* combo, const std::string& stored,
+                         Setter set_value) {
+  if (combo == nullptr) {
+    return;
+  }
+  const QString current = combo->currentData().toString();
+  if (current != QString::fromStdString(stored)) {
+    set_value(current.toStdString());
+  }
+}
+
+// The twin for a colour button.
+template <typename Setter>
+void SaveColorUnlessShown(const QPushButton* button, uint32_t stored,
+                          Setter set_value) {
+  const uint32_t current = GetColorButtonRgb(button, stored);
+  if (current != stored) {
+    set_value(current);
+  }
+}
 
 void SetRubyPaletteButtons(QObject* parent, const QString& prefix,
                            const RubyWindowPaletteDefaults& palette) {
@@ -1614,6 +1728,16 @@ void SaveRubyPaletteToProto(const QObject* parent, const QString& prefix,
   proto->set_background_color(palette.background_color);
   proto->set_text_color(palette.text_color);
   proto->set_border_color(palette.border_color);
+}
+
+// The ruby twin of CandidatePaletteMatchesProto: the palette is saved only
+// when a chip differs from the stored (or default) colours.
+bool RubyPaletteMatchesProto(
+    const RubyWindowPaletteDefaults& colors,
+    const config::Config::RubyWindowColorPalette& proto) {
+  return colors.background_color == proto.background_color() &&
+         colors.text_color == proto.text_color() &&
+         colors.border_color == proto.border_color();
 }
 
 QString ToQString(absl::string_view s) {
@@ -3222,7 +3346,7 @@ namespace {
 QString StatusUiText(const char* english, const char* japanese) {
   const QString translated = QCoreApplication::translate("ConfigDialog", english);
   if (translated != QString::fromUtf8(english)) return translated;
-  return QLocale::system().language() == QLocale::Japanese
+  return QLocale().language() == QLocale::Japanese
              ? QString::fromUtf8(japanese) : translated;
 }
 
@@ -3320,8 +3444,12 @@ class LinuxRendererAppearancePreview final : public QWidget {
       int opacity_percent, bool suggestion,
       const renderer::RendererStyleHandler::WindowShadowStyle& shadow) {
     style_.CopyFrom(style);
-    radius_ = std::clamp(corner_radius, 0, 24);
-    opacity_ = std::clamp(opacity_percent, 20, 100);
+    radius_ = std::clamp(corner_radius,
+                         static_cast<int>(renderer::kMinCandidateCornerRadius),
+                         static_cast<int>(renderer::kMaxCandidateCornerRadius));
+    opacity_ = std::clamp(
+        opacity_percent, static_cast<int>(renderer::kMinCandidateOpacityPercent),
+        static_cast<int>(renderer::kMaxCandidateOpacityPercent));
     suggestion_ = suggestion;
     shadow_ = shadow;
     const PreviewShadowMetrics metrics = ShadowMetrics();
@@ -4295,6 +4423,183 @@ void ConfigDialog::UpdateConversionStatusPreview() {
   }
 }
 
+// The section at the top of the Appearance page: the preview of the candidate
+// window with the settings that decide its look (theme, base colour, corner
+// radius, opacity and the two display switches). The theme, corner radius and
+// opacity are the existing controls of the candidate window, moved here; the
+// base colour and the switches are new. Everything else (size, font, shadow,
+// custom colours, suggestion and ruby windows) stays in the tabs below.
+QWidget* ConfigDialog::CreateOshirukoAppearanceSection(QWidget* parent,
+                                                       QComboBox* theme_combo,
+                                                       QSpinBox* radius_spin,
+                                                       QSpinBox* opacity_spin) {
+  auto* section = new QWidget(parent);
+  section->setObjectName(QStringLiteral("oshirukoAppearanceSection"));
+  section->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  auto* root = new QVBoxLayout(section);
+  root->setContentsMargins(0, 0, 0, 0);
+  root->setSpacing(0);
+
+  // Header in the style of the other sections of this page.
+  auto* header = new QWidget(section);
+  auto* header_layout = new QHBoxLayout(header);
+  header_layout->setContentsMargins(9, 9, 9, 9);
+  header_layout->setSpacing(8);
+  auto* title = new QLabel(
+      tr("Candidate window look"), header);
+  title->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+  auto* line = new QFrame(header);
+  line->setFrameShape(QFrame::HLine);
+  line->setFrameShadow(QFrame::Sunken);
+  line->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  header_layout->addWidget(title, 0, Qt::AlignVCenter);
+  header_layout->addWidget(line, 1, Qt::AlignVCenter);
+  root->addWidget(header);
+
+  auto* body = new QWidget(section);
+  auto* body_layout = new QVBoxLayout(body);
+  body_layout->setContentsMargins(24, 0, 24, 9);
+  body_layout->setSpacing(8);
+  root->addWidget(body);
+
+  auto* preview = new OshirukoWindowPreview(body);
+  preview->setObjectName(QStringLiteral("candidateWindowAppearancePreview"));
+  preview->setProperty("suggestion", false);
+  oshiruko_previews_.push_back(preview);
+  body_layout->addWidget(preview);
+  // AUTO follows the system theme, also while the dialog is open.
+  if (QGuiApplication::styleHints() != nullptr) {
+    QObject::connect(QGuiApplication::styleHints(),
+                     &QStyleHints::colorSchemeChanged, this,
+                     [this](Qt::ColorScheme) { RefreshOshirukoPreviews(); });
+  }
+
+  auto* form = new QGridLayout();
+  form->setHorizontalSpacing(10);
+  form->setVerticalSpacing(7);
+  form->setColumnStretch(1, 1);
+  body_layout->addLayout(form);
+  int row = 0;
+
+  // Theme: light, dark, follow macOS, or the custom palette.
+  form->addWidget(new QLabel(tr("Theme"), body), row, 0);
+  theme_combo->setParent(body);
+  theme_combo->show();
+  form->addWidget(theme_combo, row, 1, 1, 2);
+  ++row;
+
+  // Base colour: five seeds, each shown with its key colour.
+  form->addWidget(new QLabel(tr("Base color"), body), row,
+                  0);
+  auto* seed = new QComboBox(body);
+  seed->setObjectName(QStringLiteral("oshirukoThemeSeedComboBox"));
+  struct SeedEntry {
+    renderer::MaterialSeed seed;
+    config::Config::OshirukoThemeSeed value;
+    QString name;
+  };
+  const SeedEntry seeds[] = {
+      {renderer::MaterialSeed::kGreen, config::Config::OSHIRUKO_SEED_GREEN,
+       tr("Green")},
+      {renderer::MaterialSeed::kTeal, config::Config::OSHIRUKO_SEED_TEAL,
+       tr("Teal")},
+      {renderer::MaterialSeed::kBlue, config::Config::OSHIRUKO_SEED_BLUE,
+       tr("Blue")},
+      {renderer::MaterialSeed::kPurple, config::Config::OSHIRUKO_SEED_PURPLE,
+       tr("Purple")},
+      {renderer::MaterialSeed::kOrange, config::Config::OSHIRUKO_SEED_ORANGE,
+       tr("Orange")},
+  };
+  for (const SeedEntry& entry : seeds) {
+    const uint32_t key = renderer::GetMaterialSeedKeyColor(entry.seed);
+    QPixmap swatch(14, 14);
+    swatch.fill(Qt::transparent);
+    {
+      QPainter painter(&swatch);
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(QColor((key >> 16) & 0xff, (key >> 8) & 0xff, key & 0xff));
+      painter.drawEllipse(QRectF(0.5, 0.5, 13, 13));
+    }
+    seed->addItem(QIcon(swatch), entry.name, static_cast<int>(entry.value));
+  }
+  seed->setMinimumHeight(24);
+  form->addWidget(seed, row, 1, 1, 2);
+  ++row;
+  auto* custom_note = new QLabel(
+      tr("With the Custom theme, the custom colors below are used "
+                   "instead of the base color."),
+      body);
+  custom_note->setObjectName(QStringLiteral("oshirukoCustomThemeNote"));
+  custom_note->setWordWrap(true);
+  form->addWidget(custom_note, row, 1, 1, 2);
+  ++row;
+
+  // Corner radius and opacity: the existing spin boxes with a slider each.
+  const auto add_slider_row = [&](const QString& label, QSpinBox* spin) {
+    form->addWidget(new QLabel(label, body), row, 0);
+    auto* slider = new QSlider(Qt::Horizontal, body);
+    slider->setRange(spin->minimum(), spin->maximum());
+    slider->setValue(spin->value());
+    spin->setParent(body);
+    spin->show();
+    form->addWidget(slider, row, 1);
+    form->addWidget(spin, row, 2);
+    // Both ways, without feedback: the spin box stays the one source of truth.
+    QObject::connect(slider, &QSlider::valueChanged, spin, &QSpinBox::setValue);
+    QObject::connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), slider,
+                     [slider](int value) {
+                       const QSignalBlocker block(slider);
+                       slider->setValue(value);
+                     });
+    ++row;
+  };
+  add_slider_row(tr("Corner radius"), radius_spin);
+  add_slider_row(tr("Opacity"), opacity_spin);
+
+  // The two display switches.
+  auto* usage = new QCheckBox(
+      tr("Show usage examples"), body);
+  usage->setObjectName(QStringLiteral("oshirukoShowUsagePanelCheckBox"));
+  usage->setChecked(true);
+  form->addWidget(usage, row++, 1, 1, 2);
+  auto* ai = new QCheckBox(
+      tr("Label candidates chosen by AI"),
+      body);
+  ai->setObjectName(QStringLiteral("oshirukoShowAiLabelCheckBox"));
+  ai->setChecked(true);
+  form->addWidget(ai, row++, 1, 1, 2);
+
+  QObject::connect(seed, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                   this, [this](int) {
+                     UpdateRendererAppearanceControls();
+                     EnableApplyButton();
+                   });
+  for (QCheckBox* check : {usage, ai}) {
+    QObject::connect(check, &QCheckBox::toggled, this, [this](bool) {
+      RefreshOshirukoPreviews();
+      EnableApplyButton();
+    });
+  }
+  return section;
+}
+
+// Draws the previews from what the controls show now, with the renderer's own
+// style builder. Nothing is saved and no renderer window is touched.
+void ConfigDialog::RefreshOshirukoPreviews() {
+  if (oshiruko_previews_.empty()) {
+    return;
+  }
+  config::Config pending = base_config_;
+  ConvertRendererAppearanceToProto(&pending);
+  const renderer::SystemColorTheme system_theme = renderer::GetSystemColorTheme();
+  for (QWidget* widget : oshiruko_previews_) {
+    static_cast<OshirukoWindowPreview*>(widget)->SetLook(
+        renderer::BuildCandidateWindowLook(
+            pending, system_theme, widget->property("suggestion").toBool()));
+  }
+}
+
 void ConfigDialog::InitializeRendererAppearanceControls() {
   // The section title, reset button, and separator are shared by all
   // desktop platforms; the editor widgets below can remain renderer-specific.
@@ -4515,17 +4820,27 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
     return spin;
   };
   candidate_layout->addRow(StatusUiText("Corner radius", "角丸"),
-                 add_effect_spin("candidateWindowCornerRadiusSpinBox", 0, 24,
-                                 6, QStringLiteral(" px")));
+                 add_effect_spin("candidateWindowCornerRadiusSpinBox",
+                                 renderer::kMinCandidateCornerRadius,
+                                 renderer::kMaxCandidateCornerRadius,
+                                 renderer::kDefaultCandidateCornerRadius,
+                                 QStringLiteral(" px")));
   suggestion_layout->addRow(StatusUiText("Corner radius", "角丸"),
-                 add_effect_spin("suggestWindowCornerRadiusSpinBox", 0, 24,
-                                 6, QStringLiteral(" px")));
-  candidate_layout->addRow(StatusUiText("Opacity", "透明度"),
-                 add_effect_spin("candidateWindowOpacityPercentSpinBox", 20,
-                                 100, 100, QStringLiteral(" %")));
-  suggestion_layout->addRow(StatusUiText("Opacity", "透明度"),
-                 add_effect_spin("suggestWindowOpacityPercentSpinBox", 20,
-                                 100, 100, QStringLiteral(" %")));
+                 add_effect_spin("suggestWindowCornerRadiusSpinBox",
+                                 renderer::kMinCandidateCornerRadius,
+                                 renderer::kMaxCandidateCornerRadius,
+                                 renderer::kDefaultCandidateCornerRadius,
+                                 QStringLiteral(" px")));
+  candidate_layout->addRow(StatusUiText("Opacity", "不透明度"),
+                 add_effect_spin("candidateWindowOpacityPercentSpinBox",
+                                 renderer::kMinCandidateOpacityPercent,
+                                 renderer::kMaxCandidateOpacityPercent, 100,
+                                 QStringLiteral(" %")));
+  suggestion_layout->addRow(StatusUiText("Opacity", "不透明度"),
+                 add_effect_spin("suggestWindowOpacityPercentSpinBox",
+                                 renderer::kMinCandidateOpacityPercent,
+                                 renderer::kMaxCandidateOpacityPercent, 100,
+                                 QStringLiteral(" %")));
 
   // The objectNames match the existing cross-platform shadow editor and the
   // persisted Config fields. Each tab edits only its own window type.
@@ -5018,7 +5333,7 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
            "conversionStatusHeightSpinBox", 12, 100, 24, QStringLiteral(" px"));
   add_spin(geometry, 1, 0, StatusUiText("Font size", "文字サイズ"),
            "conversionStatusFontSizeSpinBox", 8, 24, 12, QStringLiteral(" pt"));
-  add_spin(geometry, 1, 1, StatusUiText("Opacity", "透明度"),
+  add_spin(geometry, 1, 1, StatusUiText("Opacity", "不透明度"),
            "conversionStatusOpacitySpinBox", 20, 100, 93, QStringLiteral(" %"));
   add_spin(geometry, 2, 0, StatusUiText("Corner radius", "角丸"),
            "conversionStatusCornerSpinBox", 0, 50, 7, QStringLiteral(" px"));
@@ -5626,10 +5941,24 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
   add_row(1, tr("Candidate window"), "candidateWindowColorThemeComboBox",
           false, "candidateWindowSizePercentSpinBox",
           "candidateWindowCornerRadiusSpinBox",
-          "candidateWindowOpacityPercentSpinBox", 6, 100);
+          "candidateWindowOpacityPercentSpinBox",
+          renderer::kDefaultCandidateCornerRadius, 100);
   add_row(2, tr("Suggestion window"), "suggestWindowColorThemeComboBox", true,
           "suggestWindowSizePercentSpinBox", "suggestWindowCornerRadiusSpinBox",
-          "suggestWindowOpacityPercentSpinBox", 6, 100);
+          "suggestWindowOpacityPercentSpinBox",
+          renderer::kDefaultCandidateCornerRadius, 100);
+  // The candidate and suggestion windows are limited like the renderer limits
+  // them. The ruby window keeps 0-24 px and 20-100 %.
+  for (const char* name : {"candidateWindowCornerRadiusSpinBox",
+                           "suggestWindowCornerRadiusSpinBox"}) {
+    FindSpinBox(this, name)->setRange(renderer::kMinCandidateCornerRadius,
+                                      renderer::kMaxCandidateCornerRadius);
+  }
+  for (const char* name : {"candidateWindowOpacityPercentSpinBox",
+                           "suggestWindowOpacityPercentSpinBox"}) {
+    FindSpinBox(this, name)->setRange(renderer::kMinCandidateOpacityPercent,
+                                      renderer::kMaxCandidateOpacityPercent);
+  }
   add_row(3, tr("Ruby window"), "rubyWindowColorThemeComboBox", true,
           "rubyWindowSizePercentSpinBox", "rubyWindowCornerRadiusSpinBox",
           "rubyWindowOpacityPercentSpinBox", 9, 90);
@@ -5933,6 +6262,9 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
       StatusUiText("Suggestion window", "サジェストウィンドウ"),
       StatusUiText("Ruby window", "ルビウィンドウ")};
   RendererWindowAppearancePreview* window_previews[3] = {};
+  QComboBox* oshiruko_theme_combo = nullptr;
+  QSpinBox* oshiruko_radius_spin = nullptr;
+  QSpinBox* oshiruko_opacity_spin = nullptr;
   const auto move_from_grid = [](QGridLayout* from, int row, int column,
                                  QWidget* new_parent, QGridLayout* to,
                                  int new_row, int new_column) {
@@ -5957,11 +6289,23 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
     page_layout->setContentsMargins(0, 10, 0, 8);
     page_layout->setSpacing(9);
 
-    auto* preview = new RendererWindowAppearancePreview(
-        this, static_cast<RendererWindowAppearancePreview::Kind>(index), page);
-    preview->setObjectName(prefix + QStringLiteral("AppearancePreview"));
-    window_previews[index] = preview;
-    page_layout->addWidget(preview);
+    // The candidate window is previewed at the top of the page, next to its
+    // theme, corner radius and opacity. The suggestion window has a preview of
+    // the same kind here; the ruby window keeps its older approximation.
+    if (index == 1) {
+      auto* preview = new OshirukoWindowPreview(page);
+      preview->setObjectName(prefix + QStringLiteral("AppearancePreview"));
+      preview->setProperty("suggestion", true);
+      oshiruko_previews_.push_back(preview);
+      page_layout->addWidget(preview);
+    } else if (index == 2) {
+      auto* preview = new RendererWindowAppearancePreview(
+          this, static_cast<RendererWindowAppearancePreview::Kind>(index),
+          page);
+      preview->setObjectName(prefix + QStringLiteral("AppearancePreview"));
+      window_previews[index] = preview;
+      page_layout->addWidget(preview);
+    }
 
     // Only the controls scroll; the preview stays visible at the top of its
     // tab while editing the lower color and shadow settings.
@@ -5992,10 +6336,31 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
       move_from_grid(source, source_row, source_column, appearance_box,
                      appearance, row, 1);
     };
-    add_field(0, StatusUiText("Color theme", "配色テーマ"), grid, 1);
-    add_field(1, StatusUiText("Size", "表示サイズ"), grid, 2);
-    add_field(2, StatusUiText("Corner radius", "角丸"), grid, 3);
-    add_field(3, StatusUiText("Opacity", "透明度"), grid, 4);
+    int field_row = 0;
+    if (index == 0) {
+      // The theme, corner radius and opacity of the candidate window are
+      // edited in the section at the top of the page, with its preview.
+      const auto take_from_grid = [&](int column) -> QWidget* {
+        QLayoutItem* entry = grid->itemAtPosition(source_row, column);
+        QWidget* widget = entry != nullptr ? entry->widget() : nullptr;
+        CHECK(widget != nullptr) << "Missing renderer editor control";
+        grid->removeWidget(widget);
+        // The grid's widget is deleted below; keep the control alive until
+        // the section at the top of the page takes it.
+        widget->setParent(group);
+        return widget;
+      };
+      oshiruko_theme_combo = static_cast<QComboBox*>(take_from_grid(1));
+      oshiruko_radius_spin = static_cast<QSpinBox*>(take_from_grid(3));
+      oshiruko_opacity_spin = static_cast<QSpinBox*>(take_from_grid(4));
+    } else {
+      add_field(field_row++, StatusUiText("Color theme", "配色テーマ"), grid, 1);
+    }
+    add_field(field_row++, StatusUiText("Size", "表示サイズ"), grid, 2);
+    if (index != 0) {
+      add_field(field_row++, StatusUiText("Corner radius", "角丸"), grid, 3);
+      add_field(field_row++, StatusUiText("Opacity", "不透明度"), grid, 4);
+    }
     // Each window has its own font family. The candidate picker originates
     // in the existing .ui; the other two reuse the same font list builder.
     QComboBox* font_combo = nullptr;
@@ -6014,14 +6379,15 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
     }
     appearance->addWidget(
         new QLabel(StatusUiText("Font family", "フォント"), appearance_box),
-        4, 0);
-    appearance->addWidget(font_combo, 4, 1);
+        field_row, 0);
+    appearance->addWidget(font_combo, field_row, 1);
     font_combo->show();
+    ++field_row;
     appearance->addWidget(
         new QLabel(StatusUiText("Font weight", "フォントの太さ"),
-                   appearance_box), 5, 0);
+                   appearance_box), field_row, 0);
     move_from_grid(font_weight_layout, index, 1, appearance_box,
-                   appearance, 5, 1);
+                   appearance, field_row, 1);
     appearance->setColumnStretch(1, 1);
     editor_layout->addWidget(appearance_box);
 
@@ -6198,6 +6564,9 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
     editor_layout->addStretch();
     editor_scroll->setWidget(editor);
     page_layout->addWidget(editor_scroll);
+    // The pages differ in height (only two have a preview): keep the editor at
+    // the top of its page.
+    page_layout->addStretch(1);
     window_tabs->addTab(page, titles[index]);
   }
   // The old table headers and row labels are deleted here; the moved editors
@@ -6218,8 +6587,11 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
   // The same refresh path handles direct edits and programmatic preset loads.
   // Slot connections already installed during control creation execute before
   // these connections, so preview colors reflect the final button value.
-  const auto refresh_previews = [window_previews]() {
-    for (auto* preview : window_previews) preview->Refresh();
+  const auto refresh_previews = [this, window_previews]() {
+    for (auto* preview : window_previews) {
+      if (preview != nullptr) preview->Refresh();
+    }
+    RefreshOshirukoPreviews();
   };
   for (auto* combo : group->findChildren<QComboBox*>()) {
     QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -6242,6 +6614,13 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
   const int renderer_insert_index =
       preedit_index >= 0 ? preedit_index : inputAppearanceContentLayout->count();
   inputAppearanceContentLayout->insertWidget(renderer_insert_index, group);
+  // The candidate window preview and its main settings come first.
+  CHECK(oshiruko_theme_combo != nullptr && oshiruko_radius_spin != nullptr &&
+        oshiruko_opacity_spin != nullptr);
+  inputAppearanceContentLayout->insertWidget(
+      0, CreateOshirukoAppearanceSection(
+             inputAppearanceScrollAreaWidgetContents, oshiruko_theme_combo,
+             oshiruko_radius_spin, oshiruko_opacity_spin));
 
 #ifdef _WIN32
   const int mode_indicator_insert_index =
@@ -6923,32 +7302,6 @@ void ConfigDialog::ConvertToProto(config::Config *config) const {
 
   ConvertRendererAppearanceToProto(config);
 
-#if defined(_WIN32) || defined(__APPLE__)
-  // Linux uses the dedicated candidate/suggestion font selectors in
-  // ConvertRendererAppearanceToProto().  The hidden legacy widgets are not
-  // initialized there and would overwrite the selected fonts with "Default".
-  const auto selected_font = [](const QComboBox* combo) -> std::string {
-    return combo == nullptr ? std::string()
-                            : combo->currentData().toString().trimmed()
-                                  .toUtf8().toStdString();
-  };
-  const std::string candidate_font =
-      selected_font(candidateRubyFontComboBox);
-  const std::string suggest_font = selected_font(
-      FindComboBox(this, "suggestWindowFontNameComboBox"));
-  const std::string ruby_font = selected_font(
-      FindComboBox(this, "rubyWindowFontNameComboBox"));
-  // Retain the historical shared field for older Mozkey versions, with the
-  // candidate font as its compatibility value.
-  if (!candidate_font.empty()) {
-    config->set_candidate_ruby_font_name(candidate_font);
-  } else {
-    config->clear_candidate_ruby_font_name();
-  }
-  config->set_candidate_window_font_name(candidate_font);
-  config->set_suggest_window_font_name(suggest_font);
-  config->set_ruby_window_font_name(ruby_font);
-#endif  // _WIN32 || __APPLE__
 
   GET_CHECKBOX(dimPendingRomanInputCheckBox, dim_pending_roman_input);
   config->set_pending_roman_dimness_percent(
@@ -7094,6 +7447,17 @@ void ConfigDialog::ConvertToProto(config::Config *config) const {
 
 void ConfigDialog::ConvertRendererAppearanceFromProto(
     const config::Config &config) {
+  // Base colour and the two display switches (all platforms that have them).
+  if (QComboBox* seed = FindComboBox(this, "oshirukoThemeSeedComboBox")) {
+    SetComboCurrentData(seed, static_cast<int>(config.oshiruko_theme_seed()));
+  }
+  if (QCheckBox* check =
+          findChild<QCheckBox*>("oshirukoShowUsagePanelCheckBox")) {
+    check->setChecked(config.oshiruko_show_usage_panel());
+  }
+  if (QCheckBox* check = findChild<QCheckBox*>("oshirukoShowAiLabelCheckBox")) {
+    check->setChecked(config.oshiruko_show_ai_label());
+  }
 #if !defined(_WIN32) && !defined(__APPLE__)
   const int candidate_theme = config.has_candidate_window_color_theme()
       ? static_cast<int>(config.candidate_window_color_theme())
@@ -7130,16 +7494,16 @@ void ConfigDialog::ConvertRendererAppearanceFromProto(
       FindComboBox(this, "linuxSuggestWindowFontWeightComboBox"),
       NormalizeRendererFontWeight(config.suggest_window_font_weight()));
   if (QSpinBox* spin = FindSpinBox(this, "candidateWindowCornerRadiusSpinBox")) {
-    spin->setValue(static_cast<int>(config.candidate_window_custom_corner_radius()));
+    spin->setValue(SpinValueOf(config.candidate_window_custom_corner_radius()));
   }
   if (QSpinBox* spin = FindSpinBox(this, "suggestWindowCornerRadiusSpinBox")) {
-    spin->setValue(static_cast<int>(config.suggest_window_custom_corner_radius()));
+    spin->setValue(SpinValueOf(config.suggest_window_custom_corner_radius()));
   }
   if (QSpinBox* spin = FindSpinBox(this, "candidateWindowOpacityPercentSpinBox")) {
-    spin->setValue(static_cast<int>(config.candidate_window_opacity_percent()));
+    spin->setValue(SpinValueOf(config.candidate_window_opacity_percent()));
   }
   if (QSpinBox* spin = FindSpinBox(this, "suggestWindowOpacityPercentSpinBox")) {
-    spin->setValue(static_cast<int>(config.suggest_window_opacity_percent()));
+    spin->setValue(SpinValueOf(config.suggest_window_opacity_percent()));
   }
   const auto load_shadow = [this](const char* name, uint32_t value) {
     if (QSpinBox* spin = FindSpinBox(this, name)) {
@@ -7279,23 +7643,23 @@ void ConfigDialog::ConvertRendererAppearanceFromProto(
       NormalizeRendererFontWeight(config.ruby_window_font_weight()));
 
   if (QSpinBox* spin = FindSpinBox(this, "candidateWindowCornerRadiusSpinBox")) {
-    spin->setValue(static_cast<int>(config.candidate_window_custom_corner_radius()));
+    spin->setValue(SpinValueOf(config.candidate_window_custom_corner_radius()));
   }
   if (QSpinBox* spin = FindSpinBox(this, "suggestWindowCornerRadiusSpinBox")) {
-    spin->setValue(static_cast<int>(config.suggest_window_custom_corner_radius()));
+    spin->setValue(SpinValueOf(config.suggest_window_custom_corner_radius()));
   }
   if (QSpinBox* spin = FindSpinBox(this, "rubyWindowCornerRadiusSpinBox")) {
-    spin->setValue(static_cast<int>(config.ruby_window_custom_corner_radius()));
+    spin->setValue(SpinValueOf(config.ruby_window_custom_corner_radius()));
   }
 
   if (QSpinBox* spin = FindSpinBox(this, "candidateWindowOpacityPercentSpinBox")) {
-    spin->setValue(static_cast<int>(config.candidate_window_opacity_percent()));
+    spin->setValue(SpinValueOf(config.candidate_window_opacity_percent()));
   }
   if (QSpinBox* spin = FindSpinBox(this, "suggestWindowOpacityPercentSpinBox")) {
-    spin->setValue(static_cast<int>(config.suggest_window_opacity_percent()));
+    spin->setValue(SpinValueOf(config.suggest_window_opacity_percent()));
   }
   if (QSpinBox* spin = FindSpinBox(this, "rubyWindowOpacityPercentSpinBox")) {
-    spin->setValue(static_cast<int>(config.ruby_window_opacity_percent()));
+    spin->setValue(SpinValueOf(config.ruby_window_opacity_percent()));
   }
   if (QSpinBox* spin =
           FindSpinBox(this, "rubyWindowHorizontalPaddingSpinBox")) {
@@ -7374,86 +7738,121 @@ void ConfigDialog::ConvertRendererAppearanceFromProto(
 
 void ConfigDialog::ConvertRendererAppearanceToProto(
     config::Config *config) const {
-#if !defined(_WIN32) && !defined(__APPLE__)
-  const int candidate_theme = GetComboCurrentData(
-      FindComboBox(this, "candidateWindowColorThemeComboBox"),
-      config::Config::RENDERER_WINDOW_COLOR_AUTO);
-  config->set_candidate_window_color_theme(
-      static_cast<config::Config::RendererWindowColorTheme>(candidate_theme));
-  config->set_use_dark_mode_candidate_window(
-      candidate_theme == config::Config::RENDERER_WINDOW_COLOR_DARK);
-  config->set_suggest_window_color_theme(
-      static_cast<config::Config::RendererWindowColorTheme>(
-          GetComboCurrentData(
-              FindComboBox(this, "suggestWindowColorThemeComboBox"),
-              config::Config::RENDERER_WINDOW_COLOR_AUTO)));
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowSizePercentSpinBox")) {
-    config->set_candidate_window_size_percent(static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowSizePercentSpinBox")) {
-    config->set_suggest_window_size_percent(static_cast<uint32_t>(spin->value()));
-  }
-  if (const QComboBox* font =
-          FindComboBox(this, "linuxCandidateWindowFontComboBox")) {
-    config->set_candidate_window_font_name(
-        font->currentData().toString().toStdString());
-  }
-  if (const QComboBox* font =
-          FindComboBox(this, "linuxSuggestWindowFontComboBox")) {
-    config->set_suggest_window_font_name(
-        font->currentData().toString().toStdString());
-  }
-  config->set_candidate_window_font_weight(static_cast<uint32_t>(
-      GetComboCurrentData(
-          FindComboBox(this, "linuxCandidateWindowFontWeightComboBox"), 400)));
-  config->set_suggest_window_font_weight(static_cast<uint32_t>(
-      GetComboCurrentData(
-          FindComboBox(this, "linuxSuggestWindowFontWeightComboBox"), 400)));
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowCornerRadiusSpinBox")) {
-    config->set_candidate_window_custom_corner_radius(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowCornerRadiusSpinBox")) {
-    config->set_suggest_window_custom_corner_radius(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowOpacityPercentSpinBox")) {
-    config->set_candidate_window_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowOpacityPercentSpinBox")) {
-    config->set_suggest_window_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  const auto save_shadow = [this](const char* name, auto set_value) {
-    if (const QSpinBox* spin = FindSpinBox(this, name)) {
-      set_value(static_cast<uint32_t>(spin->value()));
-    }
+  // A value is written only when the control shows something other than what
+  // the stored value shows (see SaveSpinUnlessClamped), so a field that was
+  // absent stays absent while the user does not touch its control, and an old
+  // out-of-range value is kept.
+  //
+  // A spin box named |name| for a field of |config|. A shadow angle is stored
+  // as is but shown modulo 360, so the caller passes it reduced.
+  const auto save_spin = [this, config](const char* name, int64_t stored,
+                                        auto setter) {
+    SaveSpinUnlessClamped(FindSpinBox(this, name), stored,
+                          [&](int v) { (config->*setter)(v); });
   };
-  save_shadow("candidateWindowShadowSizeSpinBox",
-              [config](uint32_t v) { config->set_candidate_window_shadow_size(v); });
-  save_shadow("candidateWindowShadowOpacityPercentSpinBox",
-              [config](uint32_t v) {
-                config->set_candidate_window_shadow_opacity_percent(v);
-              });
-  save_shadow("candidateWindowShadowAngleDegreesSpinBox",
-              [config](uint32_t v) {
-                config->set_candidate_window_shadow_angle_degrees(v);
-              });
-  save_shadow("candidateWindowShadowDistanceSpinBox",
-              [config](uint32_t v) { config->set_candidate_window_shadow_distance(v); });
-  save_shadow("suggestWindowShadowSizeSpinBox",
-              [config](uint32_t v) { config->set_suggest_window_shadow_size(v); });
-  save_shadow("suggestWindowShadowOpacityPercentSpinBox",
-              [config](uint32_t v) {
-                config->set_suggest_window_shadow_opacity_percent(v);
-              });
-  save_shadow("suggestWindowShadowAngleDegreesSpinBox",
-              [config](uint32_t v) {
-                config->set_suggest_window_shadow_angle_degrees(v);
-              });
-  save_shadow("suggestWindowShadowDistanceSpinBox",
-              [config](uint32_t v) { config->set_suggest_window_shadow_distance(v); });
+  // A font weight combo box: the stored weight is shown rounded to the
+  // nearest hundred.
+  const auto save_weight = [this, config](const char* name, uint32_t stored,
+                                          auto setter) {
+    SaveComboUnlessShown(FindComboBox(this, name),
+                         NormalizeRendererFontWeight(stored),
+                         [&](int v) { (config->*setter)(v); });
+  };
+  if (const QComboBox* seed = FindComboBox(this, "oshirukoThemeSeedComboBox")) {
+    const int value = GetComboCurrentData(
+        seed, static_cast<int>(config->oshiruko_theme_seed()));
+    if (value != static_cast<int>(config->oshiruko_theme_seed())) {
+      config->set_oshiruko_theme_seed(
+          static_cast<config::Config::OshirukoThemeSeed>(value));
+    }
+  }
+  if (const QCheckBox* check =
+          findChild<QCheckBox*>("oshirukoShowUsagePanelCheckBox")) {
+    if (check->isChecked() != config->oshiruko_show_usage_panel()) {
+      config->set_oshiruko_show_usage_panel(check->isChecked());
+    }
+  }
+  if (const QCheckBox* check =
+          findChild<QCheckBox*>("oshirukoShowAiLabelCheckBox")) {
+    if (check->isChecked() != config->oshiruko_show_ai_label()) {
+      config->set_oshiruko_show_ai_label(check->isChecked());
+    }
+  }
+#if !defined(_WIN32) && !defined(__APPLE__)
+  {
+    const int candidate_theme = GetComboCurrentData(
+        FindComboBox(this, "candidateWindowColorThemeComboBox"),
+        config::Config::RENDERER_WINDOW_COLOR_AUTO);
+    const int suggest_theme = GetComboCurrentData(
+        FindComboBox(this, "suggestWindowColorThemeComboBox"),
+        config::Config::RENDERER_WINDOW_COLOR_AUTO);
+    SaveWindowThemes(candidate_theme, &suggest_theme, nullptr, config);
+  }
+  save_spin("candidateWindowSizePercentSpinBox",
+            config->candidate_window_size_percent(),
+            &config::Config::set_candidate_window_size_percent);
+  save_spin("suggestWindowSizePercentSpinBox",
+            config->suggest_window_size_percent(),
+            &config::Config::set_suggest_window_size_percent);
+  // A window without a font of its own shows the older shared font.
+  const std::string& legacy_font = config->candidate_ruby_font_name();
+  SaveFontUnlessShown(
+      FindComboBox(this, "linuxCandidateWindowFontComboBox"),
+      config->has_candidate_window_font_name()
+          ? config->candidate_window_font_name()
+          : legacy_font,
+      [config](const std::string& v) {
+        config->set_candidate_window_font_name(v);
+      });
+  SaveFontUnlessShown(
+      FindComboBox(this, "linuxSuggestWindowFontComboBox"),
+      config->has_suggest_window_font_name() ? config->suggest_window_font_name()
+                                             : legacy_font,
+      [config](const std::string& v) {
+        config->set_suggest_window_font_name(v);
+      });
+  save_weight("linuxCandidateWindowFontWeightComboBox",
+              config->candidate_window_font_weight(),
+              &config::Config::set_candidate_window_font_weight);
+  save_weight("linuxSuggestWindowFontWeightComboBox",
+              config->suggest_window_font_weight(),
+              &config::Config::set_suggest_window_font_weight);
+  save_spin("candidateWindowCornerRadiusSpinBox",
+            config->candidate_window_custom_corner_radius(),
+            &config::Config::set_candidate_window_custom_corner_radius);
+  save_spin("suggestWindowCornerRadiusSpinBox",
+            config->suggest_window_custom_corner_radius(),
+            &config::Config::set_suggest_window_custom_corner_radius);
+  save_spin("candidateWindowOpacityPercentSpinBox",
+            config->candidate_window_opacity_percent(),
+            &config::Config::set_candidate_window_opacity_percent);
+  save_spin("suggestWindowOpacityPercentSpinBox",
+            config->suggest_window_opacity_percent(),
+            &config::Config::set_suggest_window_opacity_percent);
+  save_spin("candidateWindowShadowSizeSpinBox",
+            config->candidate_window_shadow_size(),
+            &config::Config::set_candidate_window_shadow_size);
+  save_spin("candidateWindowShadowOpacityPercentSpinBox",
+            config->candidate_window_shadow_opacity_percent(),
+            &config::Config::set_candidate_window_shadow_opacity_percent);
+  save_spin("candidateWindowShadowAngleDegreesSpinBox",
+            config->candidate_window_shadow_angle_degrees() % 360u,
+            &config::Config::set_candidate_window_shadow_angle_degrees);
+  save_spin("candidateWindowShadowDistanceSpinBox",
+            config->candidate_window_shadow_distance(),
+            &config::Config::set_candidate_window_shadow_distance);
+  save_spin("suggestWindowShadowSizeSpinBox",
+            config->suggest_window_shadow_size(),
+            &config::Config::set_suggest_window_shadow_size);
+  save_spin("suggestWindowShadowOpacityPercentSpinBox",
+            config->suggest_window_shadow_opacity_percent(),
+            &config::Config::set_suggest_window_shadow_opacity_percent);
+  save_spin("suggestWindowShadowAngleDegreesSpinBox",
+            config->suggest_window_shadow_angle_degrees() % 360u,
+            &config::Config::set_suggest_window_shadow_angle_degrees);
+  save_spin("suggestWindowShadowDistanceSpinBox",
+            config->suggest_window_shadow_distance(),
+            &config::Config::set_suggest_window_shadow_distance);
   // Inspect the const field before calling mutable_*(): absent palettes must
   // remain absent when no color chip has been edited.
   const bool candidate_changed = !CandidatePaletteMatchesProto(
@@ -7477,227 +7876,292 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
   return;
 #endif  // !defined(_WIN32) && !defined(__APPLE__)
 
-  if (const QCheckBox* check = findChild<QCheckBox*>("conversionStatusEnabledCheckBox"))
-    config->set_show_conversion_status_indicator(check->isChecked());
-  auto* status = config->mutable_conversion_status_indicator_style();
-  status->set_shape(static_cast<config::Config::ConversionStatusIndicatorShape>(
-      GetComboCurrentData(FindComboBox(this, "conversionStatusShapeComboBox"), 0)));
-  status->set_label(static_cast<config::Config::ConversionStatusIndicatorLabel>(
-      GetComboCurrentData(FindComboBox(this, "conversionStatusLabelComboBox"), 0)));
-  status->set_placement(static_cast<config::Config::ConversionStatusIndicatorPlacement>(
-      GetComboCurrentData(FindComboBox(this, "conversionStatusPlacementComboBox"), 0)));
-  if (const QComboBox* font = FindComboBox(this, "conversionStatusFontComboBox")) {
-    status->set_font_family(font->currentData().toString().toStdString());
+  // The three window fonts. A window without a font of its own shows the older
+  // shared font; a saved empty name is the system font and is its own value.
+  // (Linux has dedicated font selectors, above; the hidden legacy widgets are
+  // not initialized there.)
+  {
+    const std::string& legacy_font = config->candidate_ruby_font_name();
+    SaveFontUnlessShown(
+        candidateRubyFontComboBox,
+        config->has_candidate_window_font_name()
+            ? config->candidate_window_font_name()
+            : legacy_font,
+        [config](const std::string& v) {
+          config->set_candidate_window_font_name(v);
+          // The historical shared field stays in step for older versions,
+          // with the candidate font as its value.
+          if (!v.empty()) {
+            config->set_candidate_ruby_font_name(v);
+          } else {
+            config->clear_candidate_ruby_font_name();
+          }
+        });
+    SaveFontUnlessShown(
+        FindComboBox(this, "suggestWindowFontNameComboBox"),
+        config->has_suggest_window_font_name()
+            ? config->suggest_window_font_name()
+            : config->candidate_ruby_font_name(),
+        [config](const std::string& v) {
+          config->set_suggest_window_font_name(v);
+        });
+    SaveFontUnlessShown(
+        FindComboBox(this, "rubyWindowFontNameComboBox"),
+        config->has_ruby_window_font_name() ? config->ruby_window_font_name()
+                                            : config->candidate_ruby_font_name(),
+        [config](const std::string& v) {
+          config->set_ruby_window_font_name(v);
+        });
   }
-  if (QPushButton* button = findChild<QPushButton*>("conversionStatusMozcColorButton"))
-    status->set_mozc_color(GetColorButtonRgb(button, status->mozc_color()));
-  if (QPushButton* button = findChild<QPushButton*>("conversionStatusPendingColorButton"))
-    status->set_zenz_pending_color(GetColorButtonRgb(button, status->zenz_pending_color()));
-  if (QPushButton* button = findChild<QPushButton*>("conversionStatusZenzColorButton"))
-    status->set_zenz_color(GetColorButtonRgb(button, status->zenz_color()));
-  if (QPushButton* button = findChild<QPushButton*>("conversionStatusReadingColorButton"))
-    status->set_reading_color(GetColorButtonRgb(button, status->reading_color()));
-  if (QPushButton* button = findChild<QPushButton*>("conversionStatusTextColorButton"))
-    status->set_text_color(GetColorButtonRgb(button, status->text_color()));
-  // Saving writes all five colours, so their presence says nothing. The
+
+  if (const QCheckBox* check =
+          findChild<QCheckBox*>("conversionStatusEnabledCheckBox")) {
+    if (check->isChecked() != config->show_conversion_status_indicator()) {
+      config->set_show_conversion_status_indicator(check->isChecked());
+    }
+  }
+  // The indicator style as stored. It is only read here: the message is
+  // created in |config| (by status()) when a field really changes, so an
+  // absent style stays absent.
+  const config::Config::ConversionStatusIndicatorStyle stored_status =
+      config->conversion_status_indicator_style();
+  const auto status = [config]() {
+    return config->mutable_conversion_status_indicator_style();
+  };
+  using Status = config::Config::ConversionStatusIndicatorStyle;
+  SaveComboUnlessShown(
+      FindComboBox(this, "conversionStatusShapeComboBox"),
+      static_cast<int>(stored_status.shape()), [&](int v) {
+        status()->set_shape(
+            static_cast<config::Config::ConversionStatusIndicatorShape>(v));
+      });
+  SaveComboUnlessShown(
+      FindComboBox(this, "conversionStatusLabelComboBox"),
+      static_cast<int>(stored_status.label()), [&](int v) {
+        status()->set_label(
+            static_cast<config::Config::ConversionStatusIndicatorLabel>(v));
+      });
+  SaveComboUnlessShown(
+      FindComboBox(this, "conversionStatusPlacementComboBox"),
+      static_cast<int>(stored_status.placement()), [&](int v) {
+        status()->set_placement(
+            static_cast<config::Config::ConversionStatusIndicatorPlacement>(
+                v));
+      });
+  SaveFontUnlessShown(
+      FindComboBox(this, "conversionStatusFontComboBox"),
+      stored_status.font_family(),
+      [&](const std::string& v) { status()->set_font_family(v); });
+  // Saving used to write all five colours, so their presence said nothing. The
   // renderer uses them only when use_custom_colors is set, and that follows
   // the colours: on while one differs from the default, off again when all are
-  // back at the defaults or after Reset.
-  renderer::UpdateUseCustomColors(status);
-  if (QPushButton* button = findChild<QPushButton*>("conversionStatusBorderColorButton"))
-    status->set_border_color(GetColorButtonRgb(button, status->border_color()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusWidthSpinBox"))
-    status->set_width(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusHeightSpinBox"))
-    status->set_height(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusFontSizeSpinBox"))
-    status->set_font_size(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusCornerSpinBox"))
-    status->set_corner_radius(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusBorderWidthSpinBox"))
-    status->set_border_width(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusOpacitySpinBox"))
-    status->set_opacity_percent(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusShadowSizeSpinBox"))
-    status->set_shadow_size(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusShadowOpacitySpinBox"))
-    status->set_shadow_opacity_percent(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusShadowAngleSpinBox"))
-    status->set_shadow_angle_degrees(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusShadowDistanceSpinBox"))
-    status->set_shadow_distance(static_cast<uint32_t>(spin->value()));
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusOffsetXSpinBox"))
-    status->set_offset_x(spin->value());
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusOffsetYSpinBox"))
-    status->set_offset_y(spin->value());
-  if (QSpinBox* spin = FindSpinBox(this, "conversionStatusGapSpinBox"))
-    status->set_gap(static_cast<uint32_t>(spin->value()));
-
-  const int candidate_color_theme = GetComboCurrentData(
-      FindComboBox(this, "candidateWindowColorThemeComboBox"),
-      static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_AUTO));
-  config->set_candidate_window_color_theme(
-      static_cast<config::Config::RendererWindowColorTheme>(
-          candidate_color_theme));
-  config->set_use_dark_mode_candidate_window(
-      candidate_color_theme ==
-      static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_DARK));
-
-  config->set_suggest_window_color_theme(
-      static_cast<config::Config::RendererWindowColorTheme>(
-          GetComboCurrentData(
-              FindComboBox(this, "suggestWindowColorThemeComboBox"),
-              static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_AUTO))));
-  config->set_ruby_window_color_theme(
-      static_cast<config::Config::RendererWindowColorTheme>(
-          GetComboCurrentData(
-              FindComboBox(this, "rubyWindowColorThemeComboBox"),
-              static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_AUTO))));
-
-  SaveCandidatePaletteToProto(this, QStringLiteral("candidateWindow"),
-                              config->mutable_candidate_window_custom_color_palette());
-  SaveCandidatePaletteToProto(this, QStringLiteral("suggestWindow"),
-                              config->mutable_suggest_window_custom_color_palette());
-  SaveRubyPaletteToProto(this, QStringLiteral("rubyWindow"),
-                         config->mutable_ruby_window_custom_color_palette());
-
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowSizePercentSpinBox")) {
-    config->set_candidate_window_size_percent(
-        static_cast<uint32_t>(spin->value()));
+  // back at the defaults or after Reset. While none of the five was changed,
+  // the stored switch stays as it is: opening the dialog and pressing OK does
+  // not turn the custom colours on or off.
+  bool status_colors_changed = false;
+  const auto save_status_color = [&](const char* name, uint32_t stored,
+                                     void (Status::*set)(uint32_t)) {
+    SaveColorUnlessShown(findChild<QPushButton*>(name), stored,
+                         [&](uint32_t v) {
+                           (status()->*set)(v);
+                           status_colors_changed = true;
+                         });
+  };
+  save_status_color("conversionStatusMozcColorButton", stored_status.mozc_color(),
+                    &Status::set_mozc_color);
+  save_status_color("conversionStatusPendingColorButton",
+                    stored_status.zenz_pending_color(),
+                    &Status::set_zenz_pending_color);
+  save_status_color("conversionStatusZenzColorButton", stored_status.zenz_color(),
+                    &Status::set_zenz_color);
+  save_status_color("conversionStatusReadingColorButton",
+                    stored_status.reading_color(), &Status::set_reading_color);
+  save_status_color("conversionStatusTextColorButton", stored_status.text_color(),
+                    &Status::set_text_color);
+  if (status_colors_changed) {
+    renderer::UpdateUseCustomColors(status());
   }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowSizePercentSpinBox")) {
-    config->set_suggest_window_size_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowSizePercentSpinBox")) {
-    config->set_ruby_window_size_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
+  SaveColorUnlessShown(
+      findChild<QPushButton*>("conversionStatusBorderColorButton"),
+      stored_status.border_color(),
+      [&](uint32_t v) { status()->set_border_color(v); });
+  const auto save_status_spin = [&](const char* name, int64_t stored,
+                                    auto set) {
+    SaveSpinUnlessClamped(FindSpinBox(this, name), stored,
+                          [&](int v) { (status()->*set)(v); });
+  };
+  save_status_spin("conversionStatusWidthSpinBox", stored_status.width(),
+                   &Status::set_width);
+  save_status_spin("conversionStatusHeightSpinBox", stored_status.height(),
+                   &Status::set_height);
+  save_status_spin("conversionStatusFontSizeSpinBox", stored_status.font_size(),
+                   &Status::set_font_size);
+  save_status_spin("conversionStatusCornerSpinBox", stored_status.corner_radius(),
+                   &Status::set_corner_radius);
+  save_status_spin("conversionStatusBorderWidthSpinBox",
+                   stored_status.border_width(), &Status::set_border_width);
+  save_status_spin("conversionStatusOpacitySpinBox",
+                   stored_status.opacity_percent(), &Status::set_opacity_percent);
+  save_status_spin("conversionStatusShadowSizeSpinBox",
+                   stored_status.shadow_size(), &Status::set_shadow_size);
+  save_status_spin("conversionStatusShadowOpacitySpinBox",
+                   stored_status.shadow_opacity_percent(),
+                   &Status::set_shadow_opacity_percent);
+  save_status_spin("conversionStatusShadowAngleSpinBox",
+                   stored_status.shadow_angle_degrees(),
+                   &Status::set_shadow_angle_degrees);
+  save_status_spin("conversionStatusShadowDistanceSpinBox",
+                   stored_status.shadow_distance(), &Status::set_shadow_distance);
+  save_status_spin("conversionStatusOffsetXSpinBox", stored_status.offset_x(),
+                   &Status::set_offset_x);
+  save_status_spin("conversionStatusOffsetYSpinBox", stored_status.offset_y(),
+                   &Status::set_offset_y);
+  save_status_spin("conversionStatusGapSpinBox", stored_status.gap(),
+                   &Status::set_gap);
 
-  config->set_candidate_window_font_weight(static_cast<uint32_t>(
-      GetComboCurrentData(FindComboBox(this,
-                                       "candidateWindowFontWeightComboBox"),
-                          kDefaultRendererFontWeight)));
-  config->set_suggest_window_font_weight(static_cast<uint32_t>(
-      GetComboCurrentData(FindComboBox(this,
-                                       "suggestWindowFontWeightComboBox"),
-                          kDefaultRendererFontWeight)));
-  config->set_ruby_window_font_weight(static_cast<uint32_t>(
-      GetComboCurrentData(FindComboBox(this, "rubyWindowFontWeightComboBox"),
-                          kDefaultRendererFontWeight)));
-
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowCornerRadiusSpinBox")) {
-    config->set_candidate_window_custom_corner_radius(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowCornerRadiusSpinBox")) {
-    config->set_suggest_window_custom_corner_radius(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowCornerRadiusSpinBox")) {
-    config->set_ruby_window_custom_corner_radius(
-        static_cast<uint32_t>(spin->value()));
+  {
+    const int auto_theme =
+        static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_AUTO);
+    const int candidate_theme = GetComboCurrentData(
+        FindComboBox(this, "candidateWindowColorThemeComboBox"), auto_theme);
+    const int suggest_theme = GetComboCurrentData(
+        FindComboBox(this, "suggestWindowColorThemeComboBox"), auto_theme);
+    const int ruby_theme = GetComboCurrentData(
+        FindComboBox(this, "rubyWindowColorThemeComboBox"), auto_theme);
+    SaveWindowThemes(candidate_theme, &suggest_theme, &ruby_theme, config);
   }
 
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowOpacityPercentSpinBox")) {
-    config->set_candidate_window_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
+  // An absent palette stays absent while its controls still show the stored
+  // (default) colours.
+  if (!CandidatePaletteMatchesProto(
+          GetCandidatePaletteButtons(this, QStringLiteral("candidateWindow"),
+                                     kLightCandidatePalette),
+          config->candidate_window_custom_color_palette())) {
+    SaveCandidatePaletteToProto(
+        this, QStringLiteral("candidateWindow"),
+        config->mutable_candidate_window_custom_color_palette());
   }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowOpacityPercentSpinBox")) {
-    config->set_suggest_window_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
+  if (!CandidatePaletteMatchesProto(
+          GetCandidatePaletteButtons(this, QStringLiteral("suggestWindow"),
+                                     kLightCandidatePalette),
+          config->suggest_window_custom_color_palette())) {
+    SaveCandidatePaletteToProto(
+        this, QStringLiteral("suggestWindow"),
+        config->mutable_suggest_window_custom_color_palette());
   }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowOpacityPercentSpinBox")) {
-    config->set_ruby_window_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin =
-          FindSpinBox(this, "rubyWindowHorizontalPaddingSpinBox")) {
-    config->set_ruby_window_horizontal_padding(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin =
-          FindSpinBox(this, "rubyWindowVerticalPaddingSpinBox")) {
-    config->set_ruby_window_vertical_padding(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin =
-          FindSpinBox(this, "rubyWindowCompositionGapSpinBox")) {
-    config->set_ruby_window_composition_gap(
-        static_cast<uint32_t>(spin->value()));
-  }
-  config->set_ruby_window_placement_mode(
-      static_cast<config::Config::RubyWindowPlacementMode>(
-          GetComboCurrentData(FindComboBox(this, "rubyWindowPlacementModeComboBox"),
-                              config::Config::RUBY_WINDOW_FOLLOW_PREEDIT)));
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowFixedXPercentSpinBox")) {
-    config->set_ruby_window_fixed_x_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowFixedYPercentSpinBox")) {
-    config->set_ruby_window_fixed_y_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowFixedOffsetXSpinBox")) {
-    config->set_ruby_window_fixed_offset_x(spin->value());
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowFixedOffsetYSpinBox")) {
-    config->set_ruby_window_fixed_offset_y(spin->value());
-  }
-  if (const QSpinBox* spin =
-          FindSpinBox(this, "rubyWindowFixedWrapWidthPercentSpinBox")) {
-    config->set_ruby_window_fixed_wrap_width_percent(
-        static_cast<uint32_t>(spin->value()));
+  if (!RubyPaletteMatchesProto(
+          GetRubyPaletteButtons(this, QStringLiteral("rubyWindow"),
+                                kLightRubyPalette),
+          config->ruby_window_custom_color_palette())) {
+    SaveRubyPaletteToProto(this, QStringLiteral("rubyWindow"),
+                           config->mutable_ruby_window_custom_color_palette());
   }
 
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowShadowSizeSpinBox")) {
-    config->set_candidate_window_shadow_size(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowShadowOpacityPercentSpinBox")) {
-    config->set_candidate_window_shadow_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowShadowAngleDegreesSpinBox")) {
-    config->set_candidate_window_shadow_angle_degrees(
-        static_cast<uint32_t>(spin->value()) % 360u);
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "candidateWindowShadowDistanceSpinBox")) {
-    config->set_candidate_window_shadow_distance(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowShadowSizeSpinBox")) {
-    config->set_suggest_window_shadow_size(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowShadowOpacityPercentSpinBox")) {
-    config->set_suggest_window_shadow_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowShadowAngleDegreesSpinBox")) {
-    config->set_suggest_window_shadow_angle_degrees(
-        static_cast<uint32_t>(spin->value()) % 360u);
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "suggestWindowShadowDistanceSpinBox")) {
-    config->set_suggest_window_shadow_distance(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowShadowSizeSpinBox")) {
-    config->set_ruby_window_shadow_size(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowShadowOpacityPercentSpinBox")) {
-    config->set_ruby_window_shadow_opacity_percent(
-        static_cast<uint32_t>(spin->value()));
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowShadowAngleDegreesSpinBox")) {
-    config->set_ruby_window_shadow_angle_degrees(
-        static_cast<uint32_t>(spin->value()) % 360u);
-  }
-  if (const QSpinBox* spin = FindSpinBox(this, "rubyWindowShadowDistanceSpinBox")) {
-    config->set_ruby_window_shadow_distance(
-        static_cast<uint32_t>(spin->value()));
-  }
+  save_spin("candidateWindowSizePercentSpinBox",
+            config->candidate_window_size_percent(),
+            &config::Config::set_candidate_window_size_percent);
+  save_spin("suggestWindowSizePercentSpinBox",
+            config->suggest_window_size_percent(),
+            &config::Config::set_suggest_window_size_percent);
+  save_spin("rubyWindowSizePercentSpinBox",
+            config->ruby_window_size_percent(),
+            &config::Config::set_ruby_window_size_percent);
+
+  save_weight("candidateWindowFontWeightComboBox",
+              config->candidate_window_font_weight(),
+              &config::Config::set_candidate_window_font_weight);
+  save_weight("suggestWindowFontWeightComboBox",
+              config->suggest_window_font_weight(),
+              &config::Config::set_suggest_window_font_weight);
+  save_weight("rubyWindowFontWeightComboBox",
+              config->ruby_window_font_weight(),
+              &config::Config::set_ruby_window_font_weight);
+
+  save_spin("candidateWindowCornerRadiusSpinBox",
+            config->candidate_window_custom_corner_radius(),
+            &config::Config::set_candidate_window_custom_corner_radius);
+  save_spin("suggestWindowCornerRadiusSpinBox",
+            config->suggest_window_custom_corner_radius(),
+            &config::Config::set_suggest_window_custom_corner_radius);
+  save_spin("rubyWindowCornerRadiusSpinBox",
+            config->ruby_window_custom_corner_radius(),
+            &config::Config::set_ruby_window_custom_corner_radius);
+
+  save_spin("candidateWindowOpacityPercentSpinBox",
+            config->candidate_window_opacity_percent(),
+            &config::Config::set_candidate_window_opacity_percent);
+  save_spin("suggestWindowOpacityPercentSpinBox",
+            config->suggest_window_opacity_percent(),
+            &config::Config::set_suggest_window_opacity_percent);
+  save_spin("rubyWindowOpacityPercentSpinBox",
+            config->ruby_window_opacity_percent(),
+            &config::Config::set_ruby_window_opacity_percent);
+  save_spin("rubyWindowHorizontalPaddingSpinBox",
+            config->ruby_window_horizontal_padding(),
+            &config::Config::set_ruby_window_horizontal_padding);
+  save_spin("rubyWindowVerticalPaddingSpinBox",
+            config->ruby_window_vertical_padding(),
+            &config::Config::set_ruby_window_vertical_padding);
+  save_spin("rubyWindowCompositionGapSpinBox",
+            config->ruby_window_composition_gap(),
+            &config::Config::set_ruby_window_composition_gap);
+  SaveComboUnlessShown(
+      FindComboBox(this, "rubyWindowPlacementModeComboBox"),
+      static_cast<int>(config->ruby_window_placement_mode()), [config](int v) {
+        config->set_ruby_window_placement_mode(
+            static_cast<config::Config::RubyWindowPlacementMode>(v));
+      });
+  save_spin("rubyWindowFixedXPercentSpinBox",
+            config->ruby_window_fixed_x_percent(),
+            &config::Config::set_ruby_window_fixed_x_percent);
+  save_spin("rubyWindowFixedYPercentSpinBox",
+            config->ruby_window_fixed_y_percent(),
+            &config::Config::set_ruby_window_fixed_y_percent);
+  save_spin("rubyWindowFixedOffsetXSpinBox",
+            config->ruby_window_fixed_offset_x(),
+            &config::Config::set_ruby_window_fixed_offset_x);
+  save_spin("rubyWindowFixedOffsetYSpinBox",
+            config->ruby_window_fixed_offset_y(),
+            &config::Config::set_ruby_window_fixed_offset_y);
+  save_spin("rubyWindowFixedWrapWidthPercentSpinBox",
+            config->ruby_window_fixed_wrap_width_percent(),
+            &config::Config::set_ruby_window_fixed_wrap_width_percent);
+
+  save_spin("candidateWindowShadowSizeSpinBox",
+            config->candidate_window_shadow_size(),
+            &config::Config::set_candidate_window_shadow_size);
+  save_spin("candidateWindowShadowOpacityPercentSpinBox",
+            config->candidate_window_shadow_opacity_percent(),
+            &config::Config::set_candidate_window_shadow_opacity_percent);
+  save_spin("candidateWindowShadowAngleDegreesSpinBox",
+            config->candidate_window_shadow_angle_degrees() % 360u,
+            &config::Config::set_candidate_window_shadow_angle_degrees);
+  save_spin("candidateWindowShadowDistanceSpinBox",
+            config->candidate_window_shadow_distance(),
+            &config::Config::set_candidate_window_shadow_distance);
+  save_spin("suggestWindowShadowSizeSpinBox",
+            config->suggest_window_shadow_size(),
+            &config::Config::set_suggest_window_shadow_size);
+  save_spin("suggestWindowShadowOpacityPercentSpinBox",
+            config->suggest_window_shadow_opacity_percent(),
+            &config::Config::set_suggest_window_shadow_opacity_percent);
+  save_spin("suggestWindowShadowAngleDegreesSpinBox",
+            config->suggest_window_shadow_angle_degrees() % 360u,
+            &config::Config::set_suggest_window_shadow_angle_degrees);
+  save_spin("suggestWindowShadowDistanceSpinBox",
+            config->suggest_window_shadow_distance(),
+            &config::Config::set_suggest_window_shadow_distance);
+  save_spin("rubyWindowShadowSizeSpinBox", config->ruby_window_shadow_size(),
+            &config::Config::set_ruby_window_shadow_size);
+  save_spin("rubyWindowShadowOpacityPercentSpinBox",
+            config->ruby_window_shadow_opacity_percent(),
+            &config::Config::set_ruby_window_shadow_opacity_percent);
+  save_spin("rubyWindowShadowAngleDegreesSpinBox",
+            config->ruby_window_shadow_angle_degrees() % 360u,
+            &config::Config::set_ruby_window_shadow_angle_degrees);
+  save_spin("rubyWindowShadowDistanceSpinBox",
+            config->ruby_window_shadow_distance(),
+            &config::Config::set_ruby_window_shadow_distance);
 }
 
 void ConfigDialog::ResetRendererAppearanceControls() {
@@ -7735,10 +8199,20 @@ void ConfigDialog::ResetRendererAppearanceControls() {
                       kDefaultRendererFontWeight);
 
   if (QSpinBox* spin = FindSpinBox(this, "candidateWindowCornerRadiusSpinBox")) {
-    spin->setValue(6);
+    spin->setValue(renderer::kDefaultCandidateCornerRadius);
   }
   if (QSpinBox* spin = FindSpinBox(this, "suggestWindowCornerRadiusSpinBox")) {
-    spin->setValue(6);
+    spin->setValue(renderer::kDefaultCandidateCornerRadius);
+  }
+  if (QComboBox* combo = FindComboBox(this, "oshirukoThemeSeedComboBox")) {
+    SetComboCurrentData(combo,
+                        static_cast<int>(config::Config::OSHIRUKO_SEED_GREEN));
+  }
+  if (QCheckBox* check = findChild<QCheckBox*>("oshirukoShowUsagePanelCheckBox")) {
+    check->setChecked(true);
+  }
+  if (QCheckBox* check = findChild<QCheckBox*>("oshirukoShowAiLabelCheckBox")) {
+    check->setChecked(true);
   }
   if (QSpinBox* spin = FindSpinBox(this, "rubyWindowCornerRadiusSpinBox")) {
     spin->setValue(9);
@@ -7779,42 +8253,55 @@ void ConfigDialog::ResetRendererAppearanceControls() {
     }
   }
 
+  // The shadows take the defaults of the Config fields, which is what a
+  // profile without these fields shows.
+  const config::Config& defaults = config::Config::default_instance();
   struct ShadowDefault {
     const char* size_name;
     const char* opacity_name;
     const char* angle_name;
     const char* distance_name;
-    int size;
-    int opacity;
-    int angle;
-    int distance;
+    uint32_t size;
+    uint32_t opacity;
+    uint32_t angle;
+    uint32_t distance;
   };
   const ShadowDefault shadow_defaults[] = {
       {"candidateWindowShadowSizeSpinBox",
        "candidateWindowShadowOpacityPercentSpinBox",
        "candidateWindowShadowAngleDegreesSpinBox",
-       "candidateWindowShadowDistanceSpinBox", 5, 10, 45, 6},
+       "candidateWindowShadowDistanceSpinBox",
+       defaults.candidate_window_shadow_size(),
+       defaults.candidate_window_shadow_opacity_percent(),
+       defaults.candidate_window_shadow_angle_degrees(),
+       defaults.candidate_window_shadow_distance()},
       {"suggestWindowShadowSizeSpinBox",
        "suggestWindowShadowOpacityPercentSpinBox",
        "suggestWindowShadowAngleDegreesSpinBox",
-       "suggestWindowShadowDistanceSpinBox", 5, 10, 45, 6},
-      {"rubyWindowShadowSizeSpinBox",
-       "rubyWindowShadowOpacityPercentSpinBox",
-       "rubyWindowShadowAngleDegreesSpinBox",
-       "rubyWindowShadowDistanceSpinBox", 5, 8, 45, 3},
+       "suggestWindowShadowDistanceSpinBox",
+       defaults.suggest_window_shadow_size(),
+       defaults.suggest_window_shadow_opacity_percent(),
+       defaults.suggest_window_shadow_angle_degrees(),
+       defaults.suggest_window_shadow_distance()},
+      {"rubyWindowShadowSizeSpinBox", "rubyWindowShadowOpacityPercentSpinBox",
+       "rubyWindowShadowAngleDegreesSpinBox", "rubyWindowShadowDistanceSpinBox",
+       defaults.ruby_window_shadow_size(),
+       defaults.ruby_window_shadow_opacity_percent(),
+       defaults.ruby_window_shadow_angle_degrees(),
+       defaults.ruby_window_shadow_distance()},
   };
   for (const ShadowDefault& shadow_default : shadow_defaults) {
     if (QSpinBox* spin = FindSpinBox(this, shadow_default.size_name)) {
-      spin->setValue(shadow_default.size);
+      spin->setValue(static_cast<int>(shadow_default.size));
     }
     if (QSpinBox* spin = FindSpinBox(this, shadow_default.opacity_name)) {
-      spin->setValue(shadow_default.opacity);
+      spin->setValue(static_cast<int>(shadow_default.opacity));
     }
     if (QSpinBox* spin = FindSpinBox(this, shadow_default.angle_name)) {
-      spin->setValue(shadow_default.angle);
+      spin->setValue(static_cast<int>(shadow_default.angle % 360u));
     }
     if (QSpinBox* spin = FindSpinBox(this, shadow_default.distance_name)) {
-      spin->setValue(shadow_default.distance);
+      spin->setValue(static_cast<int>(shadow_default.distance));
     }
   }
 
@@ -7990,6 +8477,17 @@ void ConfigDialog::UpdateRendererAppearanceControls() {
                               "suggestWindowShadowAngleDegreesSpinBox");
   update_shadow_angle_enabled("rubyWindowShadowDistanceSpinBox",
                               "rubyWindowShadowAngleDegreesSpinBox");
+  // The base colour does not apply to the custom theme: its palette decides.
+  const bool candidate_custom =
+      GetComboCurrentData(FindComboBox(this, "candidateWindowColorThemeComboBox"),
+                          custom_color) == custom_color;
+  if (QComboBox* seed = FindComboBox(this, "oshirukoThemeSeedComboBox")) {
+    seed->setEnabled(!candidate_custom);
+  }
+  if (QWidget* note = findChild<QWidget*>("oshirukoCustomThemeNote")) {
+    note->setVisible(candidate_custom);
+  }
+  RefreshOshirukoPreviews();
   // QWidget has Q_OBJECT; the settings-only preview subclass does not.
   // Look up previews by their stable object names and schedule a repaint.
   constexpr const char* kPreviewNames[] = {
@@ -9507,11 +10005,20 @@ void ConfigDialog::EnableApplyButton() {
 }
 
 // Catch MouseButtonRelease event to toggle the CheckBoxes
+void ConfigDialog::changeEvent(QEvent* event) {
+  QDialog::changeEvent(event);
+  if (event->type() == QEvent::PaletteChange ||
+      event->type() == QEvent::ApplicationPaletteChange) {
+    RefreshOshirukoPreviews();
+  }
+}
+
 bool ConfigDialog::eventFilter(QObject *obj, QEvent *event) {
   if (event->type() == QEvent::Wheel) {
     QWidget *widget = qobject_cast<QWidget *>(obj);
     if (widget != nullptr && isAncestorOf(widget) &&
         (qobject_cast<QComboBox *>(widget) != nullptr ||
+         qobject_cast<QAbstractSlider *>(widget) != nullptr ||
          qobject_cast<QAbstractSpinBox *>(widget) != nullptr)) {
       // QComboBox and QAbstractSpinBox normally consume wheel gestures to
       // change their value.  In a settings dialog this is easy to trigger

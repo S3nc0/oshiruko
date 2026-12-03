@@ -50,16 +50,13 @@ using ColorTheme = config::Config::RendererWindowColorTheme;
 using CandidatePalette = config::Config::CandidateWindowColorPalette;
 using RubyPalette = config::Config::RubyWindowColorPalette;
 
-// Candidate and suggestion windows: Oshiruko spec (radius 4-28, opacity
-// 70-100). The ruby window keeps its older, wider limits.
-constexpr uint32_t kMinCandidateCornerRadius = 4;
-constexpr uint32_t kMaxCandidateCornerRadius = 28;
+// Candidate and suggestion windows: see renderer_style_config.h. The ruby
+// window keeps its older, wider limits.
 constexpr uint32_t kMaxRubyCornerRadius = 24;
 constexpr uint32_t kMinWindowSizePercent = 80;
 constexpr uint32_t kMaxWindowSizePercent = 300;
-constexpr uint32_t kMinCandidateOpacityPercent = 70;
 constexpr uint32_t kMinRubyOpacityPercent = 20;
-constexpr uint32_t kMaxWindowOpacityPercent = 100;
+constexpr uint32_t kMaxWindowOpacityPercent = 100;  // also the ruby maximum
 constexpr uint32_t kMaxRubyHorizontalPadding = 40;
 constexpr uint32_t kMaxRubyVerticalPadding = 24;
 constexpr uint32_t kMaxRubyCompositionGap = 32;
@@ -253,6 +250,52 @@ RendererStyleHandler::RubyWindowStyle BuildRubyStyle(
 
 }  // namespace
 
+CandidateWindowLook BuildCandidateWindowLook(const config::Config& config,
+                                             SystemColorTheme system,
+                                             bool suggestion) {
+  const ColorTheme candidate_theme = ResolveRendererWindowColorTheme(
+      GetConfiguredCandidateWindowColorTheme(config), system);
+  const ColorTheme suggest_configured = config.suggest_window_color_theme();
+  const bool follows_candidate =
+      suggestion &&
+      suggest_configured ==
+          config::Config::RENDERER_WINDOW_COLOR_FOLLOW_CANDIDATE;
+  const ColorTheme theme =
+      suggestion ? ResolveDependentRendererWindowColorTheme(
+                       suggest_configured, candidate_theme, system)
+                 : candidate_theme;
+
+  // Keep existing users' common font until they save independent choices.
+  // A present but empty per-window font deliberately selects the system font.
+  const std::string& legacy_font = config.candidate_ruby_font_name();
+  const bool has_font = suggestion ? config.has_suggest_window_font_name()
+                                   : config.has_candidate_window_font_name();
+  const std::string& window_font = suggestion
+                                       ? config.suggest_window_font_name()
+                                       : config.candidate_window_font_name();
+
+  CandidateWindowLook look;
+  BuildCandidateLikeStyle(
+      config, theme, ToMaterialSeed(config.oshiruko_theme_seed()),
+      (suggestion && !follows_candidate)
+          ? config.suggest_window_custom_color_palette()
+          : config.candidate_window_custom_color_palette(),
+      has_font ? window_font : legacy_font,
+      suggestion ? config.suggest_window_font_weight()
+                 : config.candidate_window_font_weight(),
+      suggestion ? config.suggest_window_size_percent()
+                 : config.candidate_window_size_percent(),
+      &look.style);
+  look.corner_radius = ClampCandidateCornerRadius(
+      suggestion ? config.suggest_window_custom_corner_radius()
+                 : config.candidate_window_custom_corner_radius());
+  look.opacity_percent = ClampCandidateOpacityPercent(
+      suggestion ? config.suggest_window_opacity_percent()
+                 : config.candidate_window_opacity_percent());
+  look.dark = theme == config::Config::RENDERER_WINDOW_COLOR_DARK;
+  return look;
+}
+
 static void UpdateRendererStyleFromConfigImpl(
     std::optional<SystemColorTheme> platform_theme) {
   config::ConfigHandler::Reload();
@@ -280,11 +323,6 @@ static void UpdateRendererStyleFromConfigImpl(
                              : GetSystemColorTheme();
   }
 
-  const ColorTheme candidate_color_theme = ResolveRendererWindowColorTheme(
-      candidate_configured_theme, system_color_theme);
-  const ColorTheme suggest_color_theme =
-      ResolveDependentRendererWindowColorTheme(
-          suggest_configured_theme, candidate_color_theme, system_color_theme);
   // Keep FOLLOW_CANDIDATE distinct here: ruby copies the already-built
   // candidate style, including a custom candidate palette.
   const ColorTheme ruby_color_theme =
@@ -297,14 +335,6 @@ static void UpdateRendererStyleFromConfigImpl(
   // Keep existing users' common font until they save independent choices.
   // A present but empty per-window font deliberately selects the system font.
   const std::string& legacy_font = shared_config->candidate_ruby_font_name();
-  const std::string candidate_font =
-      shared_config->has_candidate_window_font_name()
-          ? shared_config->candidate_window_font_name()
-          : legacy_font;
-  const std::string suggest_font =
-      shared_config->has_suggest_window_font_name()
-          ? shared_config->suggest_window_font_name()
-          : legacy_font;
   const std::string ruby_font =
       shared_config->has_ruby_window_font_name()
           ? shared_config->ruby_window_font_name()
@@ -312,31 +342,15 @@ static void UpdateRendererStyleFromConfigImpl(
 
   const MaterialSeed seed = ToMaterialSeed(shared_config->oshiruko_theme_seed());
 
-  RendererStyle candidate_style;
-  BuildCandidateLikeStyle(*shared_config, candidate_color_theme, seed,
-                          shared_config->candidate_window_custom_color_palette(),
-                          candidate_font,
-                          shared_config->candidate_window_font_weight(),
-                          shared_config->candidate_window_size_percent(),
-                          &candidate_style);
-
-  const bool suggest_follows_candidate =
-      shared_config->suggest_window_color_theme() ==
-      config::Config::RENDERER_WINDOW_COLOR_FOLLOW_CANDIDATE;
-  RendererStyle suggestion_style;
-  BuildCandidateLikeStyle(
-      *shared_config, suggest_color_theme, seed,
-      suggest_follows_candidate
-          ? shared_config->candidate_window_custom_color_palette()
-          : shared_config->suggest_window_custom_color_palette(),
-      suggest_font,
-      shared_config->suggest_window_font_weight(),
-      shared_config->suggest_window_size_percent(), &suggestion_style);
-
-  const uint32_t candidate_corner_radius = ClampCandidateCornerRadius(
-      shared_config->candidate_window_custom_corner_radius());
-  const uint32_t suggestion_corner_radius = ClampCandidateCornerRadius(
-      shared_config->suggest_window_custom_corner_radius());
+  // The settings page draws its preview from the same function.
+  const CandidateWindowLook candidate_look = BuildCandidateWindowLook(
+      *shared_config, system_color_theme, /*suggestion=*/false);
+  const CandidateWindowLook suggestion_look = BuildCandidateWindowLook(
+      *shared_config, system_color_theme, /*suggestion=*/true);
+  const RendererStyle& candidate_style = candidate_look.style;
+  const RendererStyle& suggestion_style = suggestion_look.style;
+  const uint32_t candidate_corner_radius = candidate_look.corner_radius;
+  const uint32_t suggestion_corner_radius = suggestion_look.corner_radius;
   const uint32_t ruby_corner_radius =
       ClampRubyCornerRadius(shared_config->ruby_window_custom_corner_radius());
 
