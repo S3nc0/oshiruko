@@ -1,0 +1,54 @@
+# Japanese conversion with the real OSS dictionary.
+# Typed romaji shows as hiragana, Space converts, Enter commits the converted text.
+SEND_KEY	ON
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HIRAGANA
+
+# A single word: preedit is hiragana, Space converts it to kanji.
+SEND_KEYS	watashi
+EXPECT_PREEDIT	わたし
+EXPECT_RESULT
+SEND_KEY	SPACE
+EXPECT_PREEDIT	私
+EXPECT_IN_ALL_CANDIDATE_WORDS	渡し
+EXPECT_IN_ALL_CANDIDATE_WORDS	わたし
+SEND_KEY	ENTER
+EXPECT_RESULT	私
+EXPECT_PREEDIT
+
+# Homophones are all offered as candidates.
+RESET_CONTEXT
+SEND_KEYS	kousei
+EXPECT_PREEDIT	こうせい
+SEND_KEY	SPACE
+EXPECT_HAS_CANDIDATES
+EXPECT_IN_ALL_CANDIDATE_WORDS	構成
+EXPECT_IN_ALL_CANDIDATE_WORDS	更生
+EXPECT_IN_ALL_CANDIDATE_WORDS	校正
+
+# A sentence is split into segments and commits as one string.
+RESET_CONTEXT
+SEND_KEYS	kyouhaiitenkidesu
+EXPECT_PREEDIT	きょうはいいてんきです
+SEND_KEY	SPACE
+EXPECT_PREEDIT	今日はいい天気です
+SEND_KEY	ENTER
+EXPECT_RESULT	今日はいい天気です
+EXPECT_PREEDIT
+
+# Small kana, long vowel mark, double consonant and n.
+RESET_CONTEXT
+SEND_KEYS	kyakkann
+EXPECT_PREEDIT	きゃっかん
+RESET_CONTEXT
+SEND_KEYS	ra-menn
+EXPECT_PREEDIT	らーめん
+RESET_CONTEXT
+SEND_KEYS	kanna
+EXPECT_PREEDIT	かんあ
+RESET_CONTEXT
+SEND_KEYS	kannna
+EXPECT_PREEDIT	かんな
+RESET_CONTEXT
+SEND_KEYS	konnnichiha
+EXPECT_PREEDIT	こんにちは

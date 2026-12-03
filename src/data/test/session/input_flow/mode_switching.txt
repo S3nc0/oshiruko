@@ -1,0 +1,63 @@
+# Switching between Japanese (hiragana) and alphanumeric input.
+SEND_KEY	ON
+RESET_CONTEXT
+
+# Hiragana mode turns romaji into kana.
+SWITCH_COMPOSITION_MODE	HIRAGANA
+SEND_KEYS	abc
+EXPECT_PREEDIT	あｂｃ
+RESET_CONTEXT
+SEND_KEYS	ka
+EXPECT_PREEDIT	か
+
+# Half-width alphanumeric mode keeps letters as typed.
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HALF_ASCII
+SEND_KEYS	hello
+EXPECT_PREEDIT	hello
+SEND_KEY	ENTER
+EXPECT_RESULT	hello
+EXPECT_PREEDIT
+
+# Switching back gives kana again, and it does not leak the last mode's text.
+SWITCH_COMPOSITION_MODE	HIRAGANA
+SEND_KEYS	nihonn
+EXPECT_PREEDIT	にほん
+SEND_KEY	ESCAPE
+EXPECT_PREEDIT
+
+# Switching mode in the middle of a word: what was typed stays, the rest follows the new mode.
+RESET_CONTEXT
+SEND_KEYS	ni
+EXPECT_PREEDIT	に
+SWITCH_COMPOSITION_MODE	HALF_ASCII
+SEND_KEYS	hon
+EXPECT_PREEDIT	にhon
+SEND_KEY	ENTER
+EXPECT_RESULT	にhon
+
+# Full-width alphanumeric mode.
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	FULL_ASCII
+SEND_KEYS	ab
+EXPECT_PREEDIT	ａｂ
+SEND_KEY	ENTER
+EXPECT_RESULT	ａｂ
+
+# Katakana mode.
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	FULL_KATAKANA
+SEND_KEYS	kana
+EXPECT_PREEDIT	カナ
+SEND_KEY	ENTER
+EXPECT_RESULT	カナ
+
+# Turning the IME off passes keys through to the application.
+RESET_CONTEXT
+SWITCH_COMPOSITION_MODE	HIRAGANA
+SEND_KEY	OFF
+TEST_SEND_KEY	a
+EXPECT_CONSUMED	false
+SEND_KEY	ON
+SEND_KEYS	a
+EXPECT_PREEDIT	あ
