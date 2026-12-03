@@ -1,0 +1,100 @@
+# Oshiruko Dictionaries and Word Lists
+
+This document describes the built-in UT dictionaries, Japanese user dictionaries, English word lists prepared for a planned English mode, and their licences. All generated dictionary files stay out of Git.
+
+## 1. Built-in UT dictionaries
+
+Mozkey's daily dictionary pipeline (`tools/dictionary/prepare_daily_dictionary.sh`) builds and includes:
+
+*   `mozcdic-ut-place-names` + `mozcdic-ut-sudachidict` (`mozcdic-ut-daily.txt`)
+*   `mozcdic-ut-personal-names` (`mozcdic-ut-personal-names-daily.txt`)
+*   `dic-nico-intersection-pixiv` (`dic-nico-pixiv-delta.txt`)
+*   `koyasi-syntax-guard.txt`
+
+To optionally add `mozcdic-ut-jawiki` and `mozcdic-ut-neologd` without duplicating `sudachidict`, `place-names`, or `personal-names`, run `tools/dictionary/prepare_oshiruko_ut.sh` after `prepare_daily_dictionary.sh`:
+
+```sh
+tools/dictionary/prepare_daily_dictionary.sh
+tools/dictionary/prepare_oshiruko_ut.sh
+```
+
+To build with only the daily dictionary, omit `prepare_oshiruko_ut.sh`. Re-running `prepare_daily_dictionary.sh` removes any stale file under `src/data/dictionary_koyasi/generated/oshiruko/`.
+
+`prepare_oshiruko_ut.sh`:
+
+1.  Clears any previous output under `src/data/dictionary_koyasi/generated/oshiruko/` and checks that all four daily files under `src/data/dictionary_koyasi/generated/profiled/` exist.
+2.  Fetches `merge-ut-dictionaries`, `mozcdic-ut-jawiki`, `mozcdic-ut-neologd`, and the dated Japanese Wikipedia index pinned in `tools/dictionary/locks/oshiruko_ut_sources.json` via `tools/dictionary/oshiruko_ut_inputs.py`, verifying commit revisions, `merge_dictionaries.py` blob hash, and `.txt.bz2` byte sizes and SHA-256 hashes.
+3.  Applies `tools/dictionary/patches/merge_ut_mozkey_local.patch` so POS IDs match this fork's `src/data/dictionary_oss/id.def` and entries already in `dictionary0*.txt` are removed, with only `jawiki` and `neologd` enabled.
+4.  Runs `tools/dictionary/profile_merge_ut.py --profile daily` followed by `tools/dictionary/profile_oshiruko_ut.py`, which deduplicates against `dictionary0*.txt` and all four daily files, drops redundant same-hiragana entries, kana-only entries whose reading already exists in base/daily, and leading-digit entries on existing readings, and assigns weaker costs (similar to `tools/dictionary/profile_personal_names.py`) so new candidates do not displace established spellings.
+5.  Writes `src/data/dictionary_koyasi/generated/oshiruko/mozcdic-ut-jawiki-neologd.txt`, which Bazel includes via `//data/dictionary_koyasi:oshiruko_ut_extra_local` without editing `dictionary00.txt`.
+
+`//data/dictionary_oss:evaluation_diff_test` checks conversions with and without the optional file. Rows that improve with the file are listed in `src/data/dictionary_oss/evaluation_oshiruko_overlay.tsv`; check that file when you update the lock.
+
+Regenerate both scripts after any upstream Mozc merge that updates `id.def`.
+
+## 2. Japanese user dictionaries
+
+User dictionaries live in `~/ime/user-dicts/` and are imported through the Mozc Dictionary Tool rather than compiled into the system dictionary.
+
+### UniDic-to-Mozc (~267k words)
+
+1.  Obtain or generate the converted Mozc user-dictionary text file from [UniDic-to-Mozc](https://github.com/jassdack/UniDic-to-Mozc) (do not import raw UniDic `lex.csv`).
+2.  Save it under `~/ime/user-dicts/`.
+3.  Open the Mozc Dictionary Tool (`辞書ツール`).
+4.  Choose **管理** (Manage) -> **新規辞書にインポート...** (Import to new dictionary...), select the file (UTF-8), and name the dictionary (for example, `UniDic`).
+
+### Personal words (`personal.tsv`)
+
+`~/ime/user-dicts/personal.tsv` holds the owner's custom Japanese entries in Mozc's tab-separated user-dictionary format:
+
+```text
+reading<TAB>word<TAB>part_of_speech<TAB>comment
+```
+
+Lines starting with `#` are comments. Example:
+
+```text
+おしるこ	お汁粉	名詞	Oshiruko IME
+```
+
+To import or update it:
+
+1.  Open **辞書ツール** -> **管理** -> **選択した辞書にインポート...** (or **新規辞書にインポート...** on first import).
+2.  Select `~/ime/user-dicts/personal.tsv` (UTF-8).
+
+## 3. English word lists (prepared for planned English mode)
+
+English mode is not implemented or merged yet. The following word lists are staged under `~/ime/user-dicts/` for that planned feature:
+
+*   `~/ime/user-dicts/frequency_dictionary_en_82_765.txt` — SymSpell's English frequency list (`word<SPACE>count`, lowercase terms).
+    *   Pinned source: `https://raw.githubusercontent.com/wolfgarbe/SymSpell/6b8efd7d5053b68013e0193357a79011aa648ce2/SymSpell/frequency_dictionary_en_82_765.txt`
+    *   Verified size and hash: `1,332,881` bytes, `82,834` lines (not `82,765`), SHA-256 `c604e1121e398ae7c7fbf777f11e0a0f2fa66eda932cb9fba1321466cf3acd7b`.
+    *   Loader note: the file starts with a UTF-8 BOM (`0xEF 0xBB 0xBF`). Any loader must strip the BOM (for example, open with `utf-8-sig` or strip `\uFEFF`) or the first word (`the`) will not match.
+*   `~/ime/user-dicts/english-personal.txt` — the owner's personal English terms, one word per line (UTF-8; blank lines and `#` comments ignored).
+
+## 4. Licences
+
+All combined dictionary builds are for **personal use only**; do not publish built `.pkg` installers or generated dictionaries.
+
+| Source | Upstream | Verified licence / terms | Notes |
+| --- | --- | --- | --- |
+| Mozc OSS dictionary | [google/mozc](https://github.com/google/mozc) | BSD-3-Clause (code, `id.def`); mixed dictionary notices in `src/data/dictionary_oss/README.txt` (IPAdic, ICOT, Okinawa) | Included in source |
+| `merge-ut-dictionaries` | [utuhiro78/merge-ut-dictionaries](https://github.com/utuhiro78/merge-ut-dictionaries) | Apache-2.0 (scripts); upstream calls generated output `Mixed` (`README.md`) / `Combined` (`LICENSE`) | Merges UT sources |
+| `mozcdic-ut-place-names` | [utuhiro78/mozcdic-ut-place-names](https://github.com/utuhiro78/mozcdic-ut-place-names) | Japan Post postal-code data (upstream quotes Japan Post as claiming no copyright) | In Mozkey daily |
+| `mozcdic-ut-sudachidict` | [utuhiro78/mozcdic-ut-sudachidict](https://github.com/utuhiro78/mozcdic-ut-sudachidict) | Apache-2.0 + SudachiDict `LEGAL` (`src/data/installer/SudachiDict-LEGAL.txt`, UniDic and NEologd notices) | In Mozkey daily |
+| `mozcdic-ut-personal-names` | [utuhiro78/mozcdic-ut-personal-names](https://github.com/utuhiro78/mozcdic-ut-personal-names) | Apache-2.0 (stated by upstream) | In Mozkey daily |
+| `dic-nico-intersection-pixiv` | [Niccori250k/dic-nico-intersection-pixiv](https://github.com/Niccori250k/dic-nico-intersection-pixiv) | MIT (code); maintainer claims no copyright on generated data; derived from Nico Nico / pixiv encyclopedias | In Mozkey daily |
+| `mozcdic-ut-jawiki` | [utuhiro78/mozcdic-ut-jawiki](https://github.com/utuhiro78/mozcdic-ut-jawiki) | CC BY-SA (Japanese Wikipedia; upstream `LICENSE`/`README.md` give no version number) | Optional Oshiruko UT dictionary |
+| `mozcdic-ut-neologd` | [utuhiro78/mozcdic-ut-neologd](https://github.com/utuhiro78/mozcdic-ut-neologd) | **Apache-2.0** (`mecab-ipadic-NEologd` `COPYING`), plus five upstream data notices: (1) Hatena Keyword list — **personal, hobby and academic use only** (commercial use needs Hatena's approval; archived terms, live page gone); (2) Japan Post postal-code data (no copyright claimed, as quoted in `COPYING`); (3) nationwide station-name list by スナフキん (copyright retained, free to use, no liability, as quoted in `COPYING`); (4) personal-name entries by Taku Kudo (工藤拓); (5) surface/reading pairs crawled from public web pages | Optional Oshiruko UT dictionary |
+| `UniDic-to-Mozc` | [jassdack/UniDic-to-Mozc](https://github.com/jassdack/UniDic-to-Mozc) | MIT (scripts); upstream `README.md` selects **BSD-3-Clause** (`UNIDIC_LICENSE.txt`) for the generated data from UniDic Consortium's triple licence (GPLv2 / LGPLv2.1 / BSD-3-Clause) | Japanese user dictionary |
+| SymSpell (`frequency_dictionary_en_82_765.txt`) | [wolfgarbe/SymSpell](https://github.com/wolfgarbe/SymSpell) | **MIT** (SymSpell code); per SymSpell's `README.md`, the word list is the intersection of **Google Books Ngram data** (**CC BY 3.0**) and **SCOWL** (Spell Checker Oriented Word Lists; permissive copyright/attribution licence by Kevin Atkinson verified in `scowl_v1-readme`, plus component word-list notices) | Staged for planned English mode |
+
+### Unverified upstream items
+
+The following details could not be independently verified from primary sources on 2026-12-03:
+
+*   `mozcdic-ut-jawiki`: the exact CC BY-SA version (upstream `LICENSE` and `README.md` omit a version number).
+*   `mozcdic-ut-personal-names`: underlying source data provenance (upstream states only Apache-2.0).
+*   `mozcdic-ut-neologd`: Hatena Keyword's live terms page is gone (personal, hobby and academic use only is from the archived terms noted during review); スナフキん's original station-name page is 404 (only `COPYING`'s quote remains); Taku Kudo's original personal-name archive URL and Japan Post's own postal-code page were not re-fetched.
+*   `UniDic-to-Mozc`: NINJAL's upstream GPLv2 / LGPLv2.1 texts were not separately verified (only `UniDic-to-Mozc`'s `README.md` and `UNIDIC_LICENSE.txt`).
+*   SCOWL: individual sub-list notices beyond Kevin Atkinson's collective notice in `scowl_v1-readme` were not all individually audited.

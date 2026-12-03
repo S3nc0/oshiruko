@@ -1,0 +1,6 @@
+# Improvement-only overlay applied to evaluation.tsv when optional
+# //data/dictionary_koyasi:oshiruko_ut_extra_local is present.
+# Only FAILED: -> OK: rows are allowed; apply_evaluation_overlay.py fails if
+# any row does not match a FAILED: row in evaluation.tsv or changes nothing.
+# status	input	output	command	argument
+OK:	ごひゃくえんさつ	五百円紙幣	Conversion Expected 2	五百円札

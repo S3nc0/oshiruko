@@ -7,7 +7,7 @@
 # written; they are not build inputs. Update this script when the .ps1 changes.
 #
 # Usage: tools/dictionary/prepare_daily_dictionary.sh
-# Needs: python3, git, curl, network access.
+# Needs: python3, git, curl, bunzip2, network access.
 set -Eeuo pipefail
 trap 'echo "prepare_daily_dictionary.sh: failed at line $LINENO" >&2' ERR
 
@@ -49,10 +49,13 @@ ps1_const() {
 fetch_pinned() {
   local url sha
   url="https://raw.githubusercontent.com/$(lock "$1.repository")/$(lock "$1.revision")/$(lock "$1.path")"
-  sha="$(lock "$1.sha256" | tr A-F a-f)"
-  curl -fsSL --retry 3 -o "$2.part" "$url"
-  [ "$(stat -f %z "$2.part")" = "$(lock "$1.bytes")" ]
-  [ "$(shasum -a 256 "$2.part" | cut -d' ' -f1)" = "$sha" ]
+  sha="$(lock "$1.sha256" | tr 'A-F' 'a-f')"
+  if ! (curl -fsSL --retry 3 -o "$2.part" "$url" &&
+        [ "$(stat -f %z "$2.part")" = "$(lock "$1.bytes")" ] &&
+        [ "$(shasum -a 256 "$2.part" | cut -d' ' -f1)" = "$sha" ]); then
+    rm -f "$2.part"
+    return 1
+  fi
   mv -f "$2.part" "$2"
 }
 
@@ -97,9 +100,17 @@ python "$PIN" --lock "$LOCK" patch-staged-merge \
   MOZKEY_JAWIKI_INDEX_BZ2="$WIKI" MOZKEY_DICTIONARY_OSS_DIR="$OSS" \
     bash --noprofile --norc ./make.sh
 )
-for i in 0 1; do
-  [ "$(git -C "$MERGE/$(lock "merge_ut.children.$i.name")" rev-parse HEAD)" = \
-    "$(lock "merge_ut.children.$i.revision")" ]
+CHILD_LIST="$(python3 - "$LOCK" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding='utf-8-sig'))
+for child in data['merge_ut']['children']:
+    print(f"{child['name']}\t{child['revision']}")
+PY
+)"
+[ -n "$CHILD_LIST" ]
+printf '%s\n' "$CHILD_LIST" | while IFS=$'\t' read -r child_name child_rev; do
+  [ -n "$child_name" ] && [ -n "$child_rev" ]
+  [ "$(git -C "$MERGE/$child_name" rev-parse HEAD)" = "$child_rev" ]
 done
 [ "$(head -1 "$MERGE/mozcdic-ut.txt" | awk -F'\t' '{print NF}')" = 5 ]
 mv -f "$MERGE/mozcdic-ut.txt" "$OUT/mozcdic-ut-safe.txt"
@@ -110,7 +121,11 @@ echo "== Step 2: nico/pixiv and personal names"
 fetch_pinned nico_pixiv "$OUT/nico_pixiv/dic-nico-intersection-pixiv-google.txt"
 NAMES="$OUT/personal_names/mozcdic-ut-personal-names.txt"
 fetch_pinned personal_names "$NAMES.bz2"
-bunzip2 -kc "$NAMES.bz2" > "$NAMES"
+if ! bunzip2 -kc "$NAMES.bz2" > "$NAMES.part"; then
+  rm -f "$NAMES.part"
+  exit 1
+fi
+mv -f "$NAMES.part" "$NAMES"
 
 echo "== Steps 3-6: profile, convert, check, syntax guard"
 cd "$REPO"
@@ -122,6 +137,13 @@ python tools/dictionary/generate_syntax_guard_dictionary.py
 
 # Step 7 of the .ps1 selects the daily profile; here it must already be selected.
 grep -q '"//data/dictionary_koyasi:mozcdic_ut_daily_local"' "$OSS/BUILD.bazel"
+
+# Remove stale optional Oshiruko UT output so Bazel does not mix old extra data
+# with freshly regenerated daily outputs.
+if compgen -G "$OUT/oshiruko/*.txt" > /dev/null; then
+  rm -f "$OUT/oshiruko/"*.txt
+  echo "Removed stale optional Oshiruko UT output under $OUT/oshiruko/ (re-run tools/dictionary/prepare_oshiruko_ut.sh if needed)."
+fi
 
 echo "== Daily dictionary files"
 cd "$OUT/profiled"
