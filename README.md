@@ -108,7 +108,7 @@ oshiruko/
 │   ├── gui/        settings, dictionary tool and other dialogs
 │   ├── mac/        macOS app, installer, uninstaller and Zenz runtime
 │   └── renderer/   candidate window
-├── tools/          dictionary preparation, release and runtime checks
+├── tools/          dictionary preparation, training pairs and scoring, release and runtime checks
 └── CHANGELOG.md    what changed in the fork
 ```
 
