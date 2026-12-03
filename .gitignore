@@ -77,3 +77,43 @@ MODULE.bazel.lock
 /src/android/tests/libs/
 
 dist/
+
+# Generated dictionaries (src/data/dictionary_koyasi/generated/ has its own rule)
+mozcdic-ut*.txt
+!/src/data/dictionary_koyasi/sample/mozcdic-ut-sample.txt
+mozcdic-ut*.txt.bz2
+
+# AI models and training checkpoints
+*.gguf
+# Tracked by upstream for the Windows installer.
+!/src/win32/installer/zenz_runtime/models/zenz-v3.2-small-Q5_K_M.gguf
+*.safetensors
+*.ckpt
+checkpoints/
+
+# Installers
+*.pkg
+
+# Build output symlinks created outside src/
+bazel-*
+
+# Private data: typing logs, corpus, training pairs, test sets, results
+/corpus/
+/pairs/
+/testset/
+/results/
+/user-dicts/
+/models/
+/releases/
+typing_log/
+typing-*.jsonl
+train.jsonl
+check.jsonl
+personal.tsv
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
