@@ -9,8 +9,11 @@ tools/run_regression.sh --quick    # session, engine, composer, converter only
 tools/run_regression.sh --fresh    # ignore Bazel's cached passing results
 ```
 
-It exits 0 only if nothing failed. Logs of each step go to a folder under
-`$TMPDIR` (set `REGRESSION_RESULTS_DIR` to choose another).
+It exits 0 only if nothing failed. Logs of each step go to a timestamped folder
+under `$TMPDIR` (set `REGRESSION_RESULTS_DIR` to choose another). Other options:
+`--jobs N` (or `--jobs=N`; Bazel parallelism, default 4 for a 16 GB Mac) and
+`--list` (prints the test targets the run would use, for `--quick` too; it
+builds nothing and leaves no files).
 
 ## What it runs
 
@@ -21,13 +24,41 @@ It exits 0 only if nothing failed. Logs of each step go to a folder under
    needed for the tests.
 2. **Bazel tests**: every `*_test` target under `src/` with
    `--config=oss_macos --macos_cpus=arm64 -c opt --jobs=4`. Targets that exist
-   only for Linux or Windows show as `SKIPPED` and are counted separately.
+   only for Linux or Windows are skipped by Bazel and counted separately.
 3. **Python checks**: offline audit, release preflight and postflight, release
-   tools and dictionary tools.
+   tools, dictionary tools, Zenz runtime lock, and the self-test of the
+   script itself (`tools/tests/test_run_regression.py`).
 
-`tools/regression_known_failures.txt` lists tests that already fail on the
-unchanged fork. They still run; the suite fails if one of them starts passing,
-so the list stays honest. It is empty on the baseline.
+### How the Bazel run is judged
+
+`tools/regression_report.py` reads Bazel's build event JSON
+(`--build_event_json_file`) and each target's `test.xml`; it never reads the
+console log. The run fails on:
+
+- a Bazel exit status other than 0 (pass) or 3 (tests failed), a build or
+  loading error, or a target with no result;
+- any failing test case, a crash, a timeout, or a failed target with no
+  failing case;
+- every target skipped, a passed target that ran 0 cases, more skipped targets
+  than `MAX_SKIPPED_FULL`;
+- fewer targets or cases than `MIN_TARGETS_FULL` and `MIN_CASES_FULL`
+  (`MIN_TARGETS_QUICK` and `MIN_CASES_QUICK` for `--quick`);
+- `//session:session_handler_input_flow_test` not passing with at least
+  `REQUIRED_FLOW_CASES` cases and none skipped.
+
+The numbers are variables at the top of `tools/run_regression.sh`, set to the
+baseline of the unchanged fork. Raise them in the same commit that adds tests.
+Lower them only in a commit that removes tests on purpose (an upstream merge,
+for example) and say why in its message.
+
+### Known failures
+
+`tools/regression_known_failures.txt` can excuse single test cases that fail on
+the unchanged fork. One line each: `//pkg:target  Suite.Case  reason`. It
+matches that exact target and case. It never hides a build error, a crash, a
+timeout or another failing case in the same target, and a line whose case does
+not fail any more (or whose target is gone) is itself an error. The list is
+empty on the baseline.
 
 ## Input-flow tests
 

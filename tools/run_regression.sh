@@ -9,24 +9,59 @@
 #      scenario tests and the input-flow tests of
 #      src/session/session_handler_input_flow_test.cc)
 #   3. the Python checks (offline audit, release preflight and postflight,
-#      release and dictionary tools)
+#      release and dictionary tools, and the self-test of this script)
 #
 # Prints pass/fail counts and the run time, and exits 0 only if nothing
-# failed unexpectedly. Tests listed in tools/regression_known_failures.txt
-# fail on the unchanged fork; they are reported separately, still run, and the
-# suite fails if one of them starts passing (so the list gets cleaned up).
+# failed unexpectedly. The Bazel run is judged by tools/regression_report.py
+# from Bazel's build event JSON, not from the console log. It fails on any
+# build error or crash, any failing test case, a Bazel exit status other than
+# 0 or 3, every target skipped, a target that ran 0 cases, fewer targets or
+# cases than the minimums below, or a missing input-flow test.
 #
-# --quick   only the session and engine tests (a few minutes)
+# tools/regression_known_failures.txt may excuse single test cases that fail
+# on the unchanged fork. An entry is `//pkg:target  Suite.Case  reason` and
+# matches that exact target and case only; it never hides a build error, a
+# crash, a timeout or another failing case. An entry that no longer fails is
+# itself an error, so the list cannot go stale.
+#
+# --quick   only the session, engine, composer and converter tests
 # --fresh   re-run every test even if Bazel has a cached passing result
-# --list    print the Bazel test targets and exit
-# --jobs N  Bazel parallelism (default 4: the Mac has 16 GB of RAM)
+# --list    print the test targets (as --quick would select them with --quick)
+#           and exit; starts no build and leaves no files behind
+# --jobs N  Bazel parallelism (default 4: the Mac has 16 GB of RAM); --jobs=N
+#           also works
 #
 # Setup that this script does not do for you (see docs/build_oshiruko_macos.md):
 # tools/dictionary/prepare_daily_dictionary.sh, src/build_tools/update_deps.py
 # and src/build_tools/build_qt.py. Preflight tells you which one is missing.
 #
-# Environment: REGRESSION_RESULTS_DIR (default build output under
-# $TMPDIR) receives the logs of each step.
+# Environment: REGRESSION_RESULTS_DIR receives the logs of each step (default:
+# a timestamped folder under $TMPDIR). SSL_CERT_FILE defaults to
+# /etc/ssl/cert.pem.
+#
+# ---- Minimums (the evidence that enough tests ran) ----
+# These are the numbers of the baseline run on the unchanged fork
+# (2026-12-03, ~/ime/results/2026-12-03-a3-regression-baseline.md). The run
+# fails if fewer targets or cases ran. When you ADD tests, raise the numbers
+# in the same commit. When tests are removed on purpose (for example an
+# upstream merge), lower them in that merge commit and say why in its message;
+# a drop nobody asked for is the thing this check exists to catch.
+MIN_TARGETS_FULL=257        # test targets that ran (passed or failed) with //...
+MIN_CASES_FULL=4711         # test cases that ran, from the test.xml of every shard
+MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
+MIN_TARGETS_QUICK=73        # same, for --quick
+MIN_CASES_QUICK=1907
+# This target must pass with at least this many cases and none skipped.
+REQUIRED_FLOW_TARGET="//session:session_handler_input_flow_test"
+REQUIRED_FLOW_CASES=10
+# Targets that pass with no runnable case on macOS, by design (Windows-only
+# tests that call GTEST_SKIP, or have no test body here). Any other target that
+# ran 0 cases fails. Add a target here only with the reason next to it.
+ALLOWED_NO_CASES=(
+  //session:zenz_named_pipe_client_test            # GTEST_SKIP: Windows named-pipe transport only
+  //rewriter:zenz_feedback_candidate_rewriter_test # GTEST_SKIP: SkippedOnNonWindows
+  //base:port_test                                 # 0 tests on this platform
+)
 
 set -u
 set -o pipefail
@@ -46,13 +81,26 @@ while (( $# )); do
     --fresh) FRESH=1 ;;
     --list) LIST_ONLY=1 ;;
     --jobs) shift; JOBS="${1:?--jobs needs a number}" ;;
-    -h|--help) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --jobs=*) JOBS="${1#--jobs=}" ;;
+    -h|--help) sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) print -u2 "unknown option: $1"; exit 2 ;;
   esac
   shift
 done
+[[ "$JOBS" == <1-> ]] || { print -u2 "--jobs needs a positive number, got: $JOBS"; exit 2; }
 
 export SSL_CERT_FILE="${SSL_CERT_FILE:-/etc/ssl/cert.pem}"
+
+TEST_PATTERNS=('//...')
+(( QUICK )) && TEST_PATTERNS=('//session/...' '//engine/...' '//composer/...' '//converter/...')
+
+# --list must not build, create folders or hide errors.
+if (( LIST_ONLY )); then
+  cd "$SRC_DIR" || exit 1
+  bazelisk query --config=oss_macos --noshow_progress --output=label "kind(\".*_test\", ${(j: + :)TEST_PATTERNS})"
+  exit $?
+fi
+
 LOG_DIR="${REGRESSION_RESULTS_DIR:-${TMPDIR:-/tmp}/oshiruko-regression-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$LOG_DIR"
 
@@ -85,11 +133,6 @@ preflight() {
   (( ok ))
 }
 
-if (( LIST_ONLY )); then
-  cd "$SRC_DIR" && bazelisk query "${BAZEL_FLAGS[@]}" 'kind(".*_test", //...)' 2>/dev/null
-  exit $?
-fi
-
 t0=$SECONDS
 if preflight; then record "preflight" PASS $(( SECONDS - t0 )); else
   record "preflight" FAIL $(( SECONDS - t0 )); fail_step
@@ -97,71 +140,30 @@ fi
 
 # ---- 2. Bazel tests ---------------------------------------------------------
 
-typeset -i B_PASS=0 B_FAIL=0 B_SKIPPED=0 B_KNOWN=0
-typeset -a UNEXPECTED_FAILS KNOWN_STILL_PASSING
-CASES=
-
-known_failures() {  # prints one target per line
-  [[ -f "$KNOWN_FAILURES_FILE" ]] || return 0
-  grep -v '^[[:space:]]*#' "$KNOWN_FAILURES_FILE" | awk 'NF {print $1}'
-}
+BAZEL_REPORT=""
 
 run_bazel_tests() {
-  local targets=('//...')
-  (( QUICK )) && targets=('//session/...' '//engine/...' '//composer/...' '//converter/...')
-  local log="$LOG_DIR/bazel-test.log"
+  local log="$LOG_DIR/bazel-test.log" bep="$LOG_DIR/bep.json"
+  rm -f "$bep"
   ( cd "$SRC_DIR" && bazelisk test "${BAZEL_FLAGS[@]}" --keep_going --build_tests_only \
-      --test_summary=short --test_output=errors "${targets[@]}" ) >"$log" 2>&1
+      --color=no --test_output=errors --build_event_json_file="$bep" \
+      "${TEST_PATTERNS[@]}" ) >"$log" 2>&1
   local rc=$?
 
-  # Summary lines look like: //session:foo_test      PASSED in 0.4s
-  local summary="$LOG_DIR/bazel-summary.txt"
-  grep -E '^//.* (PASSED|FAILED|TIMEOUT|FLAKY|NO STATUS|FAILED TO BUILD|SKIPPED)' "$log" \
-    | sed -E 's/\x1b\[[0-9;]*m//g' | sort -u >"$summary"
-  B_PASS=$(grep -cE ' (PASSED|FLAKY)' "$summary")
-  # SKIPPED = Bazel found the target incompatible with this platform (the
-  # Linux ibus, Linux scorer and Qt build checks). Not a failure.
-  B_SKIPPED=$(grep -cE ' SKIPPED' "$summary")
-  local line target
-  local -a known; known=("${(@f)$(known_failures)}")
-  while IFS= read -r line; do
-    target="${line%% *}"
-    if [[ "$line" == *SKIPPED* ]]; then
-      continue
-    fi
-    if [[ "$line" == *PASSED* || "$line" == *FLAKY* ]]; then
-      if (( ${known[(Ie)$target]} )); then KNOWN_STILL_PASSING+=("$target"); fi
-      continue
-    fi
-    if (( ${known[(Ie)$target]} )); then
-      B_KNOWN+=1
-    else
-      B_FAIL+=1; UNEXPECTED_FAILS+=("$line")
-    fi
-  done <"$summary"
-  # Build errors that stop a test from being listed at all.
-  if (( rc != 0 && B_FAIL == 0 && B_KNOWN == 0 )); then
-    B_FAIL=1; UNEXPECTED_FAILS+=("bazel exited $rc without a test summary (see $log)")
+  local -a judge_args=(--bep "$bep" --bazel-exit "$rc" --known "$KNOWN_FAILURES_FILE"
+                       --require "$REQUIRED_FLOW_TARGET:min=$REQUIRED_FLOW_CASES")
+  local allowed
+  for allowed in "${ALLOWED_NO_CASES[@]}"; do judge_args+=(--allow-no-cases "$allowed"); done
+  if (( QUICK )); then
+    judge_args+=(--min-targets "$MIN_TARGETS_QUICK" --min-cases "$MIN_CASES_QUICK")
+  else
+    judge_args+=(--min-targets "$MIN_TARGETS_FULL" --min-cases "$MIN_CASES_FULL"
+                 --max-skipped "$MAX_SKIPPED_FULL" --full)
   fi
-  # Individual test cases (gtest) behind the targets, from the XML reports.
-  CASES=$(python3 - "$SRC_DIR/bazel-testlogs" "$summary" <<'PYEOF'
-import sys, xml.etree.ElementTree as ET
-logs, summary = sys.argv[1], sys.argv[2]
-total = failed = skipped = 0
-for line in open(summary):
-    target = line.split()[0]  # //pkg:name
-    pkg, _, name = target[2:].partition(":")
-    try:
-        root = ET.parse(f"{logs}/{pkg}/{name}/test.xml").getroot()
-    except (OSError, ET.ParseError):
-        continue
-    total += int(root.get("tests", 0))
-    failed += int(root.get("failures", 0)) + int(root.get("errors", 0))
-    skipped += int(root.get("skipped", root.get("disabled", 0)))
-print(f"{total} {failed} {skipped}")
-PYEOF
-  )
-  return $(( B_FAIL > 0 || ${#KNOWN_STILL_PASSING} > 0 ))
+  BAZEL_REPORT="$(python3 "$SCRIPT_DIR/regression_report.py" "${judge_args[@]}")"
+  local verdict=$?
+  print -r -- "$BAZEL_REPORT" >"$LOG_DIR/bazel-report.txt"
+  return $verdict
 }
 
 if (( ! FAILED )); then
@@ -174,10 +176,12 @@ fi
 # ---- 3. Python and shell checks ---------------------------------------------
 
 typeset -i P_PASS=0 P_FAIL=0
+typeset -i RAN_CHECKS=0
 
 run_check() {  # name command...
   local name="$1"; shift
   local t=$SECONDS
+  RAN_CHECKS+=1
   if ( cd "$REPO_ROOT" && "$@" ) >"$LOG_DIR/check-${name}.log" 2>&1; then
     P_PASS+=1; record "check: $name" PASS $(( SECONDS - t ))
   else
@@ -185,12 +189,17 @@ run_check() {  # name command...
   fi
 }
 
-if (( ! QUICK )); then
+if command -v python3 >/dev/null; then
+  # Self-test of this script's judging logic, with fake Bazel output.
+  run_check regression-selftest python3 -m unittest tools/tests/test_run_regression.py
+fi
+if (( ! QUICK )) && command -v python3 >/dev/null; then
   run_check offline-audit-tests python3 -m unittest discover -s tools/tests -p 'test_macos_offline_audit.py'
   run_check offline-source python3 tools/check_macos_offline_source.py
   run_check mac-preflight python3 src/mac/preflight_mozkey_release_test.py
   run_check mac-postflight python3 src/mac/test_postflight_mozkey_oss_filter.py
   run_check release-tools python3 -m unittest discover -s tools/release/tests -p 'test_*.py'
+  run_check zenz-runtime-lock python3 -m unittest discover -s tools/zenz_runtime -p 'test_*.py'
   # tools/dictionary/tests/test_merge_ut_patch.py needs the patched merge
   # script that prepare_daily_dictionary.sh creates; that script runs it.
   run_check dictionary-tools python3 -m unittest \
@@ -205,16 +214,8 @@ print "=============== regression summary ==============="
 for i in {1..${#STEP_NAMES}}; do
   printf '  %-28s %-5s %5ds\n' "${STEP_NAMES[i]}" "${STEP_RESULTS[i]}" "${STEP_SECONDS[i]}"
 done
-print "  Bazel tests:   $B_PASS passed, $B_FAIL failed, $B_KNOWN known failures, $B_SKIPPED skipped (not for macOS)"
-print "  Test cases:    ${CASES:-unknown} (total, failed, skipped; from Bazel XML reports of the targets above)"
+[[ -n "$BAZEL_REPORT" ]] && print -r -- "$BAZEL_REPORT"
 print "  Other checks:  $P_PASS passed, $P_FAIL failed"
-if (( ${#UNEXPECTED_FAILS} )); then
-  print "  Unexpected failures:"; printf '    %s\n' "${UNEXPECTED_FAILS[@]}"
-fi
-if (( ${#KNOWN_STILL_PASSING} )); then
-  print "  Listed as known failures but now passing (remove from the list):"
-  printf '    %s\n' "${KNOWN_STILL_PASSING[@]}"
-fi
 total=$(( SECONDS - START_ALL ))
 printf '  Run time: %dm%02ds   Logs: %s\n' $(( total / 60 )) $(( total % 60 )) "$LOG_DIR"
 if (( FAILED )); then print "RESULT: FAIL"; exit 1; fi

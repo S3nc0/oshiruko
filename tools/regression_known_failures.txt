@@ -1,4 +1,6 @@
-# Bazel test targets that fail on the unchanged fork, one per line:
-#   //package:target   short reason (the error is in the A3 report)
-# They still run. The suite fails if one of them starts passing, so remove
-# the line when that happens. Do not add a target here to make a run green.
+# Test cases that fail on the unchanged fork, one per line:
+#   //pkg:target  Suite.Case  short reason (the error is in the A3 report)
+# A line matches that exact target and test case only. It cannot hide a build
+# error, a crash, a timeout or another failing case. A line whose case does
+# not fail any more, or whose target no longer exists, makes the run fail: remove it.
+# Do not add a line here to make a run green.
