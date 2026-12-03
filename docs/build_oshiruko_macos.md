@@ -1,0 +1,117 @@
+# How to build Oshiruko on macOS (Apple Silicon)
+
+These steps turn a clean checkout into an installable arm64 `.pkg` with the
+daily dictionary and the bundled Zenz model. PowerShell is not needed. The app,
+paths and package IDs still use the original `Mozc` and `Mozkey` names.
+
+## Requirements
+
+*   Apple Silicon Mac
+*   Xcode (the Command Line Tools alone are not enough)
+*   Bazelisk, CMake and Python 3.12 or later
+*   About 15 GB of free disk space and network access
+
+Last checked with macOS 26.6.2, Xcode 27.2, CMake 4.5.1 and Python 3.14.4.
+
+## Build
+
+Run from the repository root:
+
+```sh
+# Needed if Python has no CA certificates (see the note below).
+export SSL_CERT_FILE=/etc/ssl/cert.pem
+
+# 1. Daily dictionary
+tools/dictionary/prepare_daily_dictionary.sh
+
+# 2. Dependencies and Qt
+cd src
+python3 build_tools/update_deps.py
+python3 build_tools/build_qt.py --release --confirm_license --macos_cpus=arm64
+cd ..
+
+# 3. Zenz runtime. The output directory must be new or empty.
+src/mac/installer/zenz_runtime/build_universal_runtime.zsh "$HOME/mozkey-zenz-runtime"
+src/mac/installer/zenz_runtime/stage_runtime_assets.zsh "$HOME/mozkey-zenz-runtime"
+
+# 4. Package
+cd src
+bazelisk build --config=oss_macos --config=release_build --macos_cpus=arm64 \
+  --define=macos_zenz_runtime=1 --define=MOZKEY_INSTALLABLE=1 \
+  //mac:package --verbose_failures
+```
+
+The result is `src/bazel-bin/mac/Mozc.pkg`, about 136 MB. Do not commit it.
+
+*   **Installable gate**: without both `--config=oss_macos` and
+    `--define=MOZKEY_INSTALLABLE=1`, the package builds but refuses to install.
+    See [the installer tests](../src/mac/MOZKEY_MACOS_INSTALL_TESTING.md).
+*   **Zenz model**: without `--define=macos_zenz_runtime=1`, the package has no
+    model. A runtime built once can be staged into other checkouts, as long as
+    `build_universal_runtime.zsh` has not changed. See
+    [the runtime README](../src/mac/installer/zenz_runtime/README.md).
+*   **`SSL_CERT_FILE`**: Python from python.org may fail in `update_deps.py` with
+    `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate`. The
+    variable points it at the certificates that come with macOS; verification
+    stays on. The dictionary script sets it by itself.
+*   **Dictionary script**: follows `prepare_daily_dictionary.ps1` with the same
+    pinned inputs. It does not write the two provenance files
+    (`merge-ut-source.json`, `dic-nico-intersection-pixiv-source.json`), which
+    the build does not use.
+
+## arm64 only
+
+`Mozc.app` and the converter contain only arm64 code, so this package does not
+work on Intel Macs, although its Distribution file still lists both
+architectures. The Zenz runtime is always universal.
+
+`verify_release_package.zsh` is written for universal packages. On this build it
+checks the Distribution, payload, build contract, model and licences, and then
+stops with exit status 1:
+
+```text
+ERROR: Mozc has no x86_64 slice
+```
+
+That is expected here, but it also means that its later checks do not run:
+dynamic libraries, tokenizer and liveness markers, code signatures and the
+native inference test. The signature can be checked by hand:
+
+```sh
+pkgutil --expand-full src/bazel-bin/mac/Mozc.pkg /tmp/mozkey-pkg
+codesign --verify --deep --strict \
+  "/tmp/mozkey-pkg/Mozc.pkg/Payload/Library/Input Methods/Mozc.app"
+```
+
+For the full verification, build Qt and the package with
+`--macos_cpus=x86_64,arm64`.
+
+## Install
+
+```sh
+sudo installer -pkg src/bazel-bin/mac/Mozc.pkg -target /
+```
+
+Or open the package in Finder. It is unsigned, so macOS blocks it at first:
+allow it in System Settings > Privacy & Security.
+
+`installer` does not enable the input source. Log out and in, then add the
+Mozkey input sources in System Settings > Keyboard > Input Sources.
+
+## Uninstall
+
+```sh
+open /Applications/Mozc/UninstallMozc.app
+```
+
+Or by hand, which removes the same files:
+
+```sh
+sudo rm -rf "/Library/Input Methods/Mozc.app" /Applications/Mozc \
+  /Library/LaunchAgents/org.mozc.inputmethod.Japanese.Converter.plist \
+  /Library/LaunchAgents/org.mozc.inputmethod.Japanese.Renderer.plist
+sudo pkgutil --forget org.mozc.pkg.JapaneseInput  # optional
+```
+
+Log out and in afterwards. Settings, history and user dictionaries stay in
+`~/Library/Application Support/Mozc`.
