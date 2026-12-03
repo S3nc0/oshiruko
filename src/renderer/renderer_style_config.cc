@@ -38,6 +38,7 @@
 #include "protocol/config.pb.h"
 #include "protocol/renderer_command.pb.h"
 #include "renderer/renderer_color_theme.h"
+#include "renderer/renderer_material_theme.h"
 #include "renderer/renderer_style_handler.h"
 #include "renderer/window_effect_util.h"
 
@@ -49,10 +50,15 @@ using ColorTheme = config::Config::RendererWindowColorTheme;
 using CandidatePalette = config::Config::CandidateWindowColorPalette;
 using RubyPalette = config::Config::RubyWindowColorPalette;
 
-constexpr uint32_t kMaxCornerRadius = 24;
+// Candidate and suggestion windows: Oshiruko spec (radius 4-28, opacity
+// 70-100). The ruby window keeps its older, wider limits.
+constexpr uint32_t kMinCandidateCornerRadius = 4;
+constexpr uint32_t kMaxCandidateCornerRadius = 28;
+constexpr uint32_t kMaxRubyCornerRadius = 24;
 constexpr uint32_t kMinWindowSizePercent = 80;
 constexpr uint32_t kMaxWindowSizePercent = 300;
-constexpr uint32_t kMinWindowOpacityPercent = 20;
+constexpr uint32_t kMinCandidateOpacityPercent = 70;
+constexpr uint32_t kMinRubyOpacityPercent = 20;
 constexpr uint32_t kMaxWindowOpacityPercent = 100;
 constexpr uint32_t kMaxRubyHorizontalPadding = 40;
 constexpr uint32_t kMaxRubyVerticalPadding = 24;
@@ -74,17 +80,42 @@ ColorTheme GetConfiguredCandidateWindowColorTheme(
   return config::Config::RENDERER_WINDOW_COLOR_AUTO;
 }
 
-uint32_t ClampCornerRadius(uint32_t radius) {
-  return std::clamp(radius, 0u, kMaxCornerRadius);
+uint32_t ClampCandidateCornerRadius(uint32_t radius) {
+  return std::clamp(radius, kMinCandidateCornerRadius,
+                    kMaxCandidateCornerRadius);
+}
+
+uint32_t ClampRubyCornerRadius(uint32_t radius) {
+  return std::clamp(radius, 0u, kMaxRubyCornerRadius);
+}
+
+MaterialSeed ToMaterialSeed(config::Config::OshirukoThemeSeed seed) {
+  switch (seed) {
+    case config::Config::OSHIRUKO_SEED_TEAL:
+      return MaterialSeed::kTeal;
+    case config::Config::OSHIRUKO_SEED_BLUE:
+      return MaterialSeed::kBlue;
+    case config::Config::OSHIRUKO_SEED_PURPLE:
+      return MaterialSeed::kPurple;
+    case config::Config::OSHIRUKO_SEED_ORANGE:
+      return MaterialSeed::kOrange;
+    case config::Config::OSHIRUKO_SEED_GREEN:
+    default:
+      return MaterialSeed::kGreen;
+  }
 }
 
 uint32_t ClampWindowSizePercent(uint32_t percent) {
   return std::clamp(percent, kMinWindowSizePercent, kMaxWindowSizePercent);
 }
 
-uint32_t ClampWindowOpacityPercent(uint32_t percent) {
-  return std::clamp(percent, kMinWindowOpacityPercent,
+uint32_t ClampCandidateOpacityPercent(uint32_t percent) {
+  return std::clamp(percent, kMinCandidateOpacityPercent,
                     kMaxWindowOpacityPercent);
+}
+
+uint32_t ClampRubyOpacityPercent(uint32_t percent) {
+  return std::clamp(percent, kMinRubyOpacityPercent, kMaxWindowOpacityPercent);
 }
 
 uint32_t ClampRubyHorizontalPadding(uint32_t padding) {
@@ -123,7 +154,7 @@ RendererStyleHandler::CandidateWindowEffectStyle BuildCandidateEffectStyle(
     uint32_t shadow_opacity_percent, uint32_t shadow_angle_degrees,
     uint32_t shadow_distance) {
   RendererStyleHandler::CandidateWindowEffectStyle style;
-  style.opacity_percent = ClampWindowOpacityPercent(opacity_percent);
+  style.opacity_percent = ClampCandidateOpacityPercent(opacity_percent);
   style.shadow = BuildShadowStyle(shadow_size, shadow_opacity_percent,
                                   shadow_angle_degrees, shadow_distance);
   return style;
@@ -141,13 +172,14 @@ void ApplyPaletteToCandidateStyle(const CandidatePalette& palette,
       palette.scrollbar_indicator_color(), style);
 }
 
-void BuildCandidateLikeStyle(ColorTheme theme, const CandidatePalette& palette,
+void BuildCandidateLikeStyle(const config::Config& config, ColorTheme theme,
+                             MaterialSeed seed, const CandidatePalette& palette,
                              const std::string& font_name,
                              uint32_t font_weight, uint32_t size_percent,
                              RendererStyle* style) {
   RendererStyleHandler::GetDefaultRendererStyle(style);
   RendererStyleHandler::ApplyCandidateWindowTheme(
-      theme == config::Config::RENDERER_WINDOW_COLOR_DARK, style);
+      theme == config::Config::RENDERER_WINDOW_COLOR_DARK, seed, style);
   if (theme == config::Config::RENDERER_WINDOW_COLOR_CUSTOM) {
     ApplyPaletteToCandidateStyle(palette, style);
   }
@@ -156,6 +188,8 @@ void BuildCandidateLikeStyle(ColorTheme theme, const CandidatePalette& palette,
       static_cast<int32_t>(NormalizeFontWeight(font_weight)));
   RendererStyleHandler::ApplyCandidateWindowSize(
       ClampWindowSizePercent(size_percent), style);
+  style->set_show_ai_label(config.oshiruko_show_ai_label());
+  style->set_show_usage_panel(config.oshiruko_show_usage_panel());
 }
 
 uint32_t RgbFromColor(const RendererStyle::RGBAColor& color,
@@ -189,8 +223,9 @@ RendererStyleHandler::RubyWindowStyle RubyStyleFromCandidateStyle(
 }
 
 RendererStyleHandler::RubyWindowStyle BuildRubyStyle(
-    ColorTheme theme, const RubyPalette& palette, const RendererStyle& candidate_style,
-    uint32_t corner_radius, uint32_t size_percent) {
+    ColorTheme theme, MaterialSeed seed, const RubyPalette& palette,
+    const RendererStyle& candidate_style, uint32_t corner_radius,
+    uint32_t size_percent) {
   const uint32_t clamped_size_percent = ClampWindowSizePercent(size_percent);
   if (theme == config::Config::RENDERER_WINDOW_COLOR_FOLLOW_CANDIDATE) {
     return RubyStyleFromCandidateStyle(candidate_style, corner_radius,
@@ -210,7 +245,8 @@ RendererStyleHandler::RubyWindowStyle BuildRubyStyle(
   RendererStyle preset_style;
   RendererStyleHandler::GetDefaultRendererStyle(&preset_style);
   RendererStyleHandler::ApplyCandidateWindowTheme(
-      theme == config::Config::RENDERER_WINDOW_COLOR_DARK, &preset_style);
+      theme == config::Config::RENDERER_WINDOW_COLOR_DARK, seed,
+      &preset_style);
   return RubyStyleFromCandidateStyle(preset_style, corner_radius,
                                     clamped_size_percent);
 }
@@ -274,8 +310,10 @@ static void UpdateRendererStyleFromConfigImpl(
           ? shared_config->ruby_window_font_name()
           : legacy_font;
 
+  const MaterialSeed seed = ToMaterialSeed(shared_config->oshiruko_theme_seed());
+
   RendererStyle candidate_style;
-  BuildCandidateLikeStyle(candidate_color_theme,
+  BuildCandidateLikeStyle(*shared_config, candidate_color_theme, seed,
                           shared_config->candidate_window_custom_color_palette(),
                           candidate_font,
                           shared_config->candidate_window_font_weight(),
@@ -287,7 +325,7 @@ static void UpdateRendererStyleFromConfigImpl(
       config::Config::RENDERER_WINDOW_COLOR_FOLLOW_CANDIDATE;
   RendererStyle suggestion_style;
   BuildCandidateLikeStyle(
-      suggest_color_theme,
+      *shared_config, suggest_color_theme, seed,
       suggest_follows_candidate
           ? shared_config->candidate_window_custom_color_palette()
           : shared_config->suggest_window_custom_color_palette(),
@@ -295,15 +333,15 @@ static void UpdateRendererStyleFromConfigImpl(
       shared_config->suggest_window_font_weight(),
       shared_config->suggest_window_size_percent(), &suggestion_style);
 
-  const uint32_t candidate_corner_radius =
-      ClampCornerRadius(shared_config->candidate_window_custom_corner_radius());
-  const uint32_t suggestion_corner_radius =
-      ClampCornerRadius(shared_config->suggest_window_custom_corner_radius());
+  const uint32_t candidate_corner_radius = ClampCandidateCornerRadius(
+      shared_config->candidate_window_custom_corner_radius());
+  const uint32_t suggestion_corner_radius = ClampCandidateCornerRadius(
+      shared_config->suggest_window_custom_corner_radius());
   const uint32_t ruby_corner_radius =
-      ClampCornerRadius(shared_config->ruby_window_custom_corner_radius());
+      ClampRubyCornerRadius(shared_config->ruby_window_custom_corner_radius());
 
   RendererStyleHandler::RubyWindowStyle ruby_style = BuildRubyStyle(
-      ruby_color_theme, shared_config->ruby_window_custom_color_palette(),
+      ruby_color_theme, seed, shared_config->ruby_window_custom_color_palette(),
       candidate_style, ruby_corner_radius,
       shared_config->ruby_window_size_percent());
   ruby_style.enabled =
@@ -315,7 +353,7 @@ static void UpdateRendererStyleFromConfigImpl(
       NormalizeFontWeight(shared_config->ruby_window_font_weight());
   ruby_style.font_name = ruby_font;
   ruby_style.opacity_percent =
-      ClampWindowOpacityPercent(shared_config->ruby_window_opacity_percent());
+      ClampRubyOpacityPercent(shared_config->ruby_window_opacity_percent());
   ruby_style.horizontal_padding = ClampRubyHorizontalPadding(
       shared_config->ruby_window_horizontal_padding());
   ruby_style.vertical_padding = ClampRubyVerticalPadding(

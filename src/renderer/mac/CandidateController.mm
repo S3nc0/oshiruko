@@ -299,7 +299,12 @@ bool CandidateController::ExecCommand(const RendererCommand &command) {
   }
 
   bool infolist_visible = false;
-  if (command_.output().has_candidate_window() &&
+  // Appearance setting "show the usage panel".
+  RendererStyle appearance_style;
+  const bool usage_panel_enabled =
+      !RendererStyleHandler::GetRendererStyle(&appearance_style) ||
+      appearance_style.show_usage_panel();
+  if (usage_panel_enabled && command_.output().has_candidate_window() &&
       command_.output().candidate_window().has_usages() &&
       command_.output().candidate_window().usages().information_size() > 0) {
     infolist_window_->SetCandidateWindow(command_.output().candidate_window());

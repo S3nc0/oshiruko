@@ -47,6 +47,11 @@ class MacViewUtil {
   static NSColor *ToNSColor(
       const mozc::renderer::RendererStyle::RGBAColor &color);
 
+  // The font of a text style: the chosen family, else Roboto / Noto Sans JP
+  // when installed, else the system font.
+  static NSFont *ToNSFont(
+      const mozc::renderer::RendererStyle::TextStyle &style);
+
   static NSAttributedString *ToNSAttributedString(
       const std::string &str,
       const mozc::renderer::RendererStyle::TextStyle &style);

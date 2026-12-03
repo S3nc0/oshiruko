@@ -239,6 +239,10 @@ message CandidateWindow {
     // Server-verified eligibility; renderers must not offer PIN for meta,
     // command, or non-promotable candidates. Pinned legacy entries may UNPIN.
     optional bool pin_eligible = 12 [default = false];
+    // Set by the IME core when the AI model chose this candidate. The
+    // renderer draws the "AI" label from it (Appearance setting
+    // oshiruko_show_ai_label).
+    optional bool ai_chosen = 100 [default = false];
   }
   // The position on the composition in character counted by Util::CharsLen.
   // The number represents the left edge of the candidate window.  For example,

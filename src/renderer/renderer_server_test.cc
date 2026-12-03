@@ -218,18 +218,18 @@ TEST_F(RendererServerTest, UsesWindowEffectDefaultsWhenFieldsAreAbsent) {
   const auto candidate_effect =
       RendererStyleHandler::GetCandidateWindowEffectStyle(
           RendererStyleHandler::RendererStyleType::kCandidate);
-  EXPECT_EQ(5u, candidate_effect.shadow.size);
-  EXPECT_EQ(10u, candidate_effect.shadow.opacity_percent);
-  EXPECT_EQ(45u, candidate_effect.shadow.angle_degrees);
-  EXPECT_EQ(6u, candidate_effect.shadow.distance);
+  EXPECT_EQ(8u, candidate_effect.shadow.size);
+  EXPECT_EQ(20u, candidate_effect.shadow.opacity_percent);
+  EXPECT_EQ(90u, candidate_effect.shadow.angle_degrees);
+  EXPECT_EQ(2u, candidate_effect.shadow.distance);
 
   const auto suggestion_effect =
       RendererStyleHandler::GetCandidateWindowEffectStyle(
           RendererStyleHandler::RendererStyleType::kSuggestion);
-  EXPECT_EQ(5u, suggestion_effect.shadow.size);
-  EXPECT_EQ(10u, suggestion_effect.shadow.opacity_percent);
-  EXPECT_EQ(45u, suggestion_effect.shadow.angle_degrees);
-  EXPECT_EQ(6u, suggestion_effect.shadow.distance);
+  EXPECT_EQ(8u, suggestion_effect.shadow.size);
+  EXPECT_EQ(20u, suggestion_effect.shadow.opacity_percent);
+  EXPECT_EQ(90u, suggestion_effect.shadow.angle_degrees);
+  EXPECT_EQ(2u, suggestion_effect.shadow.distance);
 
   const RendererStyleHandler::RubyWindowStyle ruby =
       RendererStyleHandler::GetRubyWindowStyle();
@@ -263,7 +263,8 @@ TEST_F(RendererServerTest, AppliesWindowEffectsWithClamping) {
 
   TestRendererServer server;
 
-  EXPECT_EQ(24u, RendererStyleHandler::GetCandidateWindowCornerRadius(
+  // Candidate and suggestion windows are limited to 4-28; ruby keeps 0-24.
+  EXPECT_EQ(28u, RendererStyleHandler::GetCandidateWindowCornerRadius(
                      RendererStyleHandler::RendererStyleType::kCandidate));
   EXPECT_EQ(23u, RendererStyleHandler::GetCandidateWindowCornerRadius(
                      RendererStyleHandler::RendererStyleType::kSuggestion));
@@ -271,7 +272,7 @@ TEST_F(RendererServerTest, AppliesWindowEffectsWithClamping) {
   const auto candidate_effect =
       RendererStyleHandler::GetCandidateWindowEffectStyle(
           RendererStyleHandler::RendererStyleType::kCandidate);
-  EXPECT_EQ(20u, candidate_effect.opacity_percent);
+  EXPECT_EQ(70u, candidate_effect.opacity_percent);
   EXPECT_EQ(96u, candidate_effect.shadow.size);
   EXPECT_EQ(100u, candidate_effect.shadow.opacity_percent);
   EXPECT_EQ(5u, candidate_effect.shadow.angle_degrees);

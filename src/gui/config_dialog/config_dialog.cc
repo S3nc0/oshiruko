@@ -126,6 +126,7 @@
 #include "protocol/config.pb.h"
 #include "renderer/conversion_status_indicator.h"
 #include "renderer/renderer_color_theme.h"
+#include "renderer/renderer_material_theme.h"
 #include "renderer/renderer_style_handler.h"
 #include "session/keymap.h"
 #include "session/zenz_feedback_store.h"
@@ -1370,20 +1371,34 @@ struct RubyWindowPaletteDefaults {
   uint32_t border_color;
 };
 
-constexpr CandidateWindowPaletteDefaults kLightCandidatePalette = {
-    0xffffff, 0x000000, 0xd1eaff, 0x7facdd, 0x969696,
-    0x777777, 0xf3f4ff, 0x888888, 0x4c4c4c, 0xffffff,
-    0x606060, 0xe0e0e0, 0x7590b8};
+// Built-in colours: the Material 3 green scheme of the renderer, read from the
+// same table (renderer/renderer_material_theme.cc), so the dialog and the
+// renderer cannot drift apart. These are also the starting colours of CUSTOM.
+CandidateWindowPaletteDefaults MaterialCandidatePaletteDefaults(bool dark) {
+  const renderer::MaterialCandidatePalette palette =
+      renderer::GetMaterialCandidatePalette(renderer::MaterialSeed::kGreen,
+                                            dark);
+  return {palette.colors[0],  palette.colors[1],  palette.colors[2],
+          palette.colors[3],  palette.colors[4],  palette.colors[5],
+          palette.colors[6],  palette.colors[7],  palette.colors[8],
+          palette.colors[9],  palette.colors[10], palette.colors[11],
+          palette.colors[12]};
+}
 
-constexpr CandidateWindowPaletteDefaults kDarkCandidatePalette = {
-    0x181b20, 0xe6edf3, 0x242b34, 0x3f4b59, 0x323840,
-    0x96a0aa, 0x181b20, 0x8b949e, 0xb7c0c9, 0x161a1f,
-    0x2a3037, 0x1d2228, 0x4b5766};
+RubyWindowPaletteDefaults MaterialRubyPaletteDefaults(bool dark) {
+  const renderer::MaterialRubyPalette palette =
+      renderer::GetMaterialRubyPalette(renderer::MaterialSeed::kGreen, dark);
+  return {palette.background_color, palette.text_color, palette.border_color};
+}
 
-constexpr RubyWindowPaletteDefaults kLightRubyPalette = {
-    0xffffff, 0x000000, 0x969696};
-constexpr RubyWindowPaletteDefaults kDarkRubyPalette = {
-    0x181b20, 0xe6edf3, 0x323840};
+const CandidateWindowPaletteDefaults kLightCandidatePalette =
+    MaterialCandidatePaletteDefaults(false);
+const CandidateWindowPaletteDefaults kDarkCandidatePalette =
+    MaterialCandidatePaletteDefaults(true);
+const RubyWindowPaletteDefaults kLightRubyPalette =
+    MaterialRubyPaletteDefaults(false);
+const RubyWindowPaletteDefaults kDarkRubyPalette =
+    MaterialRubyPaletteDefaults(true);
 
 constexpr const char* kCandidatePaletteButtonNames[] = {
     "BackgroundColorButton", "TextColorButton", "SelectedBackgroundColorButton",
@@ -3601,6 +3616,10 @@ config::Config::ConversionStatusIndicatorStyle ConversionStatusPreset(int preset
     style.set_shadow_opacity_percent(0);
     style.set_shadow_distance(0);
   } else if (preset == 2) {
+    // The proto default is now a rounded square with a symbol; this preset is
+    // the wide capsule with the full label.
+    style.set_shape(config::Config::CONVERSION_STATUS_PILL);
+    style.set_label(config::Config::CONVERSION_STATUS_FULL_LABEL);
     style.set_width(84);
     style.set_height(27);
     style.set_font_size(13);
@@ -7480,6 +7499,11 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
     status->set_reading_color(GetColorButtonRgb(button, status->reading_color()));
   if (QPushButton* button = findChild<QPushButton*>("conversionStatusTextColorButton"))
     status->set_text_color(GetColorButtonRgb(button, status->text_color()));
+  // Saving writes all five colours, so their presence says nothing. The
+  // renderer uses them only when use_custom_colors is set, and that follows
+  // the colours: on while one differs from the default, off again when all are
+  // back at the defaults or after Reset.
+  renderer::UpdateUseCustomColors(status);
   if (QPushButton* button = findChild<QPushButton*>("conversionStatusBorderColorButton"))
     status->set_border_color(GetColorButtonRgb(button, status->border_color()));
   if (QSpinBox* spin = FindSpinBox(this, "conversionStatusWidthSpinBox"))

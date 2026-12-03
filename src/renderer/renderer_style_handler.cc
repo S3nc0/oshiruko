@@ -42,10 +42,14 @@
 #include "base/text_normalizer.h"
 #include "protocol/candidate_window.pb.h"
 #include "protocol/renderer_style.pb.h"
+#include "renderer/renderer_material_theme.h"
 
 namespace mozc {
 namespace renderer {
 namespace {
+
+// Default window radius of the Material 3 look (same as the config default).
+constexpr uint32_t kDefaultCornerRadius = 16;
 
 // absl::string_view kStyleTextProto is defined in renderer_style.inc.
 #include "renderer/renderer_style.inc"
@@ -60,6 +64,8 @@ void SetRgbColor(RendererStyle::RGBAColor* color, uint32_t rgb) {
   SetColor(color, static_cast<int>((rgb >> 16) & 0xff),
            static_cast<int>((rgb >> 8) & 0xff),
            static_cast<int>(rgb & 0xff));
+  // Custom colours are opaque; a built-in theme may have set an alpha.
+  color->set_a(1.0);
 }
 
 uint32_t ToRgb(const RendererStyle::RGBAColor& color, uint32_t fallback) {
@@ -126,120 +132,6 @@ RendererStyleHandler::RubyWindowStyle RubyStyleFromRendererStyle(
   return ruby_style;
 }
 
-void ApplyLightCandidateWindowTheme(RendererStyle* style) {
-  SetColor(style->mutable_border_color(), 0x96, 0x96, 0x96);
-
-  SetColor(style->mutable_shortcut_style()->mutable_foreground_color(),
-           0x77, 0x77, 0x77);
-  SetColor(style->mutable_shortcut_style()->mutable_background_color(),
-           0xf3, 0xf4, 0xff);
-
-  SetColor(style->mutable_gap1_style()->mutable_background_color(),
-           0xff, 0xff, 0xff);
-
-  SetColor(style->mutable_candidate_style()->mutable_foreground_color(),
-           0x00, 0x00, 0x00);
-  SetColor(style->mutable_candidate_style()->mutable_background_color(),
-           0xff, 0xff, 0xff);
-
-  SetColor(style->mutable_description_style()->mutable_foreground_color(),
-           0x88, 0x88, 0x88);
-  SetColor(style->mutable_description_style()->mutable_background_color(),
-           0xff, 0xff, 0xff);
-
-  SetColor(style->mutable_footer_style()->mutable_foreground_color(),
-           0x4c, 0x4c, 0x4c);
-  SetColor(style->mutable_footer_sub_label_style()->mutable_foreground_color(),
-           0xa7, 0xa7, 0xa7);
-
-  if (style->footer_border_colors_size() == 0) {
-    style->add_footer_border_colors();
-  }
-  SetColor(style->mutable_footer_border_colors(0), 0x60, 0x60, 0x60);
-
-  SetColor(style->mutable_footer_top_color(), 0xff, 0xff, 0xff);
-  SetColor(style->mutable_footer_bottom_color(), 0xee, 0xee, 0xee);
-
-  SetColor(style->mutable_focused_background_color(), 0xd1, 0xea, 0xff);
-  SetColor(style->mutable_focused_border_color(), 0x7f, 0xac, 0xdd);
-
-  SetColor(style->mutable_scrollbar_background_color(), 0xe0, 0xe0, 0xe0);
-  SetColor(style->mutable_scrollbar_indicator_color(), 0x75, 0x90, 0xb8);
-
-  RendererStyle::InfolistStyle* infostyle = style->mutable_infolist_style();
-  SetColor(infostyle->mutable_caption_style()->mutable_foreground_color(),
-           0x00, 0x00, 0x00);
-  SetColor(infostyle->mutable_title_style()->mutable_foreground_color(),
-           0x00, 0x00, 0x00);
-  SetColor(infostyle->mutable_title_style()->mutable_background_color(),
-           0xff, 0xff, 0xff);
-  SetColor(infostyle->mutable_description_style()->mutable_foreground_color(),
-           0x33, 0x33, 0x33);
-  SetColor(infostyle->mutable_description_style()->mutable_background_color(),
-           0xff, 0xff, 0xff);
-  SetColor(infostyle->mutable_border_color(), 0x96, 0x96, 0x96);
-  SetColor(infostyle->mutable_caption_background_color(), 0xec, 0xf0, 0xfa);
-  SetColor(infostyle->mutable_focused_background_color(), 0xd1, 0xea, 0xff);
-  SetColor(infostyle->mutable_focused_border_color(), 0x7f, 0xac, 0xdd);
-}
-
-void ApplyDarkCandidateWindowTheme(RendererStyle* style) {
-  SetColor(style->mutable_border_color(), 0x32, 0x38, 0x40);
-
-  SetColor(style->mutable_shortcut_style()->mutable_foreground_color(),
-           0x96, 0xa0, 0xaa);
-  SetColor(style->mutable_shortcut_style()->mutable_background_color(),
-           0x18, 0x1b, 0x20);
-
-  SetColor(style->mutable_gap1_style()->mutable_background_color(),
-           0x18, 0x1b, 0x20);
-
-  SetColor(style->mutable_candidate_style()->mutable_foreground_color(),
-           0xe6, 0xed, 0xf3);
-  SetColor(style->mutable_candidate_style()->mutable_background_color(),
-           0x18, 0x1b, 0x20);
-
-  SetColor(style->mutable_description_style()->mutable_foreground_color(),
-           0x8b, 0x94, 0x9e);
-  SetColor(style->mutable_description_style()->mutable_background_color(),
-           0x18, 0x1b, 0x20);
-
-  SetColor(style->mutable_footer_style()->mutable_foreground_color(),
-           0xb7, 0xc0, 0xc9);
-  SetColor(style->mutable_footer_sub_label_style()->mutable_foreground_color(),
-           0x77, 0x80, 0x8a);
-
-  if (style->footer_border_colors_size() == 0) {
-    style->add_footer_border_colors();
-  }
-  SetColor(style->mutable_footer_border_colors(0), 0x2a, 0x30, 0x37);
-
-  SetColor(style->mutable_footer_top_color(), 0x16, 0x1a, 0x1f);
-  SetColor(style->mutable_footer_bottom_color(), 0x16, 0x1a, 0x1f);
-
-  SetColor(style->mutable_focused_background_color(), 0x24, 0x2b, 0x34);
-  SetColor(style->mutable_focused_border_color(), 0x3f, 0x4b, 0x59);
-
-  SetColor(style->mutable_scrollbar_background_color(), 0x1d, 0x22, 0x28);
-  SetColor(style->mutable_scrollbar_indicator_color(), 0x4b, 0x57, 0x66);
-
-  RendererStyle::InfolistStyle* infostyle = style->mutable_infolist_style();
-  SetColor(infostyle->mutable_caption_style()->mutable_foreground_color(),
-           0xe6, 0xed, 0xf3);
-  SetColor(infostyle->mutable_title_style()->mutable_foreground_color(),
-           0xe6, 0xed, 0xf3);
-  SetColor(infostyle->mutable_title_style()->mutable_background_color(),
-           0x18, 0x1b, 0x20);
-  SetColor(infostyle->mutable_description_style()->mutable_foreground_color(),
-           0xc9, 0xd1, 0xd9);
-  SetColor(infostyle->mutable_description_style()->mutable_background_color(),
-           0x18, 0x1b, 0x20);
-  SetColor(infostyle->mutable_border_color(), 0x32, 0x38, 0x40);
-  SetColor(infostyle->mutable_caption_background_color(), 0x1a, 0x1e, 0x24);
-  SetColor(infostyle->mutable_focused_background_color(), 0x24, 0x2b, 0x34);
-  SetColor(infostyle->mutable_focused_border_color(), 0x3f, 0x4b, 0x59);
-}
-
 void SanitizeRendererStyleStrings(RendererStyle* style) {
   if (style == nullptr) {
     return;
@@ -280,8 +172,8 @@ class RendererStyleHandlerImpl {
   RendererStyle candidate_style_;
   RendererStyle suggestion_style_;
   RendererStyleHandler::RubyWindowStyle ruby_style_;
-  uint32_t candidate_corner_radius_ = 6;
-  uint32_t suggestion_corner_radius_ = 6;
+  uint32_t candidate_corner_radius_ = kDefaultCornerRadius;
+  uint32_t suggestion_corner_radius_ = kDefaultCornerRadius;
   RendererStyleHandler::CandidateWindowEffectStyle candidate_effect_style_;
   RendererStyleHandler::CandidateWindowEffectStyle suggestion_effect_style_;
 };
@@ -325,8 +217,8 @@ bool RendererStyleHandlerImpl::SetRendererStyle(const RendererStyle& style) {
   candidate_style_ = style;
   suggestion_style_ = style;
   ruby_style_ = RubyStyleFromRendererStyle(style);
-  candidate_corner_radius_ = 6;
-  suggestion_corner_radius_ = 6;
+  candidate_corner_radius_ = kDefaultCornerRadius;
+  suggestion_corner_radius_ = kDefaultCornerRadius;
   candidate_effect_style_ = RendererStyleHandler::CandidateWindowEffectStyle();
   suggestion_effect_style_ = RendererStyleHandler::CandidateWindowEffectStyle();
   return true;
@@ -354,7 +246,9 @@ void RendererStyleHandlerImpl::GetDefaultRendererStyle(RendererStyle* style) {
   CHECK(style != nullptr);
   style->Clear();
   CHECK(mozc::protobuf::TextFormat::ParseFromString(kStyleTextProto, style));
-  ApplyLightCandidateWindowTheme(style);
+  // The text proto only carries structure (logo, minimum width string). All
+  // colours and sizes come from the Material theme.
+  ApplyMaterialTheme(MaterialSeed::kGreen, /*dark=*/false, style);
   SanitizeRendererStyleStrings(style);
 }
 
@@ -443,14 +337,16 @@ void RendererStyleHandler::GetDefaultRendererStyle(RendererStyle* style) {
 
 void RendererStyleHandler::ApplyCandidateWindowTheme(bool use_dark_mode,
                                                      RendererStyle* style) {
+  ApplyCandidateWindowTheme(use_dark_mode, MaterialSeed::kGreen, style);
+}
+
+void RendererStyleHandler::ApplyCandidateWindowTheme(bool use_dark_mode,
+                                                     MaterialSeed seed,
+                                                     RendererStyle* style) {
   if (style == nullptr) {
     return;
   }
-  if (use_dark_mode) {
-    ApplyDarkCandidateWindowTheme(style);
-  } else {
-    ApplyLightCandidateWindowTheme(style);
-  }
+  ApplyMaterialTheme(seed, use_dark_mode, style);
 }
 
 void RendererStyleHandler::ApplyCandidateWindowCustomColors(
@@ -516,11 +412,17 @@ void RendererStyleHandler::ApplyCandidateWindowCustomColors(
               selected_background_color);
   SetRgbColor(infostyle->mutable_focused_border_color(),
               selected_border_color);
+
+  ApplyMaterialExtrasFromCustomPalette(style);
 }
 
 void RendererStyleHandler::ApplyCandidateWindowSize(uint32_t size_percent,
                                                     RendererStyle* style) {
-  if (style == nullptr || size_percent == 100) {
+  if (style == nullptr) {
+    return;
+  }
+  style->set_size_percent(size_percent);
+  if (size_percent == 100) {
     return;
   }
 

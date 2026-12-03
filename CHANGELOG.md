@@ -8,6 +8,7 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 
 ### Changed
 
+- 2026-12-03: Draw the candidate window, usage panel and status indicator in a Material 3 scheme, light and dark, with a green default. The new settings have no settings page yet; see [the appearance guide](docs/oshiruko_appearance.md) ([#5](https://github.com/S3nc0/oshiruko/pull/5)).
 - 2026-12-03: Show the product as Oshiruko (お汁粉) with its own icon. Bundle IDs, install paths and the profile folder stay as they were ([#2](https://github.com/S3nc0/oshiruko/pull/2)).
 
 ### Added

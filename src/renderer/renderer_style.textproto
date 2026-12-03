@@ -29,6 +29,9 @@
 
 # proto-file: protocol/renderer_style.proto
 # proto-message: RendererStyle
+# Oshiruko: colours and sizes below are overwritten by renderer_material_theme.cc
+# (ApplyMaterialTheme). Only the structure (logo, minimum width string) is
+# used as is.
 window_border: 1
 scrollbar_width: 4
 row_rect_padding: 0

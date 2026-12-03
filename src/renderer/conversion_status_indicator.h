@@ -51,6 +51,35 @@ inline bool ShouldHideConversionStatusForCandidate(
   return true;
 }
 
+// The macOS renderer draws the indicator in the candidate window's Material 3
+// colours unless the user chose custom colours. Presence of the colour fields
+// does not count: older profiles and every save of the settings dialog write
+// them.
+inline bool ConversionStatusUsesThemeColors(
+    const config::Config::ConversionStatusIndicatorStyle& style) {
+  return !style.use_custom_colors();
+}
+
+// True when one of the five state and text colours differs from the proto
+// default (the colours older Mozkey profiles and every dialog save write).
+inline bool ConversionStatusColorsDifferFromDefaults(
+    const config::Config::ConversionStatusIndicatorStyle& style) {
+  const config::Config::ConversionStatusIndicatorStyle defaults;
+  return style.mozc_color() != defaults.mozc_color() ||
+         style.zenz_pending_color() != defaults.zenz_pending_color() ||
+         style.zenz_color() != defaults.zenz_color() ||
+         style.reading_color() != defaults.reading_color() ||
+         style.text_color() != defaults.text_color();
+}
+
+// Used by the settings dialog on save, until the settings page has a switch of
+// its own: the user's colours count only while they differ from the defaults,
+// so setting them back, or Reset, returns to the Material 3 colours.
+inline void UpdateUseCustomColors(
+    config::Config::ConversionStatusIndicatorStyle* style) {
+  style->set_use_custom_colors(ConversionStatusColorsDifferFromDefaults(*style));
+}
+
 inline uint32_t ConversionStatusColor(
     ConversionDisplayStatus status,
     const config::Config::ConversionStatusIndicatorStyle& style) {

@@ -1,5 +1,7 @@
 #include "renderer/conversion_status_indicator.h"
 
+#include <string>
+
 #include "testing/gunit.h"
 
 namespace mozc::renderer {
@@ -14,9 +16,17 @@ TEST(ConversionStatusIndicatorTest, DefaultSettingsAndExplicitOverrides) {
   EXPECT_FALSE(config.has_show_conversion_status_indicator());
   EXPECT_TRUE(config.show_conversion_status_indicator());
   const auto& style = config.conversion_status_indicator_style();
-  EXPECT_EQ(style.width(), 56u);
+  // Oshiruko default: a 22 px rounded square showing one symbol.
+  EXPECT_EQ(style.shape(), config::Config::CONVERSION_STATUS_ROUNDED_RECT);
+  EXPECT_EQ(style.label(), config::Config::CONVERSION_STATUS_SYMBOL);
+  EXPECT_EQ(style.width(), 22u);
   EXPECT_EQ(style.height(), 22u);
-  EXPECT_EQ(style.font_size(), 11u);
+  EXPECT_EQ(style.font_size(), 12u);
+  EXPECT_EQ(style.corner_radius(), 6u);
+  // Colours are not set by default: the macOS renderer then uses the
+  // Material 3 colours of the candidate window.
+  EXPECT_FALSE(style.has_mozc_color());
+  EXPECT_FALSE(style.has_text_color());
   EXPECT_EQ(style.zenz_pending_color(), 0x847438u);
   EXPECT_EQ(style.zenz_color(), 0x338d85u);
 
@@ -43,9 +53,102 @@ TEST(ConversionStatusIndicatorTest, DefaultSettingsAndExplicitOverrides) {
   EXPECT_EQ(restored.conversion_status_indicator_style().zenz_color(),
             0x445566u);
 }
+TEST(ConversionStatusIndicatorTest, SavedLegacyColorsKeepTheThemeColors) {
+  // A Mozkey profile saved through the settings dialog holds all five colours
+  // (the old defaults). Their presence must not switch the theme off.
+  config::Config old_config;
+  auto* saved = old_config.mutable_conversion_status_indicator_style();
+  saved->set_mozc_color(0x586b85u);
+  saved->set_zenz_pending_color(0x847438u);
+  saved->set_zenz_color(0x338d85u);
+  saved->set_reading_color(0x747d8cu);
+  saved->set_text_color(0xffffffu);
+  config::Config restored;
+  ASSERT_TRUE(restored.ParseFromString(old_config.SerializeAsString()));
+  const auto& style = restored.conversion_status_indicator_style();
+  EXPECT_TRUE(style.has_mozc_color());
+  EXPECT_TRUE(style.has_text_color());
+  EXPECT_TRUE(ConversionStatusUsesThemeColors(style));
+
+  // An untouched profile uses the theme too.
+  EXPECT_TRUE(ConversionStatusUsesThemeColors(
+      config::Config().conversion_status_indicator_style()));
+
+  // Only the explicit setting turns the user's colours on.
+  restored.mutable_conversion_status_indicator_style()->set_use_custom_colors(
+      true);
+  config::Config custom;
+  ASSERT_TRUE(custom.ParseFromString(restored.SerializeAsString()));
+  EXPECT_FALSE(ConversionStatusUsesThemeColors(
+      custom.conversion_status_indicator_style()));
+}
+
+TEST(ConversionStatusIndicatorTest, CustomColorsFollowTheColorsOnSave) {
+  using Style = config::Config::ConversionStatusIndicatorStyle;
+  // The dialog starts from the stored config, then writes all five colours
+  // from its buttons, then calls UpdateUseCustomColors().
+  const auto save = [](Style* stored, uint32_t mozc_color) {
+    stored->set_mozc_color(mozc_color);
+    stored->set_zenz_pending_color(0x847438u);
+    stored->set_zenz_color(0x338d85u);
+    stored->set_reading_color(0x747d8cu);
+    stored->set_text_color(0xffffffu);
+    UpdateUseCustomColors(stored);
+  };
+  const uint32_t default_mozc = Style().mozc_color();
+
+  // An old profile with the five legacy colours: theme.
+  Style stored;
+  save(&stored, default_mozc);
+  EXPECT_FALSE(stored.use_custom_colors());
+  EXPECT_TRUE(ConversionStatusUsesThemeColors(stored));
+
+  // One colour changed on purpose, saved: the user's colours.
+  save(&stored, 0x123456u);
+  EXPECT_TRUE(stored.use_custom_colors());
+  EXPECT_FALSE(ConversionStatusUsesThemeColors(stored));
+
+  // Set back to the default, saved (the stored flag is still true): theme.
+  save(&stored, default_mozc);
+  EXPECT_FALSE(stored.use_custom_colors());
+  EXPECT_TRUE(ConversionStatusUsesThemeColors(stored));
+
+  // Changed again, then Reset / the standard preset writes the defaults: theme.
+  save(&stored, 0x654321u);
+  EXPECT_TRUE(stored.use_custom_colors());
+  stored = Style();  // all controls at their defaults
+  UpdateUseCustomColors(&stored);
+  EXPECT_FALSE(stored.use_custom_colors());
+
+  // A change in any one of the five colours counts.
+  for (int i = 0; i < 5; ++i) {
+    Style style;
+    switch (i) {
+      case 0: style.set_mozc_color(1); break;
+      case 1: style.set_zenz_pending_color(1); break;
+      case 2: style.set_zenz_color(1); break;
+      case 3: style.set_reading_color(1); break;
+      default: style.set_text_color(1); break;
+    }
+    UpdateUseCustomColors(&style);
+    EXPECT_TRUE(style.use_custom_colors()) << i;
+  }
+}
+
+TEST(ConversionStatusIndicatorTest, UseCustomColorsFieldIsInTheOshirukoRange) {
+  config::Config::ConversionStatusIndicatorStyle style;
+  style.set_use_custom_colors(true);
+  // Wire type 0 (varint), field 5100: key = 5100 << 3 = 40800 = E0 BE 02.
+  EXPECT_EQ(std::string("\xE0\xBE\x02\x01", 4), style.SerializeAsString());
+}
+
 TEST(ConversionStatusIndicatorTest, VerticalFullLabelFontReductionScope) {
   config::Config::ConversionStatusIndicatorStyle style;
-  // Default pill + full label: horizontal is unchanged, vertical is 2 DIPs less.
+  // Pill + full label: horizontal is unchanged, vertical is 2 DIPs less. (The
+  // default is now a rounded square with a symbol, which is not reduced.)
+  EXPECT_EQ(ConversionStatusVerticalFullLabelFontReduction(style, true), 0);
+  style.set_shape(config::Config::CONVERSION_STATUS_PILL);
+  style.set_label(config::Config::CONVERSION_STATUS_FULL_LABEL);
   EXPECT_EQ(ConversionStatusVerticalFullLabelFontReduction(style, false), 0);
   EXPECT_EQ(ConversionStatusVerticalFullLabelFontReduction(style, true), 2);
   style.set_shape(config::Config::CONVERSION_STATUS_ROUNDED_RECT);
