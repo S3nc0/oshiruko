@@ -79,14 +79,18 @@ def main():
         'CF_BUNDLE_NAME_EN': 'Google Japanese Input',
         'CF_BUNDLE_NAME_JA': 'Google 日本語入力',
         'NS_HUMAN_READABLE_COPYRIGHT': copyright_message,
-        'INPUT_MODE_ANNOTATION': 'Google',
+        'INPUT_MODE_ANNOTATION_EN': 'Google',
+        'INPUT_MODE_ANNOTATION_JA': 'Google',
         }
   else:
+    product_name_en = 'Oshiruko'
+    product_name_ja = 'Oshiruko'
     variables = {
-        'CF_BUNDLE_NAME_EN': 'Mozkey',
-        'CF_BUNDLE_NAME_JA': 'Mozkey',
+        'CF_BUNDLE_NAME_EN': product_name_en,
+        'CF_BUNDLE_NAME_JA': product_name_ja,
         'NS_HUMAN_READABLE_COPYRIGHT': copyright_message,
-        'INPUT_MODE_ANNOTATION': 'Mozkey',
+        'INPUT_MODE_ANNOTATION_EN': product_name_en,
+        'INPUT_MODE_ANNOTATION_JA': product_name_ja,
         }
 
   codecs.open(options.output, 'w', encoding='utf-8').write(

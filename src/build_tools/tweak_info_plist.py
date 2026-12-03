@@ -95,7 +95,7 @@ def main():
     long_version = version.GetMozkeyInstallerVersion()
     short_version = version.GetMozkeyReleaseVersionString()
     domain_prefix = 'org.mozc'
-    product_name = 'Mozkey'
+    product_name = 'Oshiruko'
 
   finder_version = (long_version if options.branding == 'GoogleJapaneseInput'
                     else short_version)
@@ -108,6 +108,8 @@ def main():
           '%s %s, %s' % (product_name, finder_version, copyright_message),
       'BRANDING':
           options.branding,
+      'PRODUCT_DISPLAY_NAME':
+          product_name,
       'DOMAIN_PREFIX':
           domain_prefix,
   }

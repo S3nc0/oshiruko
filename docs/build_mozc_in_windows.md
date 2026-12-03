@@ -7,7 +7,7 @@
 This guide covers source builds of Mozkey, a fork of Mozc. For published
 installers, see [Mozkey Releases](https://github.com/koyasi777/mozkey/releases).
 The source build produces an MSI named `Mozc64.msi`; release asset names may
-be different. See the [README](../README.md) for supported platforms and
+be different. See the [README](upstream/README.mozkey.md) for supported platforms and
 installation instructions.
 
 ## Summary

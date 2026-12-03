@@ -238,7 +238,7 @@ titles = [
     for node in root.findall("./title")
 ]
 
-if titles != ["Mozkey"]:
+if titles != ["Oshiruko"]:
     raise SystemExit(f"unexpected installer title: {titles}")
 
 host_architectures = [
@@ -266,7 +266,7 @@ if len(architectures) != 2 or set(architectures) != {"arm64", "x86_64"}:
     )
 
 print("Minimum macOS     = 12.0")
-print("Installer title   = Mozkey")
+print("Installer title   = Oshiruko")
 print("hostArchitectures = arm64,x86_64")
 PY
 
