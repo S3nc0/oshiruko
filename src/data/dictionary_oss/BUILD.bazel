@@ -28,6 +28,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("//:build_defs.bzl", "mozc_py_binary")
 load("//converter:evaluation.bzl", "evaluation")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -72,6 +73,7 @@ filegroup(
         "dictionary08.txt",
         "dictionary09.txt",
         "//data/dictionary_koyasi:mozcdic_ut_daily_local",
+        "//data/dictionary_koyasi:oshiruko_ut_extra_local",
         "//dictionary:zip_code_data",
     ],
     visibility = ["//visibility:private"],
@@ -133,13 +135,45 @@ evaluation(
     ],
 )
 
-# Check if the output of `:evalution` is the same as `evalution.tsv`.
-# If this test fails, you need to update evaluation.tsv.
+mozc_py_binary(
+    name = "apply_evaluation_overlay",
+    srcs = ["apply_evaluation_overlay.py"],
+    visibility = ["//visibility:private"],
+    deps = ["//build_tools:mozc_version_lib"],
+)
+
+genrule(
+    name = "expected_evaluation",
+    srcs = [
+        "evaluation.tsv",
+        "evaluation_oshiruko_overlay.tsv",
+        "//base:mozc_version_txt",
+        "//data/dictionary_koyasi:oshiruko_ut_extra_local",
+    ],
+    outs = ["expected_evaluation.tsv"],
+    testonly = 1,
+    cmd = """
+        $(location :apply_evaluation_overlay) \
+            --base="$(location :evaluation.tsv)" \
+            --overlay="$(location :evaluation_oshiruko_overlay.tsv)" \
+            --version_file="$(location //base:mozc_version_txt)" \
+            --data_type="oss" \
+            --output="$@" \
+            --all_srcs $(SRCS)
+    """,
+    tools = [":apply_evaluation_overlay"],
+    visibility = ["//visibility:private"],
+)
+
+# Check if the output of `:evalution` is the same as `evalution.tsv` (with the
+# improvement-only overlay applied when optional oshiruko_ut_extra_local is built).
+# If this test fails, you need to update evaluation.tsv. Do that only with the
+# optional oshiruko_ut_extra_local file absent, or the overlay rows end up in it.
 # % blaze build ...:evaluation
 # % cp blaze-genfiles/.../evaluation_updated.tsv .../evaluation.tsv
 diff_test(
     name = "evaluation_diff_test",
     failure_message = "You need to update evaluation.tsv. See the BUILD file",
-    file1 = "evaluation.tsv",
+    file1 = ":expected_evaluation",
     file2 = ":evaluation",
 )

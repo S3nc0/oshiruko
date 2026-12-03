@@ -33,3 +33,11 @@ filegroup(
         allow_empty = True,
     ),
 )
+
+filegroup(
+    name = "oshiruko_ut_extra_local",
+    srcs = glob(
+        ["generated/oshiruko/*.txt"],
+        allow_empty = True,
+    ),
+)

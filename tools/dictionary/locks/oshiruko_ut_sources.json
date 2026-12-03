@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "purpose": "Reproducible Oshiruko optional UT dictionary inputs (jawiki + neologd). Update only after semantic and license review.",
+  "merge_ut": {
+    "revision": "640844881690e877d0e54dff024edb8ec7b77290",
+    "merge_script_blob": "778e4620117aa0eda85f7572a40413e2783cef9a",
+    "children": [
+      {
+        "name": "mozcdic-ut-jawiki",
+        "repository": "utuhiro78/mozcdic-ut-jawiki",
+        "revision": "cd3c637e2e41042da3d66e6268891d619eb8951f",
+        "archive": "mozcdic-ut-jawiki.txt.bz2",
+        "sha256": "0A90916BD50F9945EEB2EEF9878FF3B49801E1FCBCC57360FEF99CDBBE5A9A59",
+        "bytes": 12248817
+      },
+      {
+        "name": "mozcdic-ut-neologd",
+        "repository": "utuhiro78/mozcdic-ut-neologd",
+        "revision": "d8307abf02b830b185c9320822cffa0d0787c54e",
+        "archive": "mozcdic-ut-neologd.txt.bz2",
+        "sha256": "231B9B5E4AD16BAA3F79680F4E4615F7060511A41DA4AAC2149789EACE3F2411",
+        "bytes": 15715076
+      }
+    ]
+  },
+  "wikipedia": {
+    "snapshot": "20261001",
+    "filename": "jawiki-20261001-pages-articles-multistream-index.txt.bz2",
+    "url": "https://dumps.wikimedia.org/jawiki/20261001/jawiki-20261001-pages-articles-multistream-index.txt.bz2",
+    "sha256": "8A040564302DC0BA57160172ABEF3D4F69CC7CA36EA67B6439959D441CD037E7",
+    "bytes": 31437876
+  }
+}

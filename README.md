@@ -24,7 +24,7 @@ Everything runs on your Mac. Nothing you type leaves it.
 
 Google Japanese Input converts well but its UI can't be changed. Apple's IME looks good but knows few rare words. Oshiruko takes the best of both and makes it yours. Points marked *planned* are not in the code yet.
 
-- **Knows more words**: Mozc plus the UT dictionaries (SudachiDict, names, places) and net slang. *Planned:* Wikipedia and NEologd words.
+- **Knows more words**: Mozc plus the UT dictionaries (SudachiDict, names, places) and net slang. Wikipedia and NEologd words are an optional build step ([details](docs/dictionaries.md)).
 - **Understands context**: a small AI model picks 貴社 in a job email and 汽車 in a train story.
 - **Learns your writing** *(planned)*: fine-tuned on your own reports and stories, kept only if it scores better.
 - **Looks the way you want**: a Material 3 candidate window in light, dark or your own colours ([details](docs/oshiruko_appearance.md)). *Planned:* a settings page for the new options.

@@ -27,6 +27,8 @@ Current external sources used by the daily workflow:
 | `merge-ut-dictionaries` | merge-ut daily profile | Pinned README calls the generated dictionary `Mixed`; upstream LICENSE calls it `Combined`. The outputs combine source-specific licenses. See `src/data/installer/DICTIONARY_NOTICES.md` and `SudachiDict-LEGAL.txt` for the v1.0.0 distribution inventory. |
 | `dic-nico-intersection-pixiv` | nico/pixiv delta dictionary | Upstream states that the code is MIT licensed and that the generated dictionary data is published with no copyright claim by the upstream author. Treat redistribution as review-required because the data is derived from external web sources. |
 | `mozcdic-ut-personal-names` | personal names dictionary | Upstream is Apache License, Version 2.0. Check upstream attribution and NOTICE requirements before redistribution. |
+| `mozcdic-ut-jawiki` | optional Oshiruko UT dictionary | Upstream URL: `https://github.com/utuhiro78/mozcdic-ut-jawiki`. CC BY-SA (Japanese Wikipedia; upstream gives no version number). Personal use only; not committed. Output: `src/data/dictionary_koyasi/generated/oshiruko/mozcdic-ut-jawiki-neologd.txt`. |
+| `mozcdic-ut-neologd` | optional Oshiruko UT dictionary | Upstream URL: `https://github.com/utuhiro78/mozcdic-ut-neologd` (converted from `https://github.com/neologd/mecab-ipadic-neologd`). Apache-2.0 (`COPYING`) plus five third-party data notices, including Hatena Keyword terms (personal, hobby and academic use only; live page gone), Japan Post postal-code data, スナフキん station names (page 404), Taku Kudo's personal names, and web-crawled data. Personal use only; not committed. Output: `src/data/dictionary_koyasi/generated/oshiruko/mozcdic-ut-jawiki-neologd.txt`. |
 
 Repository policy:
 
@@ -51,6 +53,7 @@ src/data/dictionary_koyasi/generated/profiled/mozcdic-ut-rich.txt
 src/data/dictionary_koyasi/generated/profiled/dic-nico-pixiv-delta.txt
 src/data/dictionary_koyasi/generated/profiled/mozcdic-ut-personal-names-daily.txt
 src/data/dictionary_koyasi/generated/profiled/koyasi-syntax-guard.txt
+src/data/dictionary_koyasi/generated/oshiruko/mozcdic-ut-jawiki-neologd.txt
 ```
 
 These generated dictionary files are created locally and are not committed.
@@ -451,6 +454,7 @@ src/data/dictionary_koyasi/generated/profiled/dic-nico-pixiv-delta.txt
 src/data/dictionary_koyasi/generated/profiled/mozcdic-ut-daily.txt
 src/data/dictionary_koyasi/generated/profiled/mozcdic-ut-personal-names-daily.txt
 src/data/dictionary_koyasi/generated/profiled/koyasi-syntax-guard.txt
+src/data/dictionary_koyasi/generated/oshiruko/mozcdic-ut-jawiki-neologd.txt
 ```
 
 Before committing unrelated work, preserve the checked-in `daily` profile. If a different profile was selected temporarily, switch back after preparing the required daily files. Verify that there are no unintended profile changes:

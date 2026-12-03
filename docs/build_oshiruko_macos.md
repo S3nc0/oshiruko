@@ -22,8 +22,11 @@ Run from the repository root:
 # Needed if Python has no CA certificates (see the note below).
 export SSL_CERT_FILE=/etc/ssl/cert.pem
 
-# 1. Daily dictionary
+# 1. Daily dictionary, plus optional Oshiruko jawiki + neologd UT dictionaries.
+#    Omit the second line to build with only the daily dictionary (re-running
+#    prepare_daily_dictionary.sh clears any previous optional output).
 tools/dictionary/prepare_daily_dictionary.sh
+tools/dictionary/prepare_oshiruko_ut.sh
 
 # 2. Dependencies and Qt
 cd src
@@ -43,7 +46,13 @@ bazelisk build --config=oss_macos --config=release_build --macos_cpus=arm64 \
 cd ..
 ```
 
-The result is `src/bazel-bin/mac/Mozc.pkg`, about 131 MB. Do not commit it.
+The result is `src/bazel-bin/mac/Mozc.pkg`, about 131 MB with the daily
+dictionary only and roughly 10 MB more with the optional jawiki + neologd
+dictionary. Do not commit it.
+
+*   **After running a dictionary script, clean first**: an incremental build has
+    been seen to keep the old dictionary in the package without an error. Run
+    `bazelisk clean` in `src/` before building the package.
 
 *   **Installable gate**: without both `--config=oss_macos` and
     `--define=MOZKEY_INSTALLABLE=1`, the package builds but refuses to install.
