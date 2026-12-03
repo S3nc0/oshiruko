@@ -27,6 +27,10 @@ MODULE.bazel.lock
 /src/third_party/wix/
 /src/third_party_cache/
 
+# Inputs written by tools/check_incremental_build.sh
+/src/bazel/incremental_check/header_value.h
+/src/bazel/incremental_check/generated_value.txt
+
 # third_party dirs for internal use.
 /src/third_party/google_updater/
 

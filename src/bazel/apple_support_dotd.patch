@@ -1,0 +1,28 @@
+Backport of the code change of "Fix dotd validation with bazel 9.x" by Keith
+Smiley, first released in 2.5.2 (upstream also adds a comment to the
+Applications line, left out here):
+https://github.com/bazelbuild/apple_support/pull/566
+Commit a99414ad8 of bazelbuild/apple_support. Copyright 2016 The Bazel Authors,
+Apache License 2.0.
+
+Bazel 9 puts its output base in ~/Library/Caches. With all of ~/Library listed
+as a system include directory, Bazel ignored every header of the build.
+--- crosstool/osx_cc_configure.bzl
++++ crosstool/osx_cc_configure.bzl
+@@ -115,14 +115,14 @@ def _get_escaped_xcode_cxx_inc_directories(repository_ctx, xcode_toolchains):
+     # Assume that everything is managed by Xcode / toolchain installations
+     include_dirs = [
+         "/Applications/",
+-        "/Library/",
++        "/Library/",  # Global installation of CLT
+     ]
+ 
+     user = repository_ctx.os.environ.get("USER")
+     if user:
+         include_dirs.extend([
+             "/Users/{}/Applications/".format(user),
+-            "/Users/{}/Library/".format(user),
++            "/Users/{}/Library/Developer/".format(user),  # Custom Swift toolchains, user only installation of CLT
+         ])
+ 
+     # Include extra Xcode paths in case they're installed on other volumes

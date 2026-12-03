@@ -5,10 +5,12 @@
 #
 # Runs, in order:
 #   1. preflight (toolchain, generated dictionary, Qt, dependencies)
-#   2. every Bazel test that builds on macOS arm64 (unit tests, session
+#   2. incremental build check (tools/check_incremental_build.sh): without it
+#      the tests could pass on objects older than the headers they use
+#   3. every Bazel test that builds on macOS arm64 (unit tests, session
 #      scenario tests and the input-flow tests of
 #      src/session/session_handler_input_flow_test.cc)
-#   3. the Python checks (offline audit, release preflight and postflight,
+#   4. the Python checks (offline audit, release preflight and postflight,
 #      release and dictionary tools, and the self-test of this script)
 #
 # Prints pass/fail counts and the run time, and exits 0 only if nothing
@@ -138,7 +140,20 @@ if preflight; then record "preflight" PASS $(( SECONDS - t0 )); else
   record "preflight" FAIL $(( SECONDS - t0 )); fail_step
 fi
 
-# ---- 2. Bazel tests ---------------------------------------------------------
+# ---- 2. incremental build check ---------------------------------------------
+
+if (( ! FAILED )); then
+  t0=$SECONDS
+  if "$SCRIPT_DIR/check_incremental_build.sh" "${(@)BAZEL_FLAGS:#--nocache_test_results}" \
+      >"$LOG_DIR/incremental-build.log" 2>&1; then
+    record "incremental build" PASS $(( SECONDS - t0 ))
+  else
+    grep '^FAIL' "$LOG_DIR/incremental-build.log" >&2
+    record "incremental build" FAIL $(( SECONDS - t0 )); fail_step
+  fi
+fi
+
+# ---- 3. Bazel tests ---------------------------------------------------------
 
 BAZEL_REPORT=""
 
@@ -173,7 +188,7 @@ if (( ! FAILED )); then
   fi
 fi
 
-# ---- 3. Python and shell checks ---------------------------------------------
+# ---- 4. Python and shell checks ---------------------------------------------
 
 typeset -i P_PASS=0 P_FAIL=0
 typeset -i RAN_CHECKS=0

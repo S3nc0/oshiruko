@@ -107,6 +107,16 @@ bazel_dep(
     version = "2.4.0",
     repo_name = "build_bazel_apple_support",
 )
+single_version_override(
+    module_name = "apple_support",
+    patches = [
+        # Without this, header changes are not recompiled on macOS with Bazel 9.
+        # Remove together with the version pin when updating to 2.5.2 or later.
+        # https://github.com/bazelbuild/apple_support/pull/566 (Apache License 2.0)
+        "bazel/apple_support_dotd.patch",
+    ],
+    version = "2.4.0",
+)
 
 # rules_cc: 0.2.22 2026-07-07
 # https://github.com/bazelbuild/rules_cc/

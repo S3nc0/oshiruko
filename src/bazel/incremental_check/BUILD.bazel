@@ -1,0 +1,27 @@
+# Probe for tools/check_incremental_build.sh. The script writes the two input
+# files (ignored by Git), so the target is "manual" and cannot be built alone.
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+genrule(
+    name = "generated_value",
+    srcs = glob(
+        ["generated_value.txt"],
+        allow_empty = True,
+    ),
+    outs = ["generated_value.inc"],
+    cmd = "cat $(SRCS) > $@",
+    tags = ["manual"],
+)
+
+cc_binary(
+    name = "probe",
+    srcs = [
+        "probe.cc",
+        ":generated_value.inc",
+    ] + glob(
+        ["header_value.h"],
+        allow_empty = True,
+    ),
+    tags = ["manual"],
+)
