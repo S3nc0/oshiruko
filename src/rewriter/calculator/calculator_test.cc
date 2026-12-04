@@ -70,6 +70,22 @@ void VerifyCalculation(const Calculator& calculator,
       << "result = " << *result;
 }
 
+// Oshiruko: like VerifyCalculation, for answers rounded to 8 significant
+// digits (data/test/calculator/testset.txt).
+void VerifyCalculationWithin8Digits(const Calculator& calculator,
+                                    const absl::string_view expression,
+                                    const absl::string_view expected) {
+  std::optional<std::string> result = calculator.CalculateString(expression);
+  ASSERT_TRUE(result.has_value()) << expression << "  expected = " << expected;
+  double result_val;
+  ASSERT_TRUE(absl::SimpleAtod(*result, &result_val)) << *result;
+  double expected_val;
+  ASSERT_TRUE(absl::SimpleAtod(expected, &expected_val)) << expected;
+  EXPECT_NEAR(result_val, expected_val, std::fabs(expected_val) * 5e-8)
+      << "expr = " << expression << std::endl
+      << "result = " << *result;
+}
+
 // Runs calculation and compare results in PRINTED string.
 void VerifyCalculationInString(const Calculator& calculator,
                                const absl::string_view expression,
@@ -176,8 +192,9 @@ TEST(CalculatorTest, BasicTest) {
   VerifyCalculation(calculator, "sin(pi/2)=", "1");
   VerifyCalculation(calculator, "cos(π)=", "-1");
   VerifyCalculation(calculator, "cos(pi)=", "-1");
-  VerifyCalculation(calculator, "2*π=", "6.2831853");
-  VerifyCalculation(calculator, "2*pi=", "6.2831853");
+  // Oshiruko: 15 significant digits, was 6.2831853 (%.8g).
+  VerifyCalculationInString(calculator, "2*π=", "6.28318530717959");
+  VerifyCalculationInString(calculator, "2*pi=", "6.28318530717959");
   VerifyCalculation(calculator, "log(2*50)=", "2");
   VerifyCalculation(calculator, "sqrt(abs(-16))=", "4");
   VerifyCalculation(calculator, "1+log(10)=", "2");
@@ -201,7 +218,8 @@ TEST(CalculatorTest, UnaryMinusAndPower) {
   VerifyCalculation(calculator, "ー3＾2＝", "-9");
   VerifyCalculation(calculator, "+-2^2=", "-4");
   VerifyCalculation(calculator, "2*-3^2=", "-18");
-  VerifyCalculation(calculator, "-2^0.5=", "-1.4142136");
+  // Oshiruko: 15 significant digits, was -1.4142136 (%.8g).
+  VerifyCalculationInString(calculator, "-2^0.5=", "-1.4142135623731");
   // A sign on the right operand of '^' applies to the exponent.
   VerifyCalculation(calculator, "2^-3^2=", "0.001953125");
   VerifyCalculation(calculator, "-2^-2=", "-0.25");
@@ -225,6 +243,62 @@ TEST(CalculatorTest, UnaryMinusAndPower) {
   VerifyRejection(calculator, "2^=");
   VerifyRejection(calculator, "2^-=");
   VerifyRejection(calculator, "2^*3=");
+}
+
+// Oshiruko: results are exact integers below 2^53 (16 digits) and decimals
+// keep up to 15 significant digits without the rounding noise of the
+// floating-point steps (never fewer than 8). Before, every result was printed with %.8g, so
+// 123456789*10 became 1.2345679e+09.
+TEST(CalculatorTest, ExactIntegersAndSensibleDecimals) {
+  Calculator calculator;
+
+  VerifyCalculationInString(calculator, "123456789*10=", "1234567890");
+  VerifyCalculationInString(calculator, "99999*99999=", "9999800001");
+  VerifyCalculationInString(calculator, "1000000*1000=", "1000000000");
+  VerifyCalculationInString(calculator, "10^15+1=", "1000000000000001");
+  VerifyCalculationInString(calculator, "999999999999999+1=",
+                            "1000000000000000");
+  VerifyCalculationInString(calculator, "9007199254740990+1=",
+                            "9007199254740991");
+  VerifyCalculationInString(calculator, "3^33=", "5559060566555523");
+  VerifyCalculationInString(calculator, "-123456789*10=", "-1234567890");
+  VerifyCalculationInString(calculator, "12345678901234/2=",
+                            "6172839450617");
+  VerifyCalculationInString(calculator, "１２３４５６７８９×１０＝",
+                            "1234567890");
+  VerifyCalculationInString(calculator, "0*-1=", "0");
+  VerifyCalculationInString(calculator, "12*3=", "36");
+
+  // Decimals: up to 15 significant digits, no exponent for ordinary sizes.
+  VerifyCalculationInString(calculator, "1234567890.5+1=", "1234567891.5");
+  VerifyCalculationInString(calculator, "123456.789*1=", "123456.789");
+  VerifyCalculationInString(calculator, "0.00001234*1=", "0.00001234");
+  VerifyCalculationInString(calculator, "1/8=", "0.125");
+  VerifyCalculationInString(calculator, "1/3=", "0.333333333333333");
+  VerifyCalculationInString(calculator, "2*pi=", "6.28318530717959");
+  VerifyCalculationInString(calculator, "(2+3)/4=", "1.25");
+
+  // Steps that lose digits do not show their noise.
+  VerifyCalculationInString(calculator, "0.1+0.2=", "0.3");
+  VerifyCalculationInString(calculator, "7472.4-7465.6=", "6.8");
+  VerifyCalculationInString(calculator, "1.1*1.1=", "1.21");
+  VerifyCalculationInString(calculator, "100-99.9=", "0.1");
+  // Never fewer than the 8 digits upstream printed, even when more are lost.
+  VerifyCalculationInString(calculator, "123456789.4-123456789.3=",
+                            "0.10000001");
+  VerifyCalculationInString(calculator, "0.1*3-0.3=", "5.5511151e-17");
+
+  // Beyond 2^53 a double cannot hold every integer, so the result is not
+  // shown as if it were exact.
+  VerifyCalculationInString(calculator, "2^64=", "1.84467440737096e+19");
+  VerifyCalculationInString(calculator, "10^20+1=", "1e+20");
+  VerifyCalculationInString(calculator, "2^53=", "9.00719925474099e+15");
+  VerifyCalculationInString(calculator, "9007199254740993-1=",
+                            "9.00719925474099e+15");
+  // A typed fraction is never shown as an exact integer.
+  VerifyCalculationInString(calculator, "4503599627370496.5*2=",
+                            "9.00719925474099e+15");
+  VerifyCalculationInString(calculator, "12.0*3=", "36");
 }
 
 // Test large number of queries.  Test data is located at
@@ -262,7 +336,9 @@ TEST(CalculatorTest, StressTest) {
       continue;
     }
     const std::string answer(line, query_length);
-    VerifyCalculation(calculator, query, answer);
+    // Oshiruko: the answers in testset.txt are rounded to 8 significant
+    // digits, the calculator now prints up to 15.
+    VerifyCalculationWithin8Digits(calculator, query, answer);
 #endif  // !defined(__ANDROID__) || !defined(__i386__)
   }
   LOG(INFO) << "done " << lineno << " tests from " << filename << std::endl;

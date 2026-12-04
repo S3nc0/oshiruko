@@ -629,6 +629,30 @@ TEST_F(SessionEnglishSmartTest, CalculationListClosesLikeNextWords) {
   EXPECT_EQ(session_->EnglishNextWordContextLength(command_.input()), 0);
 }
 
+// Oshiruko: the client sends RESET_CONTEXT when the caret may have moved
+// without a key (a click, another field or app); "=" then opens nothing.
+TEST_F(SessionEnglishSmartTest, CaretMoveForgetsTheExpression) {
+  StartEnglish();
+  TypeEnglish("12*3");
+  Command(Cmd::RESET_CONTEXT);
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  TypeEnglish("=");
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  EXPECT_FALSE(command_.output().has_callback());
+  // Keys after the move start a new expression.
+  TypeEnglish(" 2*3=");
+  EXPECT_THAT(Rows(), ElementsAre("6"));
+}
+
+// Oshiruko: big results are exact integers, not %.8g.
+TEST_F(SessionEnglishSmartTest, CalculationShowsExactIntegers) {
+  StartEnglish();
+  TypeEnglish("123456789*10=");
+  EXPECT_THAT(Rows(), ElementsAre("1234567890"));
+  TypeEnglish(" 10^15+1=");
+  EXPECT_THAT(Rows(), ElementsAre("1000000000000001"));
+}
+
 TEST_F(SessionEnglishSmartTest, FollowTheSwitchesOfWordCompletions) {
   // Setting off: plain direct input, nothing at all.
   config_.set_english_suggestions(false);

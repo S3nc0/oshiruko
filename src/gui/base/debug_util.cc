@@ -39,24 +39,33 @@ namespace gui {
 void DebugUtil::MessageHandler(QtMsgType type,
                                const QMessageLogContext &context,
                                const QString &q_msg) {
-  QByteArray q_ba = q_msg.toUtf8();
-  const absl::string_view msg(q_ba.constData(), q_ba.size());
+  // Oshiruko: Qt messages can quote text from a window (a field's contents, a
+  // file name), so only where the message came from and its size are logged.
+  // context.file is a source file name of the code that sent the message.
+  const int msg_bytes = q_msg.toUtf8().size();
+  const char *source_file = context.file != nullptr ? context.file : "?";
+  const int source_line = context.line;
   switch (type) {
     case QtDebugMsg:
-      LOG(INFO) << msg;
+      LOG(INFO) << "Qt debug message, bytes: " << msg_bytes << " at "
+                << source_file << ":" << source_line;
       break;
     case QtWarningMsg:
-      LOG(WARNING) << msg;
+      LOG(WARNING) << "Qt warning, bytes: " << msg_bytes << " at "
+                   << source_file << ":" << source_line;
       break;
     case QtCriticalMsg:
-      LOG(ERROR) << msg;
+      LOG(ERROR) << "Qt critical message, bytes: " << msg_bytes << " at "
+                 << source_file << ":" << source_line;
       break;
     case QtFatalMsg:
-      LOG(FATAL) << msg;
+      LOG(FATAL) << "Qt fatal message, bytes: " << msg_bytes << " at "
+                 << source_file << ":" << source_line;
       break;
 #if QT_VERSION >= QT_VERSION_CHECK(5, 5, 0)
     case QtInfoMsg:
-      LOG(INFO) << msg;
+      LOG(INFO) << "Qt info message, bytes: " << msg_bytes << " at "
+                << source_file << ":" << source_line;
       break;
 #endif  // Qt 5.5+
   }

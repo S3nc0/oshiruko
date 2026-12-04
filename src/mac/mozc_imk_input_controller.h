@@ -121,6 +121,10 @@
   /** -1 uses Carbon; 0/1 are deterministic test overrides. */
   int secureEventInputStateForTest_;
 
+  /** English keys went to the converter since it last forgot them (see
+   *  forgetEnglishKeysIfCaretMoved). */
+  bool englishKeysSent_;
+
   /** The first of two 英数 presses that turn English suggestions on or off. */
   mozc::mac::EnglishToggleDoublePress englishTogglePress_;
   /** The last "Suggestions on/off" message, for tests. */

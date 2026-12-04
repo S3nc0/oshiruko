@@ -151,8 +151,10 @@ IPCErrorType SendMessage(int socket, absl::string_view msg,
         ::send(socket, msg.data() + offset, msg.size() - offset, MSG_NOSIGNAL);
     if (l < 0) {
       // An error occurs.
-      LOG(ERROR) << "an error occurred during sending \"" << msg.substr(offset)
-                 << "\": " << strerror(errno);
+      // Oshiruko: the message is a command that can hold typed text.
+      const size_t left_bytes = msg.size() - offset;
+      LOG(ERROR) << "an error occurred during sending, bytes left: "
+                 << left_bytes << ": " << strerror(errno);
       return IPC_WRITE_ERROR;
     }
     offset += l;

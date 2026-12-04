@@ -93,6 +93,7 @@ using SetOfString = std::set<std::string, std::less<>>;
 - (void)cancelDelayedSessionCommand;
 - (BOOL)hasEnglishNextWords;
 - (void)dropEnglishNextWords;
+- (void)englishCaretMayHaveMoved;
 - (void)showEnglishToggleMessage:(const Config &)config client:(id)sender;
 - (void)delayedInvokeSessionCommandFromTimer:(NSTimer *)timer;
 - (void)dispatchSessionCommand:(const SessionCommand *)command client:(id)sender;
@@ -404,6 +405,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   suppressLiveConversion_ = false;
   useLiveConversion_ = false;
   useEnglishMode_ = false;
+  englishKeysSent_ = false;
   useConversionStatusIndicator_ = false;
   useZenzContextAcquisition_ = false;
   secureEventInputStateForTest_ = (server == nil) ? 0 : -1;
@@ -424,8 +426,11 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   if (!originalString_ || !composedString_ || !hasRuntimeDependencies) {
     self = nil;
   } else {
-    DLOG(INFO) << [[NSString
-        stringWithFormat:@"initWithServer: %@ %@ %@", server, delegate, inputClient] UTF8String];
+    // Oshiruko: class names only; an object's description is up to the app.
+    DLOG(INFO) << [[NSString stringWithFormat:@"initWithServer: %@ %@ %@",
+                                              NSStringFromClass([server class]),
+                                              NSStringFromClass([delegate class]),
+                                              NSStringFromClass([inputClient class])] UTF8String];
     if (mozcRenderer_ && !mozcRenderer_->Activate()) {
       LOG(ERROR) << "Cannot activate renderer";
       mozcRenderer_.reset();
@@ -475,11 +480,9 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
 - (void)activateServer:(id)sender {
   englishTogglePress_.Cancel();
-  if ([self hasEnglishNextWords]) {
-    // A next-word list belongs to the moment it was asked for: never show an
-    // old one again.
-    [self dropEnglishNextWords];
-  }
+  // A next-word list belongs to the moment it was asked for: never show an
+  // old one again. Another field or app: the caret moved.
+  [self englishCaretMayHaveMoved];
   if (rendererCommand_.visible() && mozcRenderer_) {
     mozcRenderer_->ExecCommand(rendererCommand_);
   }
@@ -511,11 +514,9 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
 - (void)deactivateServer:(id)sender {
   englishTogglePress_.Cancel();
-  if ([self hasEnglishNextWords]) {
-    // Drops the list and the pending request in the session too, so neither
-    // comes back when this app is active again.
-    [self dropEnglishNextWords];
-  }
+  // Drops the list and the pending request in the session too, so neither
+  // comes back when this app is active again.
+  [self englishCaretMayHaveMoved];
   [self cancelDelayedSessionCommand];
   if (imkClientForTest_) {
     return;
@@ -536,7 +537,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 - (NSUInteger)recognizedEvents:(id)sender {
   // Because we want to handle single Shift key pressing later, now I
   // turned on NSFlagsChanged also.
-  return NSEventMaskKeyDown | NSEventMaskFlagsChanged;
+  // Oshiruko: and mouse clicks, which can move the caret without a key
+  // (English mode, englishCaretMayHaveMoved). They always go on to the app.
+  return NSEventMaskKeyDown | NSEventMaskFlagsChanged | NSEventMaskLeftMouseDown |
+         NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
 }
 
 // This method is called when a user changes the input mode.
@@ -1066,10 +1070,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 - (void)commitComposition:(id)sender {
   if ([composedString_ length] == 0) {
     DLOG(INFO) << "Nothing is committed.";
-    if ([self hasEnglishNextWords]) {
-      // A click or focus change: the next-word list must go.
-      [self dropEnglishNextWords];
-    }
+    // A click or focus change: the next-word list must go.
+    [self englishCaretMayHaveMoved];
     return;
   }
   [self commitText:[[composedString_ string] UTF8String] client:sender];
@@ -1097,8 +1099,35 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   [self cancelDelayedSessionCommand];
   [self clearCandidates];
   // REVERT ends the pending request and closes the list in the converter.
+  // It also forgets the keys, like RESET_CONTEXT.
+  englishKeysSent_ = false;
   SessionCommand command;
   command.set_type(SessionCommand::REVERT);
+  Output output;
+  mozcClient_->SendCommand(command, &output);
+}
+
+// Oshiruko: a click, another field or another app. The converter knows the
+// text before the caret only from the keys it saw (the calculator's
+// expression, the key before a word); after such a move that is stale, and
+// "12*3", a click elsewhere, then "=" would offer 36. RESET_CONTEXT makes it
+// forget them. Sent once, and only after English keys went to the converter,
+// so most clicks send nothing. With a word typed, IMK commits it first
+// (commitComposition), which clears the same state.
+- (void)englishCaretMayHaveMoved {
+  if ([self hasEnglishNextWords]) {
+    [self dropEnglishNextWords];
+    return;
+  }
+  if (!englishKeysSent_) {
+    return;
+  }
+  englishKeysSent_ = false;
+  if (mode_ != mozc::commands::ENGLISH || [composedString_ length] > 0) {
+    return;
+  }
+  SessionCommand command;
+  command.set_type(SessionCommand::RESET_CONTEXT);
   Output output;
   mozcClient_->SendCommand(command, &output);
 }
@@ -1656,6 +1685,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   if (!mozcClient_->SendKeyWithContext(*keyEvent, context, &output)) {
     return NO;
   }
+  englishKeysSent_ = true;
   [self processOutput:&output client:sender];
   if (output.consumed() && !output.pass_key_to_application()) {
     return YES;
@@ -1671,6 +1701,14 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     [[self client] setMarkedText:composedString_
                   selectionRange:[self selectionRange]
                 replacementRange:replacementRange_];
+    return NO;
+  }
+  if ([event type] == NSEventTypeLeftMouseDown || [event type] == NSEventTypeRightMouseDown ||
+      [event type] == NSEventTypeOtherMouseDown) {
+    // Oshiruko: the click may move the caret; it goes on to the app.
+    if ([composedString_ length] == 0) {
+      [self englishCaretMayHaveMoved];
+    }
     return NO;
   }
   if ([event type] != NSEventTypeKeyDown && [event type] != NSEventTypeFlagsChanged) {

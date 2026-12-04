@@ -3,11 +3,21 @@
 
 Scans every log statement under src/ (LOG, DLOG, PLOG, VLOG, VLOG_IF,
 MOZC_VLOG, MOZC_DVLOG, the ABSL_ forms, NSLog and os_log; any severity, any
---v level) and fails when the values it prints, with comments and string
-literals removed, name something that can hold typed text: keys, values,
-candidates, segments, preedit, readings, surrounding text, window titles,
-dictionary names, whole commands or DebugString() dumps. Sizes, types, ids,
-counts and protobuf enum names are fine.
+--v level) with comments and string literals removed, in two passes:
+
+1. Names. The statement fails when the values it prints name something that
+   can hold typed text: keys, values, candidates, segments, preedit, readings,
+   surrounding text, window titles, dictionary names, whole commands or
+   DebugString() dumps (RISKY).
+2. Types. Every printed value must be shown to be safe: a literal, a constant,
+   a size, id, count or enum name (SAFE), or a variable whose declaration in
+   the file or its header has a number, bool or reviewed type
+   (REVIEWED_TYPES). A value of a string-like type (std::string, string_view,
+   char, NSString, QString and similar) fails whatever its name, and so does a
+   value whose type the check cannot see (an undeclared name, auto, a class,
+   a call or member). File paths, IPC names and bundle ids (PATH_NAME) are the
+   one kind of string that may be printed: the program or the OS chooses
+   them. Everything else needs an entry in ALLOWED_OPERANDS with the reason.
 
 Not scanned: third-party code, tests, and the directories in SKIPPED_DIRS,
 which are not built for macOS. ALLOWED lists, with the reason, the few lines
@@ -17,8 +27,9 @@ it. An ALLOWED entry must match exactly one log line (or the number in
 ALLOWED_MATCHES); a stale entry makes the check fail, so the list stays
 current.
 
-This is a pattern check, not a proof: a new variable with an unusual name can
-slip past it. Runtime tests at --v=2 cover the main paths: the input flow test
+This is a pattern check, not a proof: it reads declarations with regular
+expressions, not a compiler, so a string that hides behind a numeric-looking
+declaration or a status built from typed text can slip past it. Runtime tests at --v=2 cover the main paths: the input flow test
 (VerboseLogsHoldNoTypedText), session_english_test, renderer_server_test and
 user_dictionary_importer_test.
 """
@@ -81,6 +92,103 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("src/session/session_handler_tool.cc", "String type value should be quoted"): "test script field",
 }
 
+# (path, printed value as written, spaces collapsed) -> reason. Values that pass
+# pass 1 but that pass 2 cannot show to be safe, read one by one. Any number of
+# log lines in that file may print the value; an entry that matches none makes
+# the check fail.
+ALLOWED_OPERANDS: dict[tuple[str, str], str] = {
+    # Statuses, OS errors and exception names: fixed text from the program
+    # or the OS.
+    ("src/base/file_util.cc", "s"): "absl::Status of a file operation",
+    ("src/rewriter/user_segment_history_rewriter.cc", "s"): "absl::Status of a file operation",
+    ("src/rewriter/typing_log_rewriter.cc", "remove_error.message()"): "std::error_code text from the OS",
+    ("src/session/zenz_client_factory.cc", "e.what()"): "std::exception text from the library",
+    ("src/client/client.cc", "client->GetLastIPCError()"): "IPC error enum",
+    ("src/ipc/mach_ipc.cc", "GetBootstrapError(kr)"): "fixed text for a Mach error code",
+    ("src/ipc/mach_ipc.cc", "launch_data_get_type(job)"): "launchd type enum",
+    ("src/ipc/mach_ipc.cc", "launch_data_get_integer(pid_data)"): "process id",
+    ("src/mac/mozc_imk_input_controller.mm", "[[exception name] UTF8String]"):
+        "NSException name such as NSRangeException, not its reason",
+    ("src/mac/mozc_imk_input_controller.mm",
+     '[[NSString stringWithFormat:@"", NSStringFromClass([server class]), '
+     'NSStringFromClass([delegate class]), NSStringFromClass([inputClient class])] '
+     'UTF8String]'): "class names",
+    # Names chosen by the program: IPC, ports, events, locks, sections, data.
+    ("src/ipc/ipc.cc", "name"): "IPC server name",
+    ("src/ipc/mach_ipc.cc", "name"): "Mach port name",
+    ("src/ipc/mach_ipc.cc", "name_"): "Mach port name",
+    ("src/ipc/named_event.cc", "name"): "named event name",
+    ("src/ipc/ipc_path_manager.cc", "name[i]"): "one character of the IPC key, hex",
+    ("src/base/process_mutex.cc", "message"): "lock file text the program writes (IPC key, window info)",
+    ("src/client/client.cc", "mode"): "tool name chosen by the program, such as config_dialog",
+    ("src/client/client.cc", "arg"): "tool arguments; every caller passes \"\"",
+    ("src/client/server_launcher.cc", "flags"): "server flags from a file the program writes",
+    ("src/client/client.cc", "Version::GetMozcVersion()"): "version number",
+    ("src/renderer/renderer_client.cc", "Version::GetMozcVersion()"): "version number",
+    ("src/renderer/renderer_client.cc", "client->GetServerProductVersion()"): "version number",
+    ("src/renderer/renderer_client.cc", "client->GetServerProtocolVersion()"): "version number",
+    ("src/dictionary/user_pos.cc", "pos"): "part-of-speech name from the built-in table",
+    ("src/dictionary/file/codec.cc", "name"): "dictionary file section name",
+    ("src/dictionary/file/codec.cc", "absl::CHexEscape(name)"): "dictionary file section name",
+    ("src/dictionary/file/codec.cc", "absl::CHexEscape(fp_string)"): "dictionary file fingerprint",
+    ("src/dictionary/file/codec.cc", "absl::CHexEscape(fingerprint)"): "dictionary file fingerprint",
+    ("src/data_manager/dataset_reader.cc", "absl::CHexEscape(magic)"): "data file magic number",
+    ("src/data_manager/dataset_reader.cc",
+     "absl::CHexEscape(memblock.substr(0, magic.size()))"): "data file magic number",
+    ("src/data_manager/dataset_reader.cc", "e"): "data set entry: name, offset and size",
+    ("src/data_manager/dataset_writer.cc", "metadata_"): "data set entries: names, offsets and sizes",
+    ("src/engine/data_loader.cc", "request"): "data reload request: file path and priority",
+    ("src/engine/data_loader.cc", "request_data"): "data reload request: file path and priority",
+    ("src/engine/data_loader.cc", "*request_data"): "data reload request: file path and priority",
+    ("src/engine/data_loader.cc", "requests_.back()"): "data reload request: file path and priority",
+    ("src/engine/data_loader.cc", "modules"): "absl::StatusOr of the data load",
+    ("src/base/multifile.cc", "*iter"): "file name",
+    ("src/mac/Uninstaller/Uninstaller.mm", "kRemovePaths[i]"): "fixed path",
+    ("src/gui/config_dialog/keymap_editor.cc", "i18n_status"): "keymap state name from the built-in keymap",
+    # Numbers, ids and enums the check cannot see through.
+    ("src/engine/engine_converter.cc", "index"): "size_t index",
+    ("src/ipc/process_watch_dog.cc", "pid_"): "process id",
+    ("src/ipc/process_watch_dog.cc", "tid_"): "thread id",
+    ("src/session/session_handler.cc", "remove_ids.back()"): "session id",
+    ("src/session/session_handler.cc", "remove_ids[i]"): "session id",
+    ("src/client/client.cc", "history_inputs_[i].type()"): "input type enum",
+    ("src/composer/composer.cc", "mode_switching.display_mode"): "enum",
+    ("src/composer/composer.cc", "mode_switching.input_mode"): "enum",
+    ("src/gui/config_dialog/keymap_editor.cc", "key_event.modifier_keys(i)"): "modifier key enum",
+    ("src/gui/dictionary_tool/find_dialog.cc", "static_cast<int>(direction)"): "enum",
+    ("src/prediction/user_history_predictor.cc", "static_cast<int>(mtype)"): "enum",
+    ("src/prediction/user_history_predictor.cc",
+     "request.config().history_learning_level()"): "enum",
+    ("src/session/session.cc", "session_command.composition_mode()"): "enum",
+    ("src/rewriter/user_boundary_history_rewriter.cc", "absl::StrJoin(updated_array, \"\")"):
+        "segment lengths, numbers",
+    ("src/rewriter/user_boundary_history_rewriter.cc",
+     "absl::StrJoin(length_array.ToUint8Array(), \"\")"): "segment lengths, numbers",
+    ("src/session/session_watch_dog.cc", "current_process_cpu_load / number_of_processors"):
+        "CPU load",
+    ("src/storage/existence_filter.cc", "std::distance(buf.begin(), it)"): "byte offset",
+    # Debug builds only (#ifndef NDEBUG): the account name, not typed.
+    ("src/session/session_watch_dog.cc", "user_name"): "account name, debug builds only",
+    # Windows only, never built for macOS.
+    ("src/gui/base/win_util.cc", "window.m_hWnd"): "Windows only",
+    ("src/gui/base/win_util.cc",
+     "win32::WideToUtf8( std::wstring_view(window_title_wide.GetString(), "
+     "window_title_wide.GetLength()))"): "Windows only, the IME's own window",
+    # Build tools and developer tools, not in the package (see ALLOWED).
+    ("src/dictionary/file/dictionary_file_builder.cc", "section_name"): "build tool",
+    ("src/dictionary/text_dictionary_loader.cc", "label"): "dictionary build input",
+    ("src/converter/converter_main.cc", "fields[1]"): "developer tool",
+    ("src/converter/converter_main.cc", "fields[2]"): "developer tool",
+    ("src/converter/converter_main.cc", "func"): "developer tool",
+    ("src/converter/converter_main.cc", "request.decoder_experiment_params()"): "developer tool",
+    ("src/session/session_client_main.cc", "flags_input"): "developer tool, file name",
+    ("src/session/session_client_main.cc", "flags_output"): "developer tool, file name",
+    ("src/session/session_handler_tool.cc", "name"): "test script field name",
+    ("src/session/session_handler_tool.cc", "names[i]"): "test script field name",
+    ("src/session/session_handler_tool.cc", "request_->decoder_experiment_params()"):
+        "test tool",
+}
+
 # MOZC_CANDIDATE_LOG is not here: it appends to a debug string inside the
 # candidate (debug builds only) and writes no log.
 MACRO = re.compile(
@@ -112,6 +220,7 @@ RISKY = re.compile(
 SAFE = re.compile(
     r"(?:\b\w+(?:\(\))?(?:\.|->))*\w+(?:\(\))?(?:\.|->)"
     r"(?:size|length|type|empty|id|lid|rid|status|attributes|category|mode"
+    r"|location|uid"
     r"|special_key|modifier_keys|\w*(?:cost|_id|_size|_count|_index|_type|_method))"
     r"\b(?:\(\))?"
     r"|\bUtil::CharsLen\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"
@@ -125,6 +234,150 @@ SAFE = re.compile(
     r"|\b\w+\.block_size\(\)"
 )
 CHAR_LITERAL = re.compile(r"'(?:\\[^']{1,8}|[^'\\\n]{1,4})'")
+
+# Pass 2 (types).
+# Types that hold text. A value of one of these is never printed, unless it is
+# a path (PATH_NAME) or on ALLOWED_OPERANDS.
+STRING_TYPE = re.compile(
+    r"\b(?:string|string_view|wstring|u8string|u16string|u32string|Cord"
+    r"|StringPiece|char|wchar_t|char8_t|char16_t|char32_t|NSString"
+    r"|NSMutableString|NSAttributedString|NSMutableAttributedString|NSData"
+    r"|CFStringRef|CFMutableStringRef|CFDataRef|QString|QStringList|QByteArray"
+    r"|QChar|QVariant)\b")
+# Types that hold a number or a truth value (and pointers, printed as an
+# address).
+NUMBER_TYPE = re.compile(
+    r"(?:std::)?(?:(?:unsigned|signed)\s+)?(?:int|long|long long|short"
+    r"|unsigned|size_t|ssize_t|ptrdiff_t|u?int(?:8|16|32|64)(?:_t)?|bool"
+    r"|double|float|pid_t|uid_t|gid_t|off_t|mode_t|time_t|clock_t|DWORD|ULONG"
+    r"|LONG|UINT|BOOL|HRESULT|LSTATUS|OSStatus|OSErr|kern_return_t"
+    r"|mach_port_t|mach_msg_return_t|NSInteger|NSUInteger|CGFloat|NSRange"
+    r"|NSPoint|NSRect|NSSize|NSTimeInterval|NSEventType|(?:absl::)?Duration"
+    r"|absl::Time|std::atomic<u?int(?:8|16|32|64)_t>|id)"
+    r"|(?:[\w:]+)\*")
+# Reviewed types that print no text, with the reason.
+REVIEWED_TYPES: dict[str, str] = {
+    r"(?:absl::)?Status(?:Or<.*>)?":
+        "status codes whose messages are fixed text, file names and OS "
+        "errors (every logged one read 2026-12-04); never build a status "
+        "from typed text",
+    r"(?:\w+::)*(?:CompositionMode|TransliterationType|CommandType"
+    r"|SelectionShortcut|SessionKeymap|CharacterForm|FormType|State"
+    r"|InternalCommand|RendererErrorType|ServerErrorType|ServerStatus"
+    r"|Transliterator|TrimMode|SpecialKey|ModifierKey|Category|Level)":
+        "enum values",
+    r"(?:\w+::)*(?:SessionID|HResult|ExistenceFilterParams)":
+        "ids, OS result codes and numbers only",
+}
+REVIEWED_TYPE = re.compile("|".join(f"(?:{t})" for t in REVIEWED_TYPES))
+# Strings the program or the OS chooses: file and folder paths, IPC port,
+# pipe and lock names, socket addresses, version numbers and the app's bundle
+# id. Not typed.
+PATH_NAME = re.compile(
+    r"(?:\w+(?:\.|->))*(?:\w*(?:file|filename|file_name|path|dir|dirname"
+    r"|directory|port_name|lock_name|ipc_name|address|version)_?"
+    r"|clientBundle_)(?:\(\))?")
+# Declarations: "type name" followed by = ; , ) [ { or (. Good enough for
+# locals, parameters and members, written one per line in Mozc's style.
+DECLARATION = re.compile(
+    r"(?<![\w.>:])(?:(?:const|static|constexpr|inline|mutable|volatile)\s+)*"
+    r"((?:[\w:]+(?:<[^;(){}<>]*(?:<[^;(){}<>]*>)?[^;(){}<>]*>)?))"
+    r"\s*(?:const\s*)?([&*]+\s*|\s+)(?:const\s+)?(\w+)\s*(?=[=;,)\[{(]|$)",
+    re.M)
+NOT_A_TYPE = {
+    "return", "else", "case", "new", "delete", "throw", "goto", "using",
+    "namespace", "class", "struct", "typedef", "public", "private",
+    "protected", "const", "static", "virtual", "explicit", "inline",
+    "constexpr", "friend", "operator", "sizeof", "co_return", "if", "while",
+}
+LITERAL_OPERAND = re.compile(
+    r"(?:\"\"\s*)+|@?\"\"|''|[-+]?\d[\w.']*|true|false|nullptr|NULL|YES|NO"
+    r"|std::endl|std::flush|std::boolalpha|std::hex|std::dec")
+# Compile-time constants (kName, macros) and OS error codes.
+CONSTANT_OPERAND = re.compile(
+    r"(?:\w+::)*k[A-Z]\w*|[A-Z][A-Z0-9_]+|__FILE__|__LINE__|__func__"
+    r"|__FUNCTION__|__PRETTY_FUNCTION__|errno|(?:::)?GetLastError\(\)"
+    r"|(?:::)?geteuid\(\)|absl::GetFlag\(FLAGS_\w+\)|self"
+    r"|(?:::)?strerror\(errno\)|absl::ErrnoToStatus\(errno, \"\"\)"
+    # A protobuf enum name, such as KeyEvent::SpecialKey_Name(x).
+    r"|(?:\w+::)*\w+_Name\([^()]*\)")
+IDENTIFIER = re.compile(r"(?:this->|\*|&)?(\w+)")
+CAST = re.compile(r"static_cast<\s*[\w:]+\s*>\((.*)\)")
+UTF8_STRING = re.compile(r"\[\s*(\w+)\s+UTF8String\s*\]")
+
+
+def declared_types(code: str) -> dict[str, set[str]]:
+    """Maps each declared name to its declared types (code without literals)."""
+    types: dict[str, set[str]] = {}
+    for m in DECLARATION.finditer(code):
+        typ, pointer, name = m.group(1), m.group(2).strip(), m.group(3)
+        if typ in NOT_A_TYPE or name in NOT_A_TYPE or not re.search(r"\w", typ):
+            continue
+        types.setdefault(name, set()).add(typ + ("*" if "*" in pointer else ""))
+    return types
+
+
+def split_top_level(text: str, separator: str) -> list[str]:
+    """Splits at `separator` outside (), [] and {}."""
+    parts, depth, start, i = [], 0, 0, 0
+    while i < len(text):
+        c = text[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif depth == 0 and text.startswith(separator, i):
+            parts.append(text[start:i])
+            i += len(separator)
+            start = i
+            continue
+        i += 1
+    parts.append(text[start:])
+    return parts
+
+
+def printed_values(stmt: str) -> list[str]:
+    """The values a statement prints (literals already blanked)."""
+    if PRINTF_STYLE.match(stmt):
+        args = stmt[stmt.find("(") + 1 : stmt.rfind(")")]
+        return split_top_level(args, ",")[2 if stmt.startswith("os_log") else 1 :]
+    pos = stmt.find("<<")
+    if pos < 0:
+        return []
+    return split_top_level(stmt[pos + 2 :].rstrip(";"), "<<")
+
+
+def unsafe_value(value: str, types: dict[str, set[str]]) -> str | None:
+    """Why `value` may print text, or None if it is safe (see the docstring)."""
+    value = " ".join(value.split())
+    while value.startswith("(") and value.endswith(")") and len(
+            split_top_level(value[1:-1], ")")) == 1:
+        value = value[1:-1].strip()
+    if not value or LITERAL_OPERAND.fullmatch(value):
+        return None
+    if SAFE.fullmatch(value) or CONSTANT_OPERAND.fullmatch(value):
+        return None
+    branches = split_top_level(value, "?")
+    if len(branches) == 2:
+        # cond ? a : b prints a or b.
+        whys = [unsafe_value(v, types) for v in split_top_level(branches[1], ":")]
+        return next((w for w in whys if w), None)
+    if m := CAST.fullmatch(value):
+        return unsafe_value(m.group(1), types)
+    if m := UTF8_STRING.fullmatch(value):
+        value = m.group(1)
+    if PATH_NAME.fullmatch(value):
+        return None
+    m = IDENTIFIER.fullmatch(value)
+    if not m:
+        return f"a value of unknown type '{value}'"
+    declared = types.get(m.group(1), set())
+    if any(STRING_TYPE.search(t) for t in declared):
+        return f"string '{value}'"
+    if declared and all(NUMBER_TYPE.fullmatch(t) or REVIEWED_TYPE.fullmatch(t)
+                        for t in declared):
+        return None
+    return f"a value of unknown type '{value}'"
 
 
 def strip_comments_and_strings(code: str) -> str:
@@ -200,6 +453,18 @@ def risky_part(stmt: str) -> str | None:
     return m.group(0) if m else None
 
 
+def file_types(path: Path, stripped: str) -> dict[str, set[str]]:
+    """Declarations in the file and in its header (members)."""
+    types = declared_types(stripped)
+    header = path.with_suffix(".h")
+    if header != path and header.is_file():
+        code = strip_comments_and_strings(
+            header.read_text(encoding="utf-8", errors="replace"))
+        for name, found in declared_types(code).items():
+            types.setdefault(name, set()).update(found)
+    return types
+
+
 def scan(root: Path) -> tuple[list[str], set[tuple[str, str]]]:
     problems = []
     used: dict[tuple[str, str], int] = {}
@@ -210,9 +475,24 @@ def scan(root: Path) -> tuple[list[str], set[tuple[str, str]]]:
         if rel.startswith(SKIPPED_DIRS) or SKIPPED_FILE.search(rel):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
+        types = None
         for line, stmt in statements(text):
             name = risky_part(stmt)
-            if name is None:
+            why = f"prints '{name}'" if name else None
+            if why is None:
+                if types is None:
+                    types = file_types(path, strip_comments_and_strings(text))
+                for value in printed_values(stmt):
+                    reason = unsafe_value(value, types)
+                    if reason is None:
+                        continue
+                    key = (rel, " ".join(value.split()))
+                    if key in ALLOWED_OPERANDS:
+                        used[key] = used.get(key, 0) + 1
+                        continue
+                    why = f"prints {reason}"
+                    break
+            if why is None:
                 continue
             raw = raw_statement(text, line)
             hits = [k for k in ALLOWED if k[0] == rel and k[1] in raw]
@@ -220,8 +500,10 @@ def scan(root: Path) -> tuple[list[str], set[tuple[str, str]]]:
                 for hit in hits:
                     used[hit] = used.get(hit, 0) + 1
                 continue
-            problems.append(f"{rel}:{line}: prints '{name}': {raw[:160]}")
+            problems.append(f"{rel}:{line}: {why}: {raw[:160]}")
     for (path, piece), count in sorted(used.items()):
+        if (path, piece) in ALLOWED_OPERANDS:
+            continue  # Any number of matches.
         expected = ALLOWED_MATCHES.get((path, piece), 1)
         if count != expected:
             problems.append(
@@ -235,7 +517,8 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=SRC)
     args = parser.parse_args()
     problems, used = scan(args.root)
-    stale = [] if args.root != SRC else sorted(set(ALLOWED) - used)
+    stale = [] if args.root != SRC else sorted(
+        (set(ALLOWED) | set(ALLOWED_OPERANDS)) - used)
     for p in problems:
         print(p)
     for path, piece in stale:
