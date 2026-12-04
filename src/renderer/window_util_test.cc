@@ -589,6 +589,28 @@ TEST_F(WindowUtilTest, InfolistWindow) {
   VerifyInfolistWindow(10, 20, 20, 85, 11, 12, 31, 80, "On the bottom edge");
 }
 
+TEST_F(WindowUtilTest, InfolistWindowStaysInsideLeftAndTopEdges) {
+  // Fits on neither side of a wide candidate window: keep it on the screen
+  // instead of moving it past the left edge.
+  VerifyInfolistWindow(60, 20, 10, 30, 150, 12, 0, 30,
+                       "Clamped to the left edge");
+  // Taller than the working area: keep its top on the screen.
+  VerifyInfolistWindow(10, 120, 20, 30, 11, 12, 31, 0,
+                       "Clamped to the top edge");
+
+  // A working area that does not start at (0, 0), as below the menu bar or
+  // on a second display left of the main one.
+  const Rect working_area(-300, 40, 200, 100);
+  const Size window_size(60, 120);
+  const Rect candidate_rect(-290, 50, 150, 12);
+  const Rect result = WindowUtil::GetWindowRectForInfolistWindow(
+      window_size, candidate_rect, working_area);
+  EXPECT_EQ(result.Left(), -300);
+  EXPECT_EQ(result.Top(), 40);
+  EXPECT_EQ(result.Width(), 60);
+  EXPECT_EQ(result.Height(), 120);
+}
+
 TEST_F(WindowUtilTest, VerticalInfolistPrefersOutsideOfPreedit) {
   const Size infolist_size(30, 20);
   const Rect candidate_rect(60, 20, 20, 40);

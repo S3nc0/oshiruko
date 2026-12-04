@@ -67,7 +67,8 @@ void RendererBaseWindow::InitWindow() {
   ResetView();
   [window_ setContentView:view_];
   [window_ setDisplaysWhenScreenProfileChanges:YES];
-  [window_ makeKeyAndOrderFront:nil];
+  // The panel stays off screen until Show(). Ordering it in here (it used to
+  // be made key and ordered front, then out again) could flash a 1x1 window.
   [window_ setFloatingPanel:YES];
   [window_ setWorksWhenModal:YES];
   [window_ setBackgroundColor:NSColor.whiteColor];

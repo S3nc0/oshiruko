@@ -117,5 +117,43 @@ TEST(MacCandidateInteractionTest, IdentityMustKeepBothIdAndValue) {
       ContainsPassiveSuggestionCandidateIdentity(candidate_window, original));
 }
 
+commands::CandidateWindow MakeWindowWithUsages(int first_index) {
+  commands::CandidateWindow candidate_window;
+  for (int i = 0; i < 3; ++i) {
+    auto* candidate = candidate_window.add_candidate();
+    candidate->set_index(first_index + i);
+    candidate->set_value("candidate");
+    if (i != 1) {
+      candidate->set_information_id(i);
+    }
+  }
+  return candidate_window;
+}
+
+TEST(MacCandidateInteractionTest, FocusedCandidateHasUsageInsideTheList) {
+  auto candidate_window = MakeWindowWithUsages(10);
+  EXPECT_FALSE(FocusedCandidateHasUsage(candidate_window));  // no focus
+  candidate_window.set_focused_index(10);
+  EXPECT_TRUE(FocusedCandidateHasUsage(candidate_window));
+  candidate_window.set_focused_index(11);  // row without a usage entry
+  EXPECT_FALSE(FocusedCandidateHasUsage(candidate_window));
+  candidate_window.set_focused_index(12);
+  EXPECT_TRUE(FocusedCandidateHasUsage(candidate_window));
+}
+
+TEST(MacCandidateInteractionTest, FocusedCandidateHasUsageOutsideTheList) {
+  auto candidate_window = MakeWindowWithUsages(10);
+  candidate_window.set_focused_index(13);  // one past the last row
+  EXPECT_FALSE(FocusedCandidateHasUsage(candidate_window));
+  candidate_window.set_focused_index(9);  // before the first row
+  EXPECT_FALSE(FocusedCandidateHasUsage(candidate_window));
+  candidate_window.set_focused_index(0xffffffffu);
+  EXPECT_FALSE(FocusedCandidateHasUsage(candidate_window));
+
+  commands::CandidateWindow empty;
+  empty.set_focused_index(0);
+  EXPECT_FALSE(FocusedCandidateHasUsage(empty));
+}
+
 }  // namespace
 }  // namespace mozc::renderer::mac

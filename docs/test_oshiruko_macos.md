@@ -46,7 +46,11 @@ default `${OSHIRUKO_BUILD_TOOLS_DIR:-$HOME/ime/build-tools}/venv-ai`), and
    Fullwidth/Halfwidth table with Qt-level mouse and key events (never native
    key events): the drop-down, key and command-sequence delegates, and Apply
    after an edit of the table. With `OSHIRUKO_SNAPSHOT_DIR` set it also draws
-   those windows to PNG files.
+   those windows to PNG files. `//renderer:mac_renderer_windows_test` creates
+   the real candidate window and usage panel for a moment (crash cases, the
+   usage panel timer, placement below the menu bar) with a temporary profile.
+   That test needs a logged-in session with a screen, as the regression run on
+   the Mac has; it never takes the keyboard focus or sends key events.
 4. **Python checks**: offline audit, release preflight and postflight, release
    tools, dictionary tools (including `test_oshiruko_ut.py`), Zenz runtime lock,
    offline AI tool tests (`tools/ai/tests` with `venv-ai` and
