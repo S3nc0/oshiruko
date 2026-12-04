@@ -22,8 +22,10 @@ direct input to English mode, happens only when you switch to "A" or change
 input source, so turning suggestions on or removing an app waits for that.
 
 - **English suggestions** is the switch for English mode, including the
-  next-word suggestions. Off gives plain typing in "A", exactly as before: no key
-  reaches the converter and no text is read for the next-word model.
+  [smart rows](design/english-mode.md#smart-rows) (date, time, symbols and the
+  calculator's result) and the next-word suggestions. Off gives plain typing in
+  "A", exactly as before: no key reaches the converter and no text is read for
+  the next-word model. The smart rows have no switch of their own.
 - **Keep direct input in these apps** is a list of bundle IDs, one per row, shown
   as they are (for example `com.apple.Terminal`); there are no app icons or name
   lookups. In these apps "A" stays direct input even when English suggestions
@@ -39,7 +41,8 @@ input source, so turning suggestions on or removing an app waits for that.
     not the two switches.
   - An empty list is allowed: then no app keeps direct input.
 - **Learn my words** keeps single words and how often you use them, encrypted on
-  this Mac. Nothing else is kept. The "Clear personalization data" button on the
+  this Mac. Nothing else is kept: a chosen date, time, symbol or calculator
+  result is never learned. The "Clear personalization data" button on the
   Dictionary tab (学習履歴のクリア) deletes the learned words together with the
   Japanese learning. Incognito mode, the history level and password fields still
   apply, as described in the design note.

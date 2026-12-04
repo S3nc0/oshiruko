@@ -6,7 +6,8 @@ from commit a8d02ec49. The text below is the approved proposal. Next-word
 suggestions were built on 2026-12-04; see
 [Next-word suggestions (as built)](#next-word-suggestions-as-built). The AI label on
 Japanese (Zenz) rows was built on 2026-12-04; see
-[Candidates and the AI label](#candidates-and-the-ai-label).
+[Candidates and the AI label](#candidates-and-the-ai-label). Smart rows (date, time,
+symbols, calculator) were built on 2026-12-04; see [Smart rows](#smart-rows).
 
 ## Decided (2026-12-03)
 
@@ -176,7 +177,8 @@ call to it fails, the key still goes to the app (existing behaviour).
 
 - `EnglishHandler` fills the same `commands::CandidateWindow` as Japanese mode.
   Up to 9 rows, one page: the typed word, up to 5 completions, up to 3 fixes.
-  Unused places go to the other kind.
+  Unused places go to the other kind. [Smart rows](#smart-rows) come right after the
+  typed word and take places from the end.
 - List not entered: category `SUGGESTION`, no `focused_index`, no numbers. List
   entered: `PREDICTION`, `focused_index`, numbers in `annotation.shortcut`. The
   footer then shows the existing "Tab 選択, Enter 確定". **The renderer needs no change.**
@@ -366,6 +368,78 @@ offline and checks the result
 checks the hash again, and the model is never committed
 ([runtime README](../../src/mac/installer/zenz_runtime/README.md#english-next-word-model)).
 
+## Smart rows
+
+Built on 2026-12-04 (owner: "Yes add it and find other things other than date"). Like
+Japanese mode's date, time, calculator and symbol conversions, but for English.
+
+**Triggers.** The whole typed word, in any case ("Date", "TODAY"); "dated", "update"
+and "arrows" have none. Dates and times come from the Mac's clock and time zone when
+the list is built (`Clock::GetAbslTime`, `Clock::GetTimeZone`).
+
+| Typed | Rows, in this order |
+| --- | --- |
+| date, today | December 4, 2026 · 4 December 2026 · 2026-12-04 · 12/4/2026 · 2026/12/04 |
+| tomorrow, yesterday | The same five forms for that day |
+| time, now | 4:45 PM · 16:45 |
+| day, weekday | Friday |
+| month | December |
+| year | 2026 |
+| arrow | → ← ↑ ↓ |
+| degree, copyright, trademark or tm, registered | ° © ™ ® |
+| euro, yen, pound | € ¥ £ |
+| plusminus, times, divide, check | ± × ÷ ✓ |
+| dash | — – |
+| ellipsis, section, bullet | … § • |
+
+The US short form has no leading zeros (1/5/2027); the two year-first forms have them
+(2027-01-05, 2027/01/05). The 24-hour time has a leading zero (09:07), the 12-hour
+time none (9:07 AM; 12:05 AM after midnight). Month and day names are written by our
+code, not by the process locale.
+
+**Where they go.** `english/smart_suggestions.cc` makes the rows (no session or
+protobuf types); `EnglishHandler::UpdateRows` puts them right after the typed word,
+before the completions and fixes of the same word, which fill the places left (9 rows
+in all, so "date" keeps 3 completions). A completion with the same text as a smart row
+is left out. Smart rows are `Suggestion::kSmart`. Everything else is as for completions:
+the list is not entered at first (no highlight, no numbers, no AI label), Space commits
+exactly what was typed, Tab or ↓ enters the list at the first smart row, Enter, a
+number or a click commits a row, Esc leaves the list and then closes it. They need no
+word list, so they also appear while it loads. Words joined to an address, a path or
+code, or with a digit, get none, like completions.
+
+**Calculator.** In English mode a digit never starts a preedit (only letters do), so an
+expression is never a typed word: "12*3=" has gone to the app key by key. The handler
+therefore remembers the expression characters that went to the app since the last other
+key (digits, `. + - * / % ^ ( )`, the space and the numpad keys; Backspace takes one
+back; any other key, a word or a commit starts again; at most 64). When "=" follows a
+complete expression with an operator between two operands, "=" still goes to the app,
+and a list without a typed word opens with the result, as the Japanese calculator
+(`rewriter/calculator`) writes it ("36", "1.25"). It is the next-word list without the
+AI label (`NextWord::ai` false, generation `EnglishHandler::kCalculationGeneration` = 0,
+which the next-word service never hands out): Tab or ↓ enters it, Enter, a number or a
+click inserts the result after the "=", every other key closes it and works as without
+it, and an unused list closes after 5 s. The Mac side treats it like a next-word list:
+a click elsewhere, leaving the app, a mode change and Secure Event Input close it.
+"12=", "12*", "(2+3", "-3", "1/0" and anything with letters give no list.
+
+Making digits start a preedit would have put the expression in the typed word's list,
+but every number typed in English mode would then be underlined and wait for Space;
+this way plain typing does not change at all.
+
+**Privacy.** Smart rows follow the English suggestions switch, password fields (also a
+field that became one by `SWITCH_INPUT_FIELD_TYPE`), Secure Event Input and the
+direct-input app list exactly like completions, and like completions they appear in
+incognito and private input. They read no app text. A chosen smart row or result is
+never learned (`TakeCommittedWord` is empty), and nothing is logged; the remembered
+expression is typed text in memory only and is dropped with the word state. There is no
+separate setting.
+
+**Speed.** Only a typed word of at most 10 letters is lowered and compared with the
+trigger list; the clock is read only for a trigger. The calculator runs only for "=".
+Measured with `SessionEnglishBenchmark.SmartRowsAndCalculation` and the other English
+benchmarks, before and after: see the table under [Tests and the 10 ms rule](#tests-and-the-10-ms-rule).
+
 ## Passwords, incognito, recording
 
 - **Password field or Secure Event Input**: the controller commits any preedit and
@@ -428,6 +502,7 @@ never selects `ENGLISH` and the handler is never created.
 | `client/client.cc` | +12/-1: no crash dump with English keys, no typed text in its log | not counted |
 | `renderer/conversion_status_indicator.h` | +4: no status badge in English mode | not counted |
 | `protocol/commands.proto`, `config.proto` | +16, +27; numbers 5150–5152 (the Appearance work has 5100–5149) | not counted |
+| `rewriter/calculator/BUILD.bazel` | +4/-1: English mode may use the calculator (smart rows) | not counted |
 | BUILD files | new targets in `session`, deps in `client` and `mac`, visibility in `ipc/BUILD.bazel` and `storage/BUILD.bazel` | not counted |
 
 Everything else is new files in `src/english/`. `session.cc` (11,919 lines) is the
@@ -509,6 +584,22 @@ treat it as a hint. The plain scan is too close to 10 ms, so the index is worth 
   | Poll, Tab and Enter of a shown next-word list | 399 | 6 µs | 54 µs | 0.09 ms |
 
   The next-word rows were measured on the same day with one run, load about 3.7.
+
+  Smart rows, 2026-12-04: the same benchmark three times with them and three times on the
+  same tree without them, alternating, `-c opt`, real list and real clock. Other builds were
+  running (load 4.7–7.5), so these compare the two trees and are not acceptance numbers.
+  Median of the three runs (typical / 99 % under), slowest of all runs:
+
+  | | Without | With |
+  | --- | --- | --- |
+  | Whole `SendKey`, the 203,656 keys above | 16 µs / 109 µs, 80 ms | 10 µs / 46 µs, 2.4 ms |
+  | Trigger words and expressions (`SmartRowsAndCalculation`), 41,600 keys | 3 µs / 43 µs, 1.8 ms | 2 µs / 36 µs, 0.74 ms |
+  | Last letter of a trigger word (builds the smart rows), 5,400 | 2 µs / 15 µs, 0.10 ms | 2 µs / 12 µs, 0.06 ms |
+  | "=" after an expression, 600 | 0 / 1 µs, 1 µs | 1 µs / 3 µs, 8 µs |
+  | Whole `SendKey` with next-word requests pending, 37,984 | 19 µs / 113 µs, 1.3 ms | 15 µs / 78 µs, 4.8 ms |
+
+  The slowest single keys come and go with the load on both trees. Only "=" after a
+  complete expression does more work than before: it runs the calculator, about 2 µs.
 
   Loading takes 0.13 s on the background thread; the tables use 14.0 MB. The right word is
   among the first 3 fixes for 86.4 % of the typos. The round trip is between threads, so

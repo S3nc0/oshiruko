@@ -386,6 +386,12 @@ bool Session::SendKeyEnglish(commands::Command* command) {
     // The text changed: the answer would be stale.
     EnglishNextWordService::Get().Cancel(pending);
   }
+  if (english_->TakeCalculationOpened()) {
+    // The calculator's list has no preedit either: it closes like an unused
+    // next-word list.
+    AttachNextWordCallback(english::EnglishHandler::kCalculationGeneration,
+                           kNextWordShownMsec, output);
+  }
   LearnEnglishWord(command->input());
   RequestEnglishNextWord(command);
   PrependResult(left_over, output);

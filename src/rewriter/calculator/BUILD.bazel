@@ -42,7 +42,10 @@ mozc_cc_library(
     name = "calculator",
     srcs = ["calculator.cc"],
     hdrs = ["calculator.h"],
-    visibility = ["//rewriter:__pkg__"],
+    visibility = [
+        "//english:__pkg__",
+        "//rewriter:__pkg__",
+    ],
     deps = [
         "//base:japanese_util",
         "//base:number_util",

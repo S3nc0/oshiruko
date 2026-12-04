@@ -2245,6 +2245,58 @@ TEST_P(EnglishNextWordCleanupTest, CommitComposition) {
   EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
 }
 
+// "=" behind an arithmetic expression: the key goes to the application and
+// the calculator's list stays, like a next-word list (no preedit, 5 s close).
+TEST_F(MozcImkInputControllerTest, EnglishCalculationListPassesTheKey) {
+  controller_.mode = commands::ENGLISH;
+  commands::Output output = EnglishOutput("");
+  output.set_pass_key_to_application(true);
+  commands::CandidateWindow *window = output.mutable_candidate_window();
+  window->set_category(commands::SUGGESTION);
+  window->set_size(1);
+  window->set_position(0);
+  window->add_candidate()->set_value("36");
+  commands::SessionCommand *callback = output.mutable_callback()->mutable_session_command();
+  callback->set_type(commands::SessionCommand::APPLY_ENGLISH_NEXT_WORD);
+  callback->set_live_conversion_generation(0);
+  output.mutable_callback()->set_delay_millisec(5000);
+  commands::KeyEvent key;
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SaveArg<0>(&key), SetArgPointee<2>(output), Return(true)));
+  // "=" is not a next-word key: nothing is read from the app.
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, _)).Times(0);
+  mock_client_.expectedCursor = NSMakeRect(50, 50, 1, 10);
+  mock_client_.expectedAttributes =
+      @{@"IMKBaseline" : [NSValue valueWithPoint:NSMakePoint(50, 718)]};
+  NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:0
+                                   timestamp:0
+                                windowNumber:0
+                                     context:nil
+                                  characters:@"="
+                 charactersIgnoringModifiers:@"="
+                                   isARepeat:NO
+                                     keyCode:kVK_ANSI_Equal];
+  EXPECT_FALSE([controller_ handleEvent:event client:mock_client_]);
+  EXPECT_EQ(key.key_code(), '=');
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+  EXPECT_TRUE(controller_.rendererCommand.visible());
+  EXPECT_TRUE(controller_.hasDelayedSessionCommandForTest);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 0);
+  EXPECT_EQ([[controller_ composedString:nil] length], 0);
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  // A click elsewhere closes it and tells the converter.
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, NotNull()))
+      .WillOnce(Return(true));
+  [controller_ commitComposition:mock_client_];
+  EXPECT_FALSE(controller_.hasDelayedSessionCommandForTest);
+  EXPECT_FALSE(controller_.rendererCommand.visible());
+}
+
 // A converter that does not answer must not lose the typed word.
 TEST_F(MozcImkInputControllerTest, EnglishWordIsKeptWhenTurningOffFails) {
   controller_.mode = commands::ENGLISH;

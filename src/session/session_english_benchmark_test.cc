@@ -172,6 +172,83 @@ TEST_F(SessionEnglishBenchmark, EveryKey) {
   english::EnglishEngineLoader::SetForTesting(nullptr);
 }
 
+// The words that bring smart rows (docs/design/english-mode.md) and arithmetic
+// expressions ending in "=", typed key by key, each followed by Space. It
+// uses no smart-row interface, so the same keys can be timed on a tree
+// without them for a comparison.
+TEST_F(SessionEnglishBenchmark, SmartRowsAndCalculation) {
+  const absl::StatusOr<std::string> path = testing::GetSourceFile(
+      {"data", "english", "generated", "frequency_dictionary_en_82_765.txt"});
+  if (!path.ok()) {
+    GTEST_SKIP() << "Run tools/english/prepare_word_list.sh first.";
+  }
+  english::EnglishEngineLoader loader(*path, "");
+  english::EnglishEngineLoader::SetForTesting(&loader);
+  auto engine = Engine::CreateEngine(std::make_unique<oss::OssDataManager>());
+  ASSERT_TRUE(engine.ok());
+  {
+    SessionHandler handler(*std::move(engine));
+    commands::Command command;
+    command.mutable_input()->set_type(commands::Input::CREATE_SESSION);
+    ASSERT_TRUE(handler.EvalCommand(&command));
+    const uint64_t id = command.output().id();
+    const auto send = [&](const commands::KeyEvent& key) {
+      command.Clear();
+      command.mutable_input()->set_type(commands::Input::SEND_KEY);
+      command.mutable_input()->set_id(id);
+      *command.mutable_input()->mutable_key() = key;
+      const absl::Time begin = absl::Now();
+      EXPECT_TRUE(handler.EvalCommand(&command));
+      return absl::Now() - begin;
+    };
+
+    commands::KeyEvent key;
+    key.set_mode(commands::ENGLISH);
+    key.set_special_key(commands::KeyEvent::ON);
+    send(key);
+    loader.WaitForTesting();
+
+    constexpr absl::string_view kTexts[] = {
+        "date",     "today",    "tomorrow",  "yesterday", "time",
+        "now",      "day",      "weekday",   "month",     "year",
+        "arrow",    "degree",   "copyright", "trademark", "tm",
+        "registered", "euro",   "yen",       "pound",     "plusminus",
+        "times",    "divide",   "check",     "dash",      "ellipsis",
+        "section",  "bullet",   "12*3=",     "(2+3)/4=",  "1+2*3-4/5="};
+    std::vector<absl::Duration> times;
+    std::vector<absl::Duration> last_letters;
+    std::vector<absl::Duration> equals;
+    size_t windows = 0;
+    for (int round = 0; round < 200; ++round) {
+      for (const absl::string_view text : kTexts) {
+        for (size_t i = 0; i < text.size(); ++i) {
+          const char c = text[i];
+          key.clear_special_key();
+          key.set_key_code(c);
+          const absl::Duration time = send(key);
+          times.push_back(time);
+          if (i + 1 == text.size()) {
+            (c == '=' ? equals : last_letters).push_back(time);
+            windows += command.output().has_candidate_window();
+          }
+        }
+        key.clear_key_code();
+        key.set_special_key(commands::KeyEvent::SPACE);
+        times.push_back(send(key));
+      }
+    }
+    std::cout << windows << " of " << last_letters.size() + equals.size()
+              << " last keys with a list" << std::endl;
+    EXPECT_LT(Report("SendKey, trigger words and expressions", std::move(times)),
+              absl::Milliseconds(10));
+    EXPECT_LT(Report("last letter of a trigger word", std::move(last_letters)),
+              absl::Milliseconds(10));
+    EXPECT_LT(Report("\"=\" after an expression", std::move(equals)),
+              absl::Milliseconds(10));
+  }
+  english::EnglishEngineLoader::SetForTesting(nullptr);
+}
+
 // Stands in for the English scorer: answers after `delay` unless the request
 // is cancelled first, like the real one waiting on its socket.
 class SlowModel final : public session::ZenzClient {

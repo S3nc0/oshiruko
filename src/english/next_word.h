@@ -72,6 +72,9 @@ struct NextWord {
   // Inserted when chosen: `text`, after punctuation with the model's space
   // before it ("Hello," + " how").
   std::string insert;
+  // The model's row, drawn with the AI label. False for the calculator's
+  // result, which shares the list without a typed word.
+  bool ai = true;
 };
 
 // Picks up to kMaxNextWords rows from the scorer's answer (`tokens`: one token

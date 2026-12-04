@@ -38,6 +38,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/strings/string_view.h"
@@ -127,9 +128,20 @@ class EnglishHandler {
   bool shows_next_words() const { return !next_words_.empty(); }
   void CloseNextWords();
 
-  // The word of the last commit, once. Empty if there was none or if it was
-  // part of an address, a path or code.
+  // The word of the last commit, once. Empty if there was none, if it was
+  // part of an address, a path or code, or if it was a smart row or the
+  // calculator's result, which are never learned.
   std::string TakeCommittedWord();
+
+  // The calculator's list (docs/design/english-mode.md): "=" after an
+  // arithmetic expression that went to the application ("12*3=") opens a list
+  // without a typed word, like the next-word list but without the AI label.
+  // It has this generation; the next-word service never hands out 0.
+  static constexpr uint32_t kCalculationGeneration = 0;
+  // The last SendKey opened the calculator's list, once.
+  bool TakeCalculationOpened() {
+    return std::exchange(calculation_opened_, false);
+  }
 
  private:
   void SendKeyWhileComposing(const commands::KeyEvent& key,
@@ -149,6 +161,13 @@ class EnglishHandler {
                           commands::Output* output);
   bool CommitNextWord(int32_t row, commands::Output* output);
   void FillNextWords(commands::Output* output) const;
+  // The calculator's result if `key` is "=" behind a complete expression.
+  std::optional<std::string> Calculation(const commands::KeyEvent& key,
+                                         const Environment& environment) const;
+  void ShowCalculation(std::string value, commands::Output* output);
+  // Keeps expression_ up to date for a key that went to the application.
+  void TrackExpression(const commands::KeyEvent& key,
+                       const Environment& environment);
 
   std::string typed_;
   // Suggestions. Row 0 of the window is always the typed word, row i is
@@ -162,6 +181,10 @@ class EnglishHandler {
   // The current word began after such a key (address, path, code).
   bool word_is_joined_ = false;
   std::string committed_word_;
+  // The expression characters that went to the application since the last
+  // other key or commit. Typed text: in memory only, never logged.
+  std::string expression_;
+  bool calculation_opened_ = false;
 
   std::optional<std::string> next_word_trigger_;
   // The open next-word list; focused_row_ is its highlight.
