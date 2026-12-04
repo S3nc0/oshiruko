@@ -131,9 +131,13 @@ WordRegisterDialog::WordRegisterDialog()
   if (const absl::Status loaded = storage_->Load(); !loaded.ok()) {
     LOG(WARNING) << "UserDictionaryStorage::Load() failed: " << loaded;
     // Damaged or unreadable, not just missing (first use): what is in memory
-    // may be only part of the file, or nothing. Never save it over the file:
-    // OK reads the file again first and keeps the word if that fails too.
-    needs_reload_ = !absl::IsNotFound(loaded);
+    // may be only part of the file. It is not shown, and never saved over
+    // the file: OK reads the file again first and keeps the word if that
+    // fails too.
+    if (!absl::IsNotFound(loaded)) {
+      ForgetFailedLoad();
+      needs_reload_ = true;
+    }
   }
 
   if (!storage_->Lock()) {
@@ -159,24 +163,25 @@ WordRegisterDialog::WordRegisterDialog()
   DCHECK(PartOfSpeechcomboBox->currentText() == "名詞")
       << "The default POS is not 名詞";
 
-  // Create new dictionary if empty
-  if (!storage_->Exists().ok() || storage_->dictionaries_size() == 0) {
-    const QString name = tr("User Dictionary 1");
-    if (!storage_->CreateDictionary(name.toStdString()).ok()) {
-      LOG(ERROR) << "Failed to create a new dictionary.";
-      is_available_ = false;
-      return;
+  if (load_failed_) {
+    // One item without data, so OK reads the file again and asks for a
+    // dictionary of the file once it can be read.
+    DictionarycomboBox->addItem(tr("(could not be read)"));
+    MarkPlaceholder(0);
+  } else {
+    // Create new dictionary if empty: on first use, or when the file holds
+    // no dictionary (the dictionary tool saves that when the last one is
+    // deleted; it is also what a file emptied by damage looks like).
+    if (storage_->dictionaries_size() == 0) {
+      const QString name = tr("User Dictionary 1");
+      if (!storage_->CreateDictionary(name.toStdString()).ok()) {
+        LOG(ERROR) << "Failed to create a new dictionary.";
+        is_available_ = false;
+        return;
+      }
+      empty_file_note_ = storage_->Exists().ok();
     }
-    // Shown only while the file cannot be read; it is not on disk.
-    placeholder_dictionary_ = needs_reload_;
-  }
-
-  // Load Dictionary List
-  {
-    CHECK_GT(storage_->dictionaries_size(), 0);
-    for (const auto& dictionary : storage_->GetProto().dictionaries()) {
-      DictionarycomboBox->addItem(QString::fromUtf8(dictionary.name().c_str()));
-    }
+    FillDictionaryList();
   }
 
   connect(WordlineEdit, SIGNAL(textChanged(const QString&)), this,
@@ -191,8 +196,11 @@ WordRegisterDialog::WordRegisterDialog()
           SLOT(LaunchDictionaryTool()));
   // OK needs a chosen dictionary (none is chosen after the chosen one was
   // deleted in another window).
-  connect(DictionarycomboBox, &QComboBox::currentIndexChanged, this,
-          [this] { UpdateUIStatus(); });
+  connect(DictionarycomboBox, &QComboBox::currentIndexChanged, this, [this] {
+    UpdateDictionaryStyle();
+    UpdateUIStatus();
+  });
+  UpdateDictionaryStyle();
 
   if (!WordlineEdit->text().isEmpty()) {
     ReadinglineEdit->setFocus(Qt::OtherFocusReason);
@@ -254,9 +262,13 @@ void WordRegisterDialog::Clicked(QAbstractButton* button) {
                                tr("Word part contains invalid characters."));
           return;
         case FATAL_ERROR:
-          QMessageBox::warning(this, window_title_,
-                               tr("Unexpected error occurs."));
-          break;
+          // Keep the dialog and the typed word: OK can be pressed again.
+          QMessageBox::warning(
+              this, window_title_,
+              tr("An unexpected error occurred, so the word is not saved "
+                 "yet. It is still here: check the part of speech and the "
+                 "dictionary, then press OK again."));
+          return;
         case SAVE_FAILURE:
           // Keep the dialog and the typed word: OK can be pressed again.
           QMessageBox::warning(this, window_title_,
@@ -268,6 +280,8 @@ void WordRegisterDialog::Clicked(QAbstractButton* button) {
           return;
         case DICTIONARY_UNREADABLE:
         case DICTIONARY_GONE:
+        case DICTIONARY_FILE_REMOVED:
+        case DICTIONARY_AMBIGUOUS:
           QMessageBox::warning(this, window_title_,
                                ReloadProblemMessage(result));
           return;
@@ -279,6 +293,11 @@ void WordRegisterDialog::Clicked(QAbstractButton* button) {
           break;
         default:
           return;
+      }
+      if (empty_file_note_ &&
+          (result == SAVE_SUCCESS || result == SAVED_BUT_TOO_BIG)) {
+        empty_file_note_ = false;
+        QMessageBox::information(this, window_title_, EmptyFileMessage());
       }
       QDialog::accept();
       break;
@@ -340,7 +359,10 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
   UserDictionary* dic = storage_->GetProto().mutable_dictionaries(index);
   CHECK(dic);
 
-  if (dic->name() != DictionarycomboBox->currentText().toStdString().c_str()) {
+  // The item holds the id; the text may be a placeholder, and the name may
+  // not survive a round trip through QString (not UTF-8).
+  const QVariant id = DictionarycomboBox->currentData(kIdRole);
+  if (!id.isValid() || dic->id() != id.toULongLong()) {
     LOG(ERROR) << "Inconsistent dictionary name";
     return FATAL_ERROR;
   }
@@ -361,6 +383,9 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
     LOG(ERROR) << "Cannot save dictionary: " << s;
     // The dialog stays open; a second OK must not add the word twice.
     dic->mutable_entries()->RemoveLast();
+    // What is on disk may have changed meanwhile (a file put back after it
+    // was removed): read it again before the next save, never save over it.
+    needs_reload_ = true;
     return SAVE_FAILURE;
   }
 
@@ -386,19 +411,55 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
 }
 
 WordRegisterDialog::ErrorCode WordRegisterDialog::ReloadDictionaries() {
-  const QString chosen = DictionarycomboBox->currentText();
-  // A missing file is not an error: nothing on disk can be lost, and what is
-  // in memory (a new empty dictionary) is kept.
-  if (absl::Status s = storage_->Load(); !s.ok() && !absl::IsNotFound(s)) {
+  // The placeholder shown while the file could not be read is an item
+  // without an id; with none chosen there is no item at all.
+  const bool placeholder =
+      DictionarycomboBox->currentIndex() >= 0 &&
+      !DictionarycomboBox->currentData(kIdRole).isValid();
+  const QVariant chosen_id = DictionarycomboBox->currentData(kIdRole);
+  const QByteArray chosen_name =
+      DictionarycomboBox->currentData(kNameRole).toByteArray();
+  const QString chosen_text = DictionarycomboBox->currentText();
+  const absl::Status s = storage_->Load();
+  if (!s.ok() && !absl::IsNotFound(s)) {
     LOG(WARNING) << "UserDictionaryStorage::Load() failed: " << s;
     // What is in memory may be only part of the file: never save it over the
     // file. Let go, so the dictionary tool can open it; the next OK takes it
     // and reads it again.
+    ForgetFailedLoad();
     storage_->UnLock();
     locked_ = false;
     return DICTIONARY_UNREADABLE;
   }
   needs_reload_ = false;
+  // Only what this read found counts for the "was empty" note.
+  empty_file_note_ = false;
+  if (absl::IsNotFound(s) && load_failed_) {
+    // The file could not be read and is now gone. Nothing of it is in memory
+    // (ForgetFailedLoad), so the word goes into a new dictionary, once the
+    // owner was told and pressed OK again.
+    load_failed_ = false;
+    const QString name = tr("User Dictionary 1");
+    if (!storage_->CreateDictionary(name.toStdString()).ok()) {
+      LOG(ERROR) << "Failed to create a new dictionary.";
+      needs_reload_ = true;
+      return DICTIONARY_UNREADABLE;
+    }
+    FillDictionaryList();
+    DictionarycomboBox->setCurrentIndex(0);
+    UpdateUIStatus();
+    // The next OK reads again: a file put back meanwhile is never saved over.
+    needs_reload_ = true;
+    made_up_dictionary_ = true;
+    return DICTIONARY_FILE_REMOVED;
+  }
+  // A missing file after a good read is not an error: nothing on disk can be
+  // lost, and what is in memory is kept.
+  load_failed_ = false;
+  // The new dictionary made after the file was removed is not in a file that
+  // is back now.
+  const bool made_up = made_up_dictionary_ && s.ok();
+  made_up_dictionary_ = made_up_dictionary_ && !s.ok();
   if (storage_->dictionaries_size() == 0) {
     // Another window deleted every dictionary: as when the dialog opens.
     const QString name = tr("User Dictionary 1");
@@ -407,31 +468,127 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::ReloadDictionaries() {
       needs_reload_ = true;
       return DICTIONARY_UNREADABLE;
     }
+    empty_file_note_ = s.ok();
   }
-  {
-    const QSignalBlocker blocker(DictionarycomboBox);
-    DictionarycomboBox->clear();
-    for (const auto& dictionary : storage_->GetProto().dictionaries()) {
-      DictionarycomboBox->addItem(QString::fromUtf8(dictionary.name().c_str()));
-    }
-  }
-  const int index = DictionarycomboBox->findText(
-      chosen, Qt::MatchExactly | Qt::MatchCaseSensitive);
-  // None is chosen if the chosen one is gone: OK stays off until one is.
+  FillDictionaryList();
+  const int found = placeholder || made_up || !chosen_id.isValid()
+                        ? kNoDictionary
+                        : FindDictionary(chosen_id, chosen_name);
+  const int index = found < 0 ? -1 : found;
+  // None is chosen if the chosen one is gone or cannot be told apart: OK
+  // stays off until one is.
   DictionarycomboBox->setCurrentIndex(index);
+  UpdateDictionaryStyle();
   UpdateUIStatus();
-  if (index < 0) {
-    // The placeholder shown while the file could not be read was never a
-    // dictionary of the file: no name to report.
-    gone_dictionary_ = placeholder_dictionary_ ? QString() : chosen;
-    placeholder_dictionary_ = false;
+  if (found == kAmbiguousDictionary) {
+    gone_dictionary_ = chosen_text;
+    return DICTIONARY_AMBIGUOUS;
+  }
+  if (index < 0 && (placeholder || made_up)) {
+    // It was never a dictionary of the file: no name to report.
+    gone_dictionary_.clear();
     return DICTIONARY_GONE;
   }
-  placeholder_dictionary_ = false;
+  if (index < 0 && chosen_id.isValid()) {
+    gone_dictionary_ = chosen_text;
+    return DICTIONARY_GONE;
+  }
   return SAVE_SUCCESS;
 }
 
+void WordRegisterDialog::FillDictionaryList() {
+  const QSignalBlocker blocker(DictionarycomboBox);
+  DictionarycomboBox->clear();
+  for (const auto& dictionary : storage_->GetProto().dictionaries()) {
+    const QString name = QString::fromStdString(dictionary.name());
+    // A name of only spaces, or none, would be a blank row.
+    const bool unnamed = name.trimmed().isEmpty();
+    const int index = DictionarycomboBox->count();
+    DictionarycomboBox->addItem(unnamed ? tr("(no name)") : name);
+    DictionarycomboBox->setItemData(
+        index, QVariant::fromValue<qulonglong>(dictionary.id()), kIdRole);
+    DictionarycomboBox->setItemData(
+        index, QByteArray::fromStdString(dictionary.name()), kNameRole);
+    if (unnamed) {
+      MarkPlaceholder(index);
+    } else {
+      // Upright even when the list opens with a placeholder chosen (the
+      // closed box, whose font the list takes, is italic then).
+      QFont upright;
+      upright.setItalic(false);
+      DictionarycomboBox->setItemData(index, upright, Qt::FontRole);
+    }
+  }
+}
+
+void WordRegisterDialog::MarkPlaceholder(const int index) {
+  QFont font;
+  font.setItalic(true);
+  DictionarycomboBox->setItemData(index, true, kPlaceholderRole);
+  DictionarycomboBox->setItemData(index, font, Qt::FontRole);
+  DictionarycomboBox->setItemData(
+      index, DictionarycomboBox->palette().brush(QPalette::PlaceholderText),
+      Qt::ForegroundRole);
+}
+
+void WordRegisterDialog::UpdateDictionaryStyle() {
+  if (!DictionarycomboBox->currentData(kPlaceholderRole).toBool()) {
+    // Inherit again, so the window's light or dark colours apply.
+    DictionarycomboBox->setFont(QFont());
+    DictionarycomboBox->setPalette(QPalette());
+    return;
+  }
+  QFont font;
+  font.setItalic(true);
+  DictionarycomboBox->setFont(font);
+  const QBrush grey =
+      DictionarycomboBox->palette().brush(QPalette::PlaceholderText);
+  QPalette palette;
+  palette.setBrush(QPalette::ButtonText, grey);
+  palette.setBrush(QPalette::Text, grey);
+  DictionarycomboBox->setPalette(palette);
+}
+
+int WordRegisterDialog::FindDictionary(const QVariant& id,
+                                       const QByteArray& name) const {
+  int by_id = kNoDictionary;
+  int by_name = kNoDictionary;
+  for (int i = 0; i < DictionarycomboBox->count(); ++i) {
+    if (DictionarycomboBox->itemData(i, kIdRole) == id) {
+      by_id = by_id == kNoDictionary ? i : kAmbiguousDictionary;
+    }
+    if (DictionarycomboBox->itemData(i, kNameRole).toByteArray() == name) {
+      by_name = by_name == kNoDictionary ? i : kAmbiguousDictionary;
+    }
+  }
+  if (by_id >= 0) {
+    return by_id;
+  }
+  // No dictionary has the id (new ids were made up at this read), or more
+  // than one has it: the name decides, if only one has it.
+  if (by_name >= 0) {
+    return by_name;
+  }
+  return by_id == kAmbiguousDictionary ? kAmbiguousDictionary : by_name;
+}
+
+void WordRegisterDialog::ForgetFailedLoad() {
+  storage_->GetProto().Clear();
+  load_failed_ = true;
+}
+
 QString WordRegisterDialog::ReloadProblemMessage(const ErrorCode code) const {
+  if (code == DICTIONARY_AMBIGUOUS) {
+    return tr("More than one dictionary now matches \"%1\", so the word is "
+              "not saved yet: choose a dictionary, then press OK again.")
+        .arg(gone_dictionary_);
+  }
+  if (code == DICTIONARY_FILE_REMOVED) {
+    return tr("The user dictionary file was removed. The word is not saved "
+              "yet: it will go into a new dictionary, \"%1\". Press OK again "
+              "to save it.")
+        .arg(tr("User Dictionary 1"));
+  }
   if (code == DICTIONARY_GONE && gone_dictionary_.isEmpty()) {
     return tr("The user dictionary can be read again. The word is not saved "
               "yet: choose a dictionary, then press OK again.");
@@ -451,6 +608,12 @@ QString WordRegisterDialog::TooBigMessage() const {
   return tr("The word is saved, but the user dictionary is now larger than "
             "256 MB. Remove words you no longer need with \"Edit user "
             "dictionary\".");
+}
+
+QString WordRegisterDialog::EmptyFileMessage() const {
+  return tr("The user dictionary was empty, so a new dictionary, \"%1\", "
+            "was made. The word is saved in it.")
+      .arg(tr("User Dictionary 1"));
 }
 
 QString WordRegisterDialog::WordNotSavedYetMessage() const {

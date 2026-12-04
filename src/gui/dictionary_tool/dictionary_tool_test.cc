@@ -11,6 +11,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QEvent>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGuiApplication>
 #include <QHeaderView>
@@ -492,6 +493,38 @@ TEST_F(DictionaryToolTest, ApplicationDeactivateTriggersSingleReload) {
   EXPECT_EQ(verify_storage.dictionaries(0).entries(0).value(), "試験語");
 
   tool.close();
+}
+
+// The owner may delete every dictionary. The file then holds none and is
+// 0 bytes, so an empty file is a real state of the user dictionary (the word
+// register window saves into it and says so).
+TEST_F(DictionaryToolTest, DeletingTheLastDictionaryLeavesAnEmptyFile) {
+  {
+    DictionaryTool tool;
+    ASSERT_TRUE(tool.IsAvailable());
+    tool.show();
+    QCoreApplication::processEvents();
+    auto* list = tool.findChild<QListWidget*>("dic_list_");
+    ASSERT_NE(list, nullptr);
+    ASSERT_EQ(1, list->count());
+    int questions = 0;
+    QTimer::singleShot(0, [&] {
+      if (auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
+        ++questions;
+        box->button(QMessageBox::Yes)->click();
+      }
+    });
+    ASSERT_TRUE(QMetaObject::invokeMethod(&tool, "DeleteDictionary",
+                                          Qt::DirectConnection));
+    EXPECT_EQ(1, questions);
+    EXPECT_EQ(0, list->count());
+    tool.close();
+  }
+  UserDictionaryStorage storage;
+  ASSERT_TRUE(storage.Load().ok());
+  EXPECT_EQ(0, storage.dictionaries_size());
+  const QString path = QString::fromStdString(std::string(storage.filename()));
+  EXPECT_EQ(0, QFileInfo(path).size());
 }
 
 // BUG-15: Right-click context menus in DictionaryTool must not leak QMenu

@@ -79,7 +79,13 @@ class WordRegisterDialog : public QDialog, private Ui::WordRegisterDialog {
     // is chosen; nothing was saved.
     DICTIONARY_GONE,
     // Saved, but the file is over the size warning limit (256 MB).
-    SAVED_BUT_TOO_BIG
+    SAVED_BUT_TOO_BIG,
+    // The file was removed after it could not be read: a new dictionary is
+    // chosen for the word, and nothing was saved yet.
+    DICTIONARY_FILE_REMOVED,
+    // More than one dictionary matches the chosen one (the same id, or the
+    // same name in a file without ids); none is chosen, nothing was saved.
+    DICTIONARY_AMBIGUOUS
   };
 
   ErrorCode SaveEntry();
@@ -87,13 +93,50 @@ class WordRegisterDialog : public QDialog, private Ui::WordRegisterDialog {
   // Reads the user dictionary again after taking it back, refills the
   // Dictionary list and selects the chosen dictionary by name. Returns
   // SAVE_SUCCESS, DICTIONARY_UNREADABLE (the dictionary is let go again, so
-  // nothing can save over the file) or DICTIONARY_GONE (no dictionary is
+  // nothing can save over the file), DICTIONARY_GONE (no dictionary is
   // selected, which turns OK off until one is chosen, and gone_dictionary_
-  // holds the old name).
+  // holds the old name), DICTIONARY_AMBIGUOUS (likewise) or
+  // DICTIONARY_FILE_REMOVED.
   ErrorCode ReloadDictionaries();
 
-  // The message for DICTIONARY_UNREADABLE or DICTIONARY_GONE.
+  // Item data of the Dictionary list: the dictionary id, the name as stored
+  // (bytes, maybe not UTF-8), and whether the text is a placeholder instead of
+  // a stored name.
+  static constexpr int kIdRole = Qt::UserRole;
+  static constexpr int kNameRole = Qt::UserRole + 1;
+  static constexpr int kPlaceholderRole = Qt::UserRole + 2;
+
+  // Fills the Dictionary list from storage_. The text shown for an empty name
+  // is a placeholder; the name on disk is not changed.
+  void FillDictionaryList();
+
+  // Shows item `index` of the Dictionary list as a placeholder: italic and
+  // grey, so it cannot be taken for a dictionary name.
+  void MarkPlaceholder(int index);
+
+  // Shows the closed Dictionary list like its current item.
+  void UpdateDictionaryStyle();
+
+  // The item of the only dictionary with `id`, or, when no or more than one
+  // dictionary has it (a file without ids gets new ones at each read; a
+  // damaged or edited file may repeat one), of the only dictionary named
+  // `name`. kNoDictionary if none matches, kAmbiguousDictionary if more than
+  // one does.
+  static constexpr int kNoDictionary = -1;
+  static constexpr int kAmbiguousDictionary = -2;
+  int FindDictionary(const QVariant& id, const QByteArray& name) const;
+
+  // Forgets what a failed Load() left in memory: it may be only part of the
+  // file, so it is never shown or saved.
+  void ForgetFailedLoad();
+
+  // The message for DICTIONARY_UNREADABLE, DICTIONARY_GONE or
+  // DICTIONARY_FILE_REMOVED or DICTIONARY_AMBIGUOUS.
   QString ReloadProblemMessage(ErrorCode code) const;
+
+  // Says, after the save, that the file held no dictionary and that
+  // "User Dictionary 1" was made for the word.
+  QString EmptyFileMessage() const;
 
   // The message for SAVED_BUT_TOO_BIG.
   QString TooBigMessage() const;
@@ -142,9 +185,16 @@ class WordRegisterDialog : public QDialog, private Ui::WordRegisterDialog {
   bool needs_reload_ = false;
   // The chosen dictionary that a reload did not find.
   QString gone_dictionary_;
-  // Whether the dictionary list holds only a dictionary made up because the
-  // file could not be read when the dialog opened.
-  bool placeholder_dictionary_ = false;
+  // Whether the last Load() failed (not just a missing file). What it read
+  // was cleared; if the file is then gone, the word goes into a new
+  // dictionary only after the owner was told.
+  bool load_failed_ = false;
+  // Whether "User Dictionary 1" was made because the file held no
+  // dictionary when it was last read: said once, after the save.
+  bool empty_file_note_ = false;
+  // Whether the chosen dictionary was made after the file was removed: if
+  // the file is back at the next read, it is not a dictionary of the file.
+  bool made_up_dictionary_ = false;
   std::unique_ptr<UserDictionaryStorage> storage_;
   std::unique_ptr<client::ClientInterface> client_;
   QString window_title_;

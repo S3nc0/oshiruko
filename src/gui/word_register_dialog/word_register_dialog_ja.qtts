@@ -63,8 +63,8 @@
     </message>
     <message>
         <location filename="word_register_dialog.cc" line="141"/>
-        <source>Unexpected error occurs.</source>
-        <translation>解決不可能なエラーが発生しました。終了します。</translation>
+        <source>An unexpected error occurred, so the word is not saved yet. It is still here: check the part of speech and the dictionary, then press OK again.</source>
+        <translation>予期しないエラーのため、単語はまだ登録していません。入力した単語はそのまま残っています。品詞と登録先辞書を確認してから、もう一度 OK を押してください。</translation>
     </message>
     <message>
         <location filename="word_register_dialog.cc" line="145"/>
@@ -100,6 +100,31 @@
         <location filename="word_register_dialog.cc" line="0"/>
         <source>The user dictionary can be read again. The word is not saved yet: choose a dictionary, then press OK again.</source>
         <translation>ユーザー辞書を読み込めるようになりました。単語はまだ登録されていません。辞書を選んでから、もう一度 OK を押してください。</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>(could not be read)</source>
+        <translation>(読み込めません)</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>(no name)</source>
+        <translation>(名前なし)</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary file was removed. The word is not saved yet: it will go into a new dictionary, &quot;%1&quot;. Press OK again to save it.</source>
+        <translation>ユーザー辞書のファイルが削除されていました。単語はまだ登録していません。新しい辞書「%1」に登録するので、もう一度 OK を押してください。</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary was empty, so a new dictionary, &quot;%1&quot;, was made. The word is saved in it.</source>
+        <translation>ユーザー辞書が空だったため、新しい辞書「%1」を作り、そこに単語を登録しました。</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>More than one dictionary now matches &quot;%1&quot;, so the word is not saved yet: choose a dictionary, then press OK again.</source>
+        <translation>辞書「%1」に当てはまる辞書が複数あるため、単語はまだ登録していません。辞書を選んでから、もう一度 OK を押してください。</translation>
     </message>
 </context>
 </TS>
