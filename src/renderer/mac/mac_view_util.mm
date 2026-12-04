@@ -233,6 +233,41 @@ namespace {
 bool IsHalfWidthKatakana(unichar c) { return c >= 0xFF61 && c <= 0xFF9F; }
 }  // namespace
 
+namespace {
+NSArray<NSString *> *g_preferred_languages_for_testing = nil;
+}  // namespace
+
+bool MacViewUtil::IsJapaneseUiForLanguages(NSArray<NSString *> *languages) {
+  for (NSString *language in languages) {
+    NSString *lower = language.lowercaseString;
+    if ([lower hasPrefix:@"ja"]) {
+      return true;
+    }
+    if ([lower hasPrefix:@"en"]) {
+      return false;
+    }
+  }
+  return false;
+}
+
+bool MacViewUtil::IsJapaneseUi() {
+  return IsJapaneseUiForLanguages(g_preferred_languages_for_testing != nil
+                                      ? g_preferred_languages_for_testing
+                                      : [NSLocale preferredLanguages]);
+}
+
+const char *MacViewUtil::UiText(const char *english, const char *japanese) {
+  return IsJapaneseUi() ? japanese : english;
+}
+
+void MacViewUtil::SetPreferredLanguagesForTesting(
+    NSArray<NSString *> *languages) {
+#if !__has_feature(objc_arc)
+  [g_preferred_languages_for_testing release];
+#endif  // !__has_feature(objc_arc)
+  g_preferred_languages_for_testing = [languages copy];
+}
+
 void MacViewUtil::CenterSidewaysHalfWidthKatakana(
     NSMutableAttributedString *vertical_text) {
   if (vertical_text == nil) {

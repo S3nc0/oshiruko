@@ -15,6 +15,7 @@
 #include <cmath>
 #include <string>
 
+#include "gui/base/ui_text.h"
 #include "protocol/renderer_style.pb.h"
 #include "renderer/renderer_material_theme.h"
 
@@ -254,10 +255,10 @@ void DrawCandidateWindow(QPainter* painter, const QFont& base,
   double right = window.right() - inset -
                  ScaleMaterialMetric(m.row_text_padding, sp) / 2.0;
   DrawKeyHint(painter, base, style, &right, footer_top, footer_height,
-              QStringLiteral("Enter"), QStringLiteral("確定"));
+              QStringLiteral("Enter"), UiText("Commit", "確定"));
   right -= 12;
   DrawKeyHint(painter, base, style, &right, footer_top, footer_height,
-              QStringLiteral("Space"), QStringLiteral("次へ"));
+              QStringLiteral("Space"), UiText("Next", "次へ"));
 }
 
 void DrawUsagePanel(QPainter* painter, const QFont& base,
@@ -320,7 +321,8 @@ void DrawUsagePanel(QPainter* painter, const QFont& base,
                                               note_height / 2));
     DrawText(painter, note_font, ToColor(style.ai_label_text_color()),
              note.left() + note_padding, note.top(), note.height(),
-             QStringLiteral("AI が文脈から選んだ候補です"));
+             UiText("Chosen by AI from the context",
+                    "AI が文脈から選んだ候補です"));
   }
 }
 

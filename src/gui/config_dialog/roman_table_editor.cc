@@ -81,6 +81,7 @@
 #include "base/util.h"
 #include "base/vlog.h"
 #include "gui/base/table_util.h"
+#include "gui/base/ui_text.h"
 #include "gui/base/util.h"
 #include "gui/config_dialog/dialog_teardown.h"
 #include "gui/config_dialog/generic_table_editor.h"
@@ -142,8 +143,8 @@ QTableWidgetItem *CreateDisplayAmbiguousResultItem(
   item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
   item->setData(Qt::UserRole, QString::fromStdString(remaining_attributes));
   item->setToolTip(QObject::tr(
-    "まだ入力途中でも、この行の出力を先に表示します。"
-    "続きの入力で別の規則に一致した場合は表示が更新されます。"));
+      "Shows this row's output while you are still typing. If the next keys "
+      "match another rule, the text is updated."));
   return item;
 }
 
@@ -202,7 +203,7 @@ RomanTableEditorDialog::RomanTableEditorDialog(QWidget *parent)
   CHECK_EQ(mutable_table_widget()->columnCount(), 4);
   QStringList headers;
   headers << tr("Input") << tr("Output") << tr("Next input")
-          << tr("途中一致でも表示");
+          << tr("Show early");
   mutable_table_widget()->setHorizontalHeaderLabels(headers);
 
   // Romaji table is an ordered list of conversion rules.  Sorting changes the
@@ -232,7 +233,6 @@ RomanTableEditorDialog::RomanTableEditorDialog(QWidget *parent)
   table_widget->verticalHeader()->setDefaultSectionSize(
       qMax(29, table_widget->verticalHeader()->defaultSectionSize()));
   table_widget->setToolTip(tr("Double-click a cell to edit its rule."));
-  table_widget->horizontalHeaderItem(3)->setText(tr("Partial match"));
   table_widget->horizontalHeaderItem(3)->setToolTip(
       tr("Show a candidate before all input is completed."));
   if (auto *buttons = findChild<QDialogButtonBox *>(
@@ -854,8 +854,8 @@ bool RomanTableEditorDialog::eventFilter(QObject *obj, QEvent *event) {
     if (logical_index == 3) {
       QToolTip::showText(
           help_event->globalPos(),
-          tr("長い規則の途中一致でも、この行の出力を未変換表示に出します。"
-             "続きの入力で長い規則に一致した場合は表示が更新されます。"),
+          tr("Shows this row's output while the keys typed so far could "
+             "still become a longer rule. If they do, the text is updated."),
           header);
       return true;
     }
@@ -1112,11 +1112,11 @@ void RomanTableEditorDialog::RefreshPresetState() {
     preset_selector_->addItem(tr("Standard"), QStringLiteral("default"));
     preset_selector_->addItem(QStringLiteral("Simplified-AZIK"),
                               QStringLiteral("simplified_azik"));
-    preset_selector_->addItem(QString::fromUtf8("新月配列"),
+    preset_selector_->addItem(UiText("Shingetsu", "新月配列"),
                               QStringLiteral("shingetsu"));
-    preset_selector_->addItem(QString::fromUtf8("せおと配列"),
+    preset_selector_->addItem(UiText("Seoto", "せおと配列"),
                               QStringLiteral("seoto"));
-    preset_selector_->addItem(QString::fromUtf8("せおと配列 Plus"),
+    preset_selector_->addItem(UiText("Seoto Plus", "せおと配列 Plus"),
                               QStringLiteral("seoto_plus"));
     preset_selector_->insertSeparator(preset_selector_->count());
     preset_selector_->addItem(tr("Custom"), QStringLiteral("custom"));
@@ -1164,11 +1164,11 @@ void RomanTableEditorDialog::RefreshPresetState() {
     if (preset_id_ == "simplified_azik") {
       title = QStringLiteral("Simplified-AZIK");
     } else if (preset_id_ == "shingetsu") {
-      title = QString::fromUtf8("新月配列");
+      title = UiText("Shingetsu", "新月配列");
     } else if (preset_id_ == "seoto") {
-      title = QString::fromUtf8("せおと配列");
+      title = UiText("Seoto", "せおと配列");
     } else if (preset_id_ == "seoto_plus") {
-      title = QString::fromUtf8("せおと配列 Plus");
+      title = UiText("Seoto Plus", "せおと配列 Plus");
     } else {
       title = QString::fromStdString(preset_id_);
     }

@@ -273,7 +273,7 @@
     </message>
     <message>
         <source>RevertZenzToMozc</source>
-        <translation>Return to ordinary Mozc conversion</translation>
+        <translation>Return to normal conversion</translation>
     </message>
     <message>
         <source>BlockVisibleZenzCorrection</source>
@@ -281,11 +281,11 @@
     </message>
     <message>
         <source>Return to Mozc conversion must be used alone.</source>
-        <translation>Return to Mozc conversion must be used alone.</translation>
+        <translation>Return to normal conversion must be used alone.</translation>
     </message>
     <message>
         <source>Return to Mozc conversion or blocking Zenz must be used alone.</source>
-        <translation>Returning to Mozc conversion or blocking Zenz must be used alone.</translation>
+        <translation>Return to normal conversion and Block Zenz must each be used alone.</translation>
     </message>
     <message>
         <source>ForceZenzLiveCorrection</source>

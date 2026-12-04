@@ -68,7 +68,7 @@
 # upstream merge), lower them in that merge commit and say why in its message;
 # a drop nobody asked for is the thing this check exists to catch.
 MIN_TARGETS_FULL=280        # test targets that ran (passed or failed) with //...
-MIN_CASES_FULL=5103         # test cases that ran, from the test.xml of every shard
+MIN_CASES_FULL=5109         # test cases that ran, from the test.xml of every shard
 MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
 MIN_TARGETS_QUICK=77        # same, for --quick
 MIN_CASES_QUICK=2002

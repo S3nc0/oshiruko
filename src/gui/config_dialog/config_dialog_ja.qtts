@@ -10,8 +10,8 @@
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>When Revert, Undo, or an equivalent cancellation occurs immediately after a conversion is confirmed, delete the Mozc and Zenz learning recorded by that confirmation. The standard Backspace key invokes Revert; custom key assignments are respected. CancelLastLearning always cancels the most recent reversible learning, regardless of this setting. Deleting text and restoring preedit are unaffected. On by default.</source>
-        <translation>有効にすると、変換確定直後に Revert（標準キー設定では Backspace）や Undo などの取り消し操作を行った場合、その確定で記録した Mozc・Zenz の学習を削除します。カスタムキー設定では割り当てた操作に従います。「直前の学習だけを取り消す」はこの設定に関係なく、取り消し可能な直前の学習を削除します。文字の削除や未確定状態への復元動作は変わりません。初期値はオンです。</translation>
+        <source>When Revert, Undo, or an equivalent cancellation occurs immediately after a conversion is confirmed, delete what the converter and Zenz learned from that confirmation. The standard Backspace key invokes Revert; custom key assignments are respected. CancelLastLearning always cancels the most recent reversible learning, regardless of this setting. Deleting text and restoring preedit are unaffected. On by default.</source>
+        <translation>有効にすると、変換確定直後に Revert（標準キー設定では Backspace）や Undo などの取り消し操作を行った場合、その確定で記録した変換履歴と Zenz の学習を削除します。カスタムキー設定では割り当てた操作に従います。「直前の学習だけを取り消す」はこの設定に関係なく、取り消し可能な直前の学習を削除します。文字の削除や未確定状態への復元動作は変わりません。初期値はオンです。</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -20,8 +20,8 @@
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>Zenz は入力した読みや文脈に応じて絵文字を生成することがあります。有効にすると、絵文字の追加・変更・削除を伴う Zenz の変換結果を採用せず、通常の Mozc 変換結果を使用します。通常の Mozc の絵文字候補の表示や手動選択には影響しません。初期値はオンです。</source>
-        <translation>Zenz は入力した読みや文脈に応じて絵文字を生成することがあります。有効にすると、絵文字の追加・変更・削除を伴う Zenz の変換結果を採用せず、通常の Mozc 変換結果を使用します。通常の Mozc の絵文字候補の表示や手動選択には影響しません。初期値はオンです。</translation>
+        <source>Zenz は入力した読みや文脈に応じて絵文字を生成することがあります。有効にすると、絵文字の追加・変更・削除を伴う Zenz の変換結果を採用せず、通常の変換結果を使用します。通常の絵文字候補の表示や手動選択には影響しません。初期値はオンです。</source>
+        <translation>Zenz は入力した読みや文脈に応じて絵文字を生成することがあります。有効にすると、絵文字の追加・変更・削除を伴う Zenz の変換結果を採用せず、通常の変換結果を使用します。通常の絵文字候補の表示や手動選択には影響しません。初期値はオンです。</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -286,7 +286,7 @@
     <message>
         <location filename="config_dialog.ui" line="364"/>
         <source>Edit user dictionary...</source>
-        <translation>ユーザ辞書の編集...</translation>
+        <translation>ユーザー辞書の編集...</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="199"/>
@@ -417,7 +417,7 @@
     <message>
         <location filename="config_dialog.ui" line="0"/>
         <source>Configure and manage Zenz learning under [Advanced] -&gt; [Zenz Learning].</source>
-        <translation>※Zenz学習は、〔入力補助〕→〔Zenz 学習〕で設定・管理できます。</translation>
+        <translation>※Zenz 学習は、〔入力補助〕→〔Zenz 学習〕で設定・管理できます。</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -437,7 +437,7 @@
     <message>
         <location filename="config_dialog.ui" line="1134"/>
         <source>Temporarily disable conversion personalization (including Zenz learning), history-based suggestions and user dictionary</source>
-        <translation>一時的に学習機能(Zenz学習含む)、入力履歴からのサジェスト機能、ユーザ辞書機能を無効にする</translation>
+        <translation>一時的に学習機能(Zenz 学習含む)、入力履歴からのサジェスト機能、ユーザー辞書機能を無効にする</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="1175"/>
@@ -577,13 +577,13 @@
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>Zenz 補正結果が返るまでライブ変換結果（Mozc）を表示しない</source>
-        <translation>Zenz 補正結果が返るまでライブ変換結果（Mozc）を表示しない</translation>
+        <source>Zenz 補正結果が返るまで通常のライブ変換結果を表示しない</source>
+        <translation>Zenz 補正結果が返るまで通常のライブ変換結果を表示しない</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>Zenz 補正が実行される場合、補正結果が確定するまで通常の Mozc ライブ変換結果を表示しません。Zenz が採用されなかった場合は Mozc 結果を表示します。</source>
-        <translation>Zenz 補正が実行される場合、補正結果が確定するまで通常の Mozc ライブ変換結果を表示しません。Zenz が採用されなかった場合は Mozc 結果を表示します。</translation>
+        <source>Zenz 補正が実行される場合、補正結果が確定するまで通常のライブ変換結果を表示しません。Zenz の補正が採用されなかった場合は通常の変換結果を表示します。</source>
+        <translation>Zenz 補正が実行される場合、補正結果が確定するまで通常のライブ変換結果を表示しません。Zenz の補正が採用されなかった場合は通常の変換結果を表示します。</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -592,8 +592,8 @@
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>「通常のライブ変換結果を表示しない」が有効な場合、Zenz 補正要求の送信後、この時間以内に結果が返らなければ、その回の Zenz 補正を中止して通常の Mozc ライブ変換結果を表示します。</source>
-        <translation>「通常のライブ変換結果を表示しない」が有効な場合、Zenz 補正要求の送信後、この時間以内に結果が返らなければ、その回の Zenz 補正を中止して通常の Mozc ライブ変換結果を表示します。</translation>
+        <source>「通常のライブ変換結果を表示しない」が有効な場合、Zenz 補正要求の送信後、この時間以内に結果が返らなければ、その回の Zenz 補正を中止して通常のライブ変換結果を表示します。</source>
+        <translation>「通常のライブ変換結果を表示しない」が有効な場合、Zenz 補正要求の送信後、この時間以内に結果が返らなければ、その回の Zenz 補正を中止して通常のライブ変換結果を表示します。</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -642,13 +642,13 @@
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>例: Mozc、Rust、会計、法律。空欄なら送信しません。</source>
-        <translation>例: Mozc、Rust、会計、法律。空欄なら送信しません。</translation>
+        <source>例: Rust、会計、法律。空欄なら送信しません。</source>
+        <translation>例: Rust、会計、法律。空欄なら送信しません。</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>例: Mozc</source>
-        <translation>例: Mozc</translation>
+        <source>例: Rust</source>
+        <translation>例: Rust</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -732,8 +732,8 @@
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
-        <source>同じ読み・同じ文脈クラス・同じ Zenz 補正について、拒否回数と拒否割合の両方が設定値以上になった場合に表示を抑制します。自動ブロック中も Zenz の内部生成と最終確定との比較を続け、一致が増えて拒否割合が下がれば自動解除します。通常の Mozc 候補から削除する機能ではありません。</source>
-        <translation>同じ読み・同じ文脈クラス・同じ Zenz 補正について、拒否回数と拒否割合の両方が設定値以上になった場合に表示を抑制します。自動ブロック中も Zenz の内部生成と最終確定との比較を続け、一致が増えて拒否割合が下がれば自動解除します。通常の Mozc 候補から削除する機能ではありません。</translation>
+        <source>同じ読み・同じ文脈クラス・同じ Zenz 補正について、拒否回数と拒否割合の両方が設定値以上になった場合に表示を抑制します。自動ブロック中も Zenz の内部生成と最終確定との比較を続け、一致が増えて拒否割合が下がれば自動解除します。通常の候補を削除する機能ではありません。</source>
+        <translation>同じ読み・同じ文脈クラス・同じ Zenz 補正について、拒否回数と拒否割合の両方が設定値以上になった場合に表示を抑制します。自動ブロック中も Zenz の内部生成と最終確定との比較を続け、一致が増えて拒否割合が下がれば自動解除します。通常の候補を削除する機能ではありません。</translation>
     </message>
     <message>
         <location filename="config_dialog.ui" line="0"/>
@@ -825,6 +825,56 @@
         <source>Could not open the dictionary cost inspector.</source>
         <translation>辞書コスト検索を起動できませんでした。</translation>
     </message>
+    <message>
+        <location filename="config_dialog.ui" line="0"/>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Thin (100)</source>
+        <translation>極細 (100)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Extra Light (200)</source>
+        <translation>特細 (200)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Light (300)</source>
+        <translation>細字 (300)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Regular (400)</source>
+        <translation>標準 (400)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Medium (500)</source>
+        <translation>中字 (500)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>SemiBold (600)</source>
+        <translation>中太 (600)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Bold (700)</source>
+        <translation>太字 (700)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Extra Bold (800)</source>
+        <translation>特太 (800)</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Black (900)</source>
+        <translation>極太 (900)</translation>
+    </message>
 </context>
 <context>
     <name>GenericTableEditorDialog</name>
@@ -907,6 +957,11 @@
         <location filename="character_form_editor.cc" line="63"/>
         <source>Alphabets</source>
         <translation>アルファベット</translation>
+    </message>
+    <message>
+        <location filename="roman_table_editor.cc" line="0"/>
+        <source>Shows this row&apos;s output while you are still typing. If the next keys match another rule, the text is updated.</source>
+        <translation>まだ入力途中でも、この行の出力を先に表示します。続きの入力で別の規則に一致した場合は表示が更新されます。</translation>
     </message>
 </context>
 <context>
@@ -1072,7 +1127,7 @@
     </message>
     <message>
         <source>Standard Oshiruko rules</source>
-        <translation>Oshiruko標準の入力規則</translation>
+        <translation>Oshiruko 標準の入力規則</translation>
     </message>
     <message>
         <source>Custom rules: not updated automatically</source>
@@ -1080,11 +1135,11 @@
     </message>
     <message>
         <source>Personal preset: remains unchanged when Oshiruko is updated</source>
-        <translation>個人プリセット：Oshiruko更新時も維持</translation>
+        <translation>個人プリセット：Oshiruko 更新時も維持</translation>
     </message>
     <message>
         <source>Bundled preset: follows Oshiruko updates unless edited</source>
-        <translation>内蔵プリセット：編集するまでOshirukoの更新に追従</translation>
+        <translation>内蔵プリセット：編集するまでOshiruko の更新に追従</translation>
     </message>
     <message>
         <source>Current: %1 — %2</source>
@@ -1245,11 +1300,6 @@
         <translation>カスタム</translation>
     </message>
     <message>
-        <location filename="config_dialog.cc" line="74"/>
-        <source>[ProductName] Preferences</source>
-        <translation>[ProductName] 環境設定</translation>
-    </message>
-    <message>
         <location filename="config_dialog.cc" line="131"/>
         <source>ATOK</source>
         <translation></translation>
@@ -1305,12 +1355,12 @@
     <message>
         <location filename="config_dialog.cc" line="153"/>
         <source>1 -- 9</source>
-        <translation></translation>
+        <translation>1–9</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="154"/>
         <source>A -- L</source>
-        <translation></translation>
+        <translation>A–L</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="156"/>
@@ -1390,8 +1440,8 @@
     <message>
         <location filename="config_dialog.cc" line="732"/>
         <location filename="config_dialog.cc" line="754"/>
-        <source>[ProductName] Converter is not running. Settings were not saved.</source>
-        <translation>変換サーバが反応していません。設定の反映に失敗しました。</translation>
+        <source>The %1 converter is not running. Nothing was cleared.</source>
+        <translation>%1 の変換エンジンが起動していないため、削除できませんでした。</translation>
     </message>
     <message>
         <source>Dictionary preloading</source>
@@ -1409,13 +1459,13 @@
     </message>
     <message>
         <location filename="config_dialog.cc" line="718"/>
-        <source>This operation clears Mozc conversion learning, including learning reflected from accepted Zenz results. Input history data and Zenz learning data itself are not cleared. To remove input history data, use &quot;Suggestion&quot; -&gt; &quot;Clear all history&quot;. To manage Zenz learning data, use &quot;Advanced&quot; -&gt; &quot;Zenz Learning&quot;. Do you want to continue?</source>
-        <translation>Mozcの変換学習がリセットされます。Zenzの結果からMozcに反映された変換学習も対象です。入力履歴データとZenz学習データそのものはリセットされません。入力履歴データの削除は「サジェスト→全入力履歴を削除」、Zenz学習データの管理は「入力補助→Zenz 学習」から行えます。実行しますか？</translation>
+        <source>This clears what the converter has learned from your conversions, including what it learned from accepted Zenz results. Input history and Zenz learning data are kept. To remove input history, use Suggest → Clear all history. To manage Zenz learning data, use Advanced → Zenz learning. Do you want to continue?</source>
+        <translation>変換履歴から学習した内容をリセットします。Zenz の結果を確定して学習した内容も対象です。入力履歴と Zenz の学習データはリセットされません。入力履歴の削除は「サジェスト → 全入力履歴を削除」、Zenz の学習データの管理は「入力補助 → Zenz 学習」から行えます。実行しますか？</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="776"/>
-        <source>[ProductName] Converter is not running. Operation was not executed.</source>
-        <translation>[ProductName]コンバーターが起動していません。設定の反映に失敗しました。</translation>
+        <source>%1 Preferences</source>
+        <translation>%1 環境設定</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="742"/>
@@ -1429,8 +1479,8 @@
     </message>
     <message>
         <location filename="config_dialog.cc" line="198"/>
-        <source>  Ok  </source>
-        <translation>  OK  </translation>
+        <source>OK</source>
+        <translation>OK</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="200"/>
@@ -1567,8 +1617,8 @@ The current Windows default IME override will be saved so it can be restored lat
     </message>
     <message>
         <location filename="config_dialog.cc" line="1650"/>
-        <source>Candidate, suggestion, and ruby window appearance</source>
-        <translation>候補・サジェスト・ルビウィンドウの外観</translation>
+        <source>Candidate and ruby window appearance</source>
+        <translation>候補・ルビウィンドウの外観</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="1651"/>
@@ -1577,8 +1627,8 @@ The current Windows default IME override will be saved so it can be restored lat
     </message>
     <message>
         <location filename="config_dialog.cc" line="1652"/>
-        <source>Reset candidate, suggestion, and ruby window appearance to defaults</source>
-        <translation>候補・サジェスト・ルビウィンドウの外観を初期値に戻します</translation>
+        <source>Reset candidate and ruby window appearance to defaults</source>
+        <translation>候補・ルビウィンドウの外観を初期値に戻します</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="1653"/>
@@ -1649,51 +1699,6 @@ The current Windows default IME override will be saved so it can be restored lat
         <location filename="config_dialog.cc" line="2430"/>
         <source>Font weight</source>
         <translation>フォントの太さ</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Thin (100)</source>
-        <translation>極細 (100)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Extra Light (200)</source>
-        <translation>特細 (200)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Light (300)</source>
-        <translation>細字 (300)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Regular (400)</source>
-        <translation>標準 (400)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Medium (500)</source>
-        <translation>中字 (500)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>SemiBold (600)</source>
-        <translation>中太 (600)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Bold (700)</source>
-        <translation>太字 (700)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Extra Bold (800)</source>
-        <translation>特太 (800)</translation>
-    </message>
-    <message>
-        <location filename="config_dialog.cc" line="2430"/>
-        <source>Black (900)</source>
-        <translation>極太 (900)</translation>
     </message>
     <message>
         <location filename="config_dialog.cc" line="1670"/>
@@ -2328,12 +2333,8 @@ These assignments can match the same physical key input. Choose non-overlapping 
         <translation>キャンセル</translation>
     </message>
     <message>
-        <source>Partial match</source>
-        <translation>途中一致表示</translation>
-    </message>
-    <message>
         <source>Double-click a cell to edit its rule.</source>
-        <translation>セルをダブルクリックして入力規則を編集します。</translation>
+        <translation>セルをダブルクリックすると規則を編集できます。</translation>
     </message>
     <message>
         <source>Show a candidate before all input is completed.</source>
@@ -2361,7 +2362,7 @@ These assignments can match the same physical key input. Choose non-overlapping 
     </message>
     <message>
         <source>Uses the Oshiruko standard rules.</source>
-        <translation>Oshiruko標準の規則を使用しています。</translation>
+        <translation>Oshiruko 標準の規則を使用しています。</translation>
     </message>
     <message>
         <source>Custom</source>
@@ -2369,7 +2370,7 @@ These assignments can match the same physical key input. Choose non-overlapping 
     </message>
     <message>
         <source>Personal edits are kept; Oshiruko updates do not replace them.</source>
-        <translation>独自編集した規則は保持され、Oshiruko更新時にも置き換わりません。</translation>
+        <translation>独自編集した規則は保持され、Oshiruko 更新時にも置き換わりません。</translation>
     </message>
     <message>
         <source>Personal preset</source>
@@ -2377,11 +2378,11 @@ These assignments can match the same physical key input. Choose non-overlapping 
     </message>
     <message>
         <source>Saved by you; unchanged by Oshiruko updates.</source>
-        <translation>ユーザー保存版：Oshiruko更新時も規則を維持します。</translation>
+        <translation>ユーザー保存版：Oshiruko 更新時も規則を維持します。</translation>
     </message>
     <message>
         <source>Follows bundled updates until you customize the rules.</source>
-        <translation>内蔵プリセット：規則を編集するまではOshiruko更新に追従します。</translation>
+        <translation>内蔵プリセット：規則を編集するまではOshiruko 更新に追従します。</translation>
     </message>
     <message>
         <source>Selected: %1</source>
@@ -2505,7 +2506,7 @@ These assignments can match the same physical key input. Choose non-overlapping 
     </message>
     <message>
         <source>These presets include their original notices. Changes to a selected preset follow Oshiruko updates unless you edit the table.</source>
-        <translation>各プリセットの出典とライセンスを確認できます。プリセットを編集しない限り、Oshirukoの更新に合わせて定義も更新されます。</translation>
+        <translation>各プリセットの出典とライセンスを確認できます。プリセットを編集しない限り、Oshiruko の更新に合わせて定義も更新されます。</translation>
     </message>
     <message>
         <source>Close</source>
@@ -2585,7 +2586,7 @@ These assignments can match the same physical key input. Choose non-overlapping 
     <message>
         <location filename="roman_table_editor.cc" line="48"/>
         <source>[ProductName] Romaji table editor</source>
-        <translation>[ProductName]ローマ字テーブル設定</translation>
+        <translation>[ProductName] ローマ字テーブル設定</translation>
     </message>
     <message>
         <location filename="roman_table_editor.cc" line="52"/>
@@ -2622,8 +2623,8 @@ These assignments can match the same physical key input. Choose non-overlapping 
     </message>
     <message>
         <location filename="roman_table_editor.cc" line="193"/>
-        <source>Input fields contain capital characters. &quot;Shift-mode-switch&quot; function should be Off with this new mapping.</source>
-        <translation>入力フィールドに大文字のアルファベットが含まれています。新しい設定では「シフトキーによる入力切替」をオフにしてください。</translation>
+        <source>Input fields contain capital characters. &quot;Shift-mode-switch&quot; function is disabled with this new mapping.</source>
+        <translation>入力フィールドに大文字のアルファベットが含まれています。この設定では「シフトキーによる入力切替」は無効になります。</translation>
     </message>
     <message>
         <location filename="roman_table_editor.cc" line="220"/>
@@ -2655,5 +2656,15 @@ These assignments can match the same physical key input. Choose non-overlapping 
       <source>Invalid roman table file encoding.</source>
       <translation>ローマ字テーブルの文字コードが不正です。</translation>
     </message>
-  </context>
+      <message>
+        <location filename="roman_table_editor.cc" line="0"/>
+        <source>Show early</source>
+        <translation>途中一致でも表示</translation>
+    </message>
+    <message>
+        <location filename="roman_table_editor.cc" line="0"/>
+        <source>Shows this row&apos;s output while the keys typed so far could still become a longer rule. If they do, the text is updated.</source>
+        <translation>長い規則の途中一致でも、この行の出力を未変換表示に出します。続きの入力で長い規則に一致した場合は表示が更新されます。</translation>
+    </message>
+</context>
 </TS>

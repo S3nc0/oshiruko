@@ -60,8 +60,10 @@ candidate window, in the order of the table below, with a live preview on top:
 * Two switches: "用例を表示" (the usage panel) and "AI が選んだ候補にラベルを付ける"
   (the AI label and the AI note).
 
-Below it are two tabs, one for the candidate window and one for the ruby
-window: size, font, font weight, shadow and the custom palette. The theme,
+Below it, under the heading "Candidate and ruby window appearance"
+(候補・ルビウィンドウの外観), are two tabs, one for the candidate window and one
+for the ruby window: scale (拡大率, the older size percent that the window size
+multiplies), font, font weight, shadow and the custom palette. The theme,
 corner radius and opacity of the candidate window moved up into the new section
 (the same controls, not a second set). The indicator and conversion-status
 settings are unchanged. The "Reset" button above the tabs also returns this
@@ -90,8 +92,11 @@ one window into the other:
   keeps its space when the list has no shortcut numbers (a suggestion, or a
   conversion without numbers); it is left blank.
 * The footer is drawn in both states with the same height. Its keys follow the
-  state (Tab 選択, Enter 確定 while typing; the conversion keys after Space) and
-  the page count is left blank while typing.
+  state (Tab Select, Enter Commit while typing; Space Next, Enter Commit after
+  Space) and the page count is left blank while typing. The words follow the
+  macOS language, as the rest of the windows and the settings do, in every input
+  mode (English mode too): English, or Japanese (選択, 確定, 次へ) when Japanese
+  comes before English in the preferred languages.
 * The vertical list uses the conversion padding in both states and keeps the
   space of the page count.
 
@@ -174,7 +179,7 @@ Stored in `config1.db` like every other setting.
 | Corner radius | `candidate_window_custom_corner_radius` | 142 | 16 | 4 to 28 |
 | Opacity | `candidate_window_opacity_percent` | 148 | 100 | 70 to 100 |
 | Window size Small, Medium, Large | `oshiruko_window_size` | 5153 | Medium | |
-| Size | `candidate_window_size_percent` | 145 | 100 | 80 to 300 |
+| Scale | `candidate_window_size_percent` | 145 | 100 | 80 to 300 |
 
 The new Oshiruko fields use 5100 to 5199, away from upstream's 1 to 1999. The
 ruby window keeps its own limits (radius 0 to 24, opacity 20 to 100). Values
@@ -208,10 +213,12 @@ labelled "AI" on that row, and an "AI note" box in the usage panel, when
 
 ## Status indicator
 
-The conversion status indicator (Mozc, Zenz, pending, reading) is the macOS
-mode indicator. By default it is a 22 px rounded square in `secondaryContainer`
-with one symbol (`M`, `Z`, `…`, `あ`), in the same light or dark scheme as the
-candidate window. The indicator's own colour fields are used only when
+The conversion status indicator (dictionary, Zenz, pending, reading) is the
+macOS mode indicator. By default it is a 22 px rounded square in
+`secondaryContainer` with one symbol (`D`, `Z`, `…`, `あ`; `辞` instead of `D`
+when the macOS language is Japanese), in the same light or dark scheme as the
+candidate window. The full labels are Dictionary / 辞書, Zenz…, Zenz and
+Reading / 入力中. The indicator's own colour fields are used only when
 `conversion_status_indicator_style.use_custom_colors` is true. The presence of
 the five colour fields does not count: older profiles and older versions of the
 settings dialog wrote them. The dialog turns `use_custom_colors` on when one of
@@ -259,6 +266,9 @@ settings always wins.
 cd src
 bazelisk run --config=oss_macos --macos_cpus=arm64 //renderer:candidate_view_snapshot -- /tmp/oshiruko-snapshots
 ```
+
+An optional second argument, `en` or `ja`, draws the words of the windows (the
+footer keys, the AI note) in that language instead of the macOS language.
 
 This draws the candidate window, the usage panel and the vertical layouts to
 PNG files (light and dark, five seeds, radius 4 and 28, 150 % size, AI label on

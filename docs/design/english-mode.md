@@ -260,7 +260,9 @@ Owner's decision: pressing 英数 twice turns `english_suggestions` on or off. I
   typed word and take places from the end.
 - List not entered: category `SUGGESTION`, no `focused_index`, no numbers. List
   entered: `PREDICTION`, `focused_index`, numbers in `annotation.shortcut`. The
-  footer then shows the existing "Tab 選択, Enter 確定". **The renderer needs no change.**
+  footer then shows "Tab Select, Enter Commit" in the English macOS UI and "Tab 選択,
+  Enter 確定" in the Japanese one: the footer words follow the macOS language (see
+  [the appearance notes](../oshiruko_appearance.md)).
 - **English**: the next-word AI sets `ai_chosen` on its rows. Completions and fixes come
   from a word list and never get it.
 - **Japanese (Zenz)**, built 2026-12-04, fixed after review the same day. A Zenz

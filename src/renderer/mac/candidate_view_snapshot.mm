@@ -49,6 +49,7 @@
 #include "protocol/renderer_style.pb.h"
 #include "renderer/mac/CandidateView.h"
 #include "renderer/mac/InfolistView.h"
+#include "renderer/mac/mac_view_util.h"
 #include "renderer/mac/mac_writing_direction.h"
 #include "renderer/renderer_material_theme.h"
 #include "renderer/renderer_color_theme.h"
@@ -499,10 +500,16 @@ bool RenderSizeSet(WritingDirection direction, const Options &options,
 int RunCandidateViewSnapshot(int argc, char **argv) {
   @autoreleasepool {
     if (argc < 2) {
-      std::fprintf(stderr, "usage: candidate_view_snapshot OUTPUT_DIR\n");
+      std::fprintf(stderr, "usage: candidate_view_snapshot OUTPUT_DIR [en|ja]\n");
       return 2;
     }
     [NSApplication sharedApplication];
+    // The words of the windows (footer, notes) follow the macOS language;
+    // "en" or "ja" draws them in that language instead.
+    if (argc >= 3) {
+      mozc::renderer::mac::MacViewUtil::SetPreferredLanguagesForTesting(
+          @[ [NSString stringWithUTF8String:argv[2]] ]);
+    }
     NSString *dir = [NSString stringWithUTF8String:argv[1]];
     [[NSFileManager defaultManager] createDirectoryAtPath:dir
                               withIntermediateDirectories:YES

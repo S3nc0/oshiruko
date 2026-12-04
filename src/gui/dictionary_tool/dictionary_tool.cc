@@ -64,6 +64,7 @@
 #include "dictionary/user_dictionary_util.h"
 #include "dictionary/user_pos.h"
 #include "gui/base/encoding_util.h"
+#include "gui/base/ui_text.h"
 #include "gui/base/util.h"
 #include "config/external_dictionary_config.h"
 #include "gui/base/external_dictionary_settings_dialog.h"
@@ -386,7 +387,8 @@ DictionaryTool::DictionaryTool(QWidget* parent)
   toolbar_spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   toolbar_->addWidget(toolbar_spacer);
   auto* external_settings_button =
-      new QPushButton(QStringLiteral("外部辞書の設定"), this);
+      new QPushButton(
+      UiText("External Dictionaries", "外部辞書の設定"), this);
   external_settings_button->setFlat(true);
   toolbar_->addWidget(external_settings_button);
   connect(external_settings_button, &QPushButton::clicked, this, [this] {
@@ -394,7 +396,8 @@ DictionaryTool::DictionaryTool(QWidget* parent)
     if (!client_->CheckVersionOrRestartServer() ||
         !client_->GetConfig(&config)) {
       QMessageBox::warning(this, windowTitle(),
-                           QStringLiteral("Oshiruko の設定を取得できませんでした。"));
+                           UiText("Could not read the Oshiruko settings.",
+                                  "Oshiruko の設定を取得できませんでした。"));
       return;
     }
     bool enabled = config.enable_external_dictionary();
@@ -408,7 +411,9 @@ DictionaryTool::DictionaryTool(QWidget* parent)
     if (!client_->CheckVersionOrRestartServer() ||
         !client_->GetConfig(&latest_config)) {
       QMessageBox::warning(this, windowTitle(),
-                           QStringLiteral("現在の設定を再取得できませんでした。保存は行われていません。"));
+                           UiText("Could not read the current settings again. "
+                                  "Nothing was saved.",
+                                  "現在の設定を再取得できませんでした。保存は行われていません。"));
       return;
     }
     bool external_changed =
@@ -440,8 +445,11 @@ DictionaryTool::DictionaryTool(QWidget* parent)
     if (external_changed) {
       QMessageBox::warning(
           this, windowTitle(),
-          QStringLiteral("編集中に外部辞書の設定が更新されました。"
-                         "\n上書きを防ぐため、もう一度開いて設定してください。"));
+          UiText("The external dictionary settings changed while you were "
+                 "editing.\nSo nothing is overwritten, open the dialog again and "
+                 "make your changes there.",
+                 "編集中に外部辞書の設定が更新されました。"
+                 "\n上書きを防ぐため、もう一度開いて設定してください。"));
       return;
     }
     config::Config pending = latest_config;
@@ -453,16 +461,23 @@ DictionaryTool::DictionaryTool(QWidget* parent)
     if (result == commands::Output::CONFIG_UPDATE_CONFLICT) {
       QMessageBox::warning(
           this, windowTitle(),
-          QStringLiteral("編集中に Oshiruko の設定が更新されました。"
-                         "\n上書きを防ぐため、もう一度開いて設定してください。"));
+          UiText("The Oshiruko settings changed while you were editing.\n"
+                 "So nothing is overwritten, open the dialog again and make "
+                 "your changes there.",
+                 "編集中に Oshiruko の設定が更新されました。"
+                 "\n上書きを防ぐため、もう一度開いて設定してください。"));
     } else if (result == commands::Output::CONFIG_UPDATE_UNKNOWN) {
       QMessageBox::warning(
           this, windowTitle(),
-          QStringLiteral("外部辞書の設定の保存結果を確認できませんでした。"
-                         "\nもう一度開いて現在の設定を確認してください。"));
+          UiText("Could not check that the external dictionary settings "
+                 "were saved.\nOpen the dialog again to check the current "
+                 "settings.",
+                 "外部辞書の設定の保存結果を確認できませんでした。"
+                 "\nもう一度開いて現在の設定を確認してください。"));
     } else if (result != commands::Output::CONFIG_UPDATE_SUCCESS) {
       QMessageBox::warning(this, windowTitle(),
-                           QStringLiteral("外部辞書の設定を保存できませんでした。"));
+                           UiText("Could not save the external dictionary settings.",
+                                  "外部辞書の設定を保存できませんでした。"));
     }
   });
 
@@ -884,8 +899,10 @@ void DictionaryTool::ReportImportError(absl::Status status,
   switch (status.raw_code()) {
     case user_dictionary::OK:
       QMessageBox::information(this, window_title_,
-                               tr("%1 entries are imported to %2.")
-                                   .arg(added_entries_size)
+                               (added_entries_size == 1
+                                    ? tr("1 entry was imported to %1.")
+                                    : tr("%1 entries are imported to %2.")
+                                          .arg(added_entries_size))
                                    .arg(dic_name));
       break;
     case user_dictionary::IMPORT_NOT_SUPPORTED:
@@ -1692,9 +1709,12 @@ void DictionaryTool::UpdateUIStatus() {
 
   const DictionaryInfo dic_info = current_dictionary();
   if (dic_info.item != nullptr) {
-    statusbar_message_ = tr("%1: %2 entries")
-                             .arg(dic_info.item->text())
-                             .arg(dic_content_->rowCount());
+    const int count = dic_content_->rowCount();
+    // arg() fills the lowest placeholder first: the name goes in %1.
+    statusbar_message_ =
+        count == 1
+            ? tr("%1: 1 entry").arg(dic_info.item->text())
+            : tr("%1: %2 entries").arg(dic_info.item->text()).arg(count);
   } else {
     statusbar_message_.clear();
   }

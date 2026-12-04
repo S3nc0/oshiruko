@@ -486,13 +486,19 @@ struct FooterHint {
 // footer as the other two, so the window keeps its height when Tab, Space or
 // an arrow key turns it into a prediction or conversion window. Its hints say
 // what the keys do in that state: Tab enters the list, Enter commits.
+// The words follow the macOS language (MacViewUtil::IsJapaneseUi), in every
+// input mode, as the rest of the renderer and the settings do.
 std::vector<FooterHint> FooterHintsFor(mozc::commands::Category category) {
+  using mozc::renderer::mac::MacViewUtil;
+  const char *commit = MacViewUtil::UiText("Commit", "確定");
   switch (category) {
     case mozc::commands::CONVERSION:
-      return {{"Space", "次へ"}, {"Enter", "確定"}};
+      return {{"Space", MacViewUtil::UiText("Next", "次へ")},
+              {"Enter", commit}};
     case mozc::commands::PREDICTION:
     case mozc::commands::SUGGESTION:
-      return {{"Tab", "選択"}, {"Enter", "確定"}};
+      return {{"Tab", MacViewUtil::UiText("Select", "選択")},
+              {"Enter", commit}};
     default:
       return {};
   }
@@ -1654,6 +1660,22 @@ void DrawRightAlignedLabel(const std::string &text,
   command_sender_->SendCommand(command, &output);
 }
 
++ (NSString *)footerHintTextForCategory:(mozc::commands::Category)category {
+  std::string text;
+  for (const FooterHint &hint : FooterHintsFor(category)) {
+    if (!text.empty()) text += " ";
+    text += std::string(hint.key) + " " + hint.label;
+  }
+  return [NSString stringWithUTF8String:text.c_str()];
+}
+
++ (NSString *)pinMenuTitleForPinnedCandidate:(BOOL)pinned {
+  return [NSString
+      stringWithUTF8String:pinned ? MacViewUtil::UiText("Unpin", "固定を解除")
+                                  : MacViewUtil::UiText("Pin to Top",
+                                                        "先頭に固定")];
+}
+
 - (void)rightMouseDown:(NSEvent *)event {
   if (command_sender_ == nullptr ||
       candidate_window_.category() != mozc::commands::CONVERSION) return;
@@ -1671,10 +1693,11 @@ void DrawRightAlignedLabel(const std::string &text,
   if (pinMenuReading_.empty()) return;
   pinMenuWasPinned_ = candidate.pinned();
   NSMenu* menu = [[NSMenu alloc] initWithTitle:@""];
-  NSMenuItem* item = [menu addItemWithTitle:(pinMenuWasPinned_
-                       ? @"固定を解除" : @"先頭に固定")
-                                      action:@selector(togglePinFromContextMenu:)
-                               keyEquivalent:@""];
+  NSMenuItem* item =
+      [menu addItemWithTitle:[CandidateView
+                                 pinMenuTitleForPinnedCandidate:pinMenuWasPinned_]
+                      action:@selector(togglePinFromContextMenu:)
+               keyEquivalent:@""];
   [item setTarget:self];
   [menu popUpMenuPositioningItem:nil atLocation:location inView:self];
 #if !__has_feature(objc_arc)

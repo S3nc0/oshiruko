@@ -79,6 +79,18 @@ class MacViewUtil {
   static void CenterSidewaysHalfWidthKatakana(
       NSMutableAttributedString *vertical_text);
 
+  // True when the renderer's own words (footer hints, the pin menu, the
+  // usage note, the status indicator) are shown in Japanese. Follows the
+  // macOS preferred languages like the settings windows: the first one that
+  // is Japanese or English decides, and anything else shows English.
+  static bool IsJapaneseUi();
+  static bool IsJapaneseUiForLanguages(NSArray<NSString *> *languages);
+  // Returns |english| or |japanese| (both UTF-8) for IsJapaneseUi().
+  static const char *UiText(const char *english, const char *japanese);
+  // Tests only: use |languages| instead of the macOS preferred languages.
+  // nil goes back to the system setting.
+  static void SetPreferredLanguagesForTesting(NSArray<NSString *> *languages);
+
   // Do not allow instantiation
  private:
   MacViewUtil() {}

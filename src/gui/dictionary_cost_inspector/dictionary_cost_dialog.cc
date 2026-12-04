@@ -26,6 +26,7 @@
 #include "absl/time/time.h"
 #include "gui/dictionary_cost_inspector/cost_model.h"
 #include "gui/dictionary_cost_inspector/query_client.h"
+#include "gui/base/ui_text.h"
 #include "protocol/commands.pb.h"
 
 namespace mozc::gui::cost_inspector {
@@ -69,25 +70,40 @@ constexpr int kColumnCount = 7;
 QString ErrorForStatus(QueryStatus status) {
   switch (status) {
     case QueryStatus::kInvalidInput:
-      return QStringLiteral("読みまたは件数指定が無効です。");
+      return UiText("The reading or the number of entries is not valid.",
+                    "読みまたは件数指定が無効です。");
     case QueryStatus::kInvalidTarget:
-      return QStringLiteral("サーバーの実行ファイルパスを確認できません。");
+      return UiText("Could not check the converter's program path.",
+                    "サーバーの実行ファイルパスを確認できません。");
     case QueryStatus::kServerUnavailable:
-      return QStringLiteral("Oshirukoサーバーに接続できません。日本語入力が起動しているか確認してください（検索からサーバーは起動しません）。");
+      return UiText(
+          "Could not reach the Oshiruko converter. Check that the input "
+          "method is running (searching never starts it).",
+          "Oshiruko の変換エンジンに接続できません。日本語入力が起動しているか確認してください（検索から変換エンジンは起動しません）。");
     case QueryStatus::kPeerMismatch:
-      return QStringLiteral("接続先サーバーの実行ファイルまたはプロセスIDが一致しません。安全のため検索を中止しました。");
+      return UiText(
+          "The converter's program or process ID did not match, so the "
+          "search was stopped to be safe.",
+          "接続先の変換エンジンの実行ファイルまたはプロセスIDが一致しません。安全のため検索を中止しました。");
     case QueryStatus::kTransportError:
-      return QStringLiteral("サーバーとの通信に失敗しました。検索内容は保存されていません。");
+      return UiText(
+          "Could not talk to the converter. The search was not saved.",
+          "変換エンジンとの通信に失敗しました。検索内容は保存されていません。");
     case QueryStatus::kMalformedResponse:
-      return QStringLiteral("サーバーからの応答を解釈できません。");
+      return UiText("Could not read the converter's answer.",
+                    "変換エンジンからの応答を解釈できません。");
     case QueryStatus::kServerRejected:
-      return QStringLiteral("サーバーが検索コマンドに対応していないか、検索を拒否しました。サーバーは再起動しません。");
+      return UiText(
+          "The converter does not support this search or refused it. It "
+          "is not restarted.",
+          "変換エンジンが検索コマンドに対応していないか、検索を拒否しました。変換エンジンは再起動しません。");
     case QueryStatus::kUnsupportedPlatform:
-      return QStringLiteral("この環境では読み取り専用検索をまだ利用できません。");
+      return UiText("Read-only search is not available here yet.",
+                    "この環境では読み取り専用検索をまだ利用できません。");
     case QueryStatus::kOk:
       return QString();
   }
-  return QStringLiteral("不明な検索エラーです。");
+  return UiText("Unknown search error.", "不明な検索エラーです。");
 }
 
 QTableWidgetItem* Cell(const QString& text) {
@@ -108,20 +124,24 @@ QTableWidgetItem* NumericCell(qint64 value) {
 
 DictionaryCostDialog::DictionaryCostDialog(QWidget* parent, QueryFn query_fn)
     : QDialog(parent), query_fn_(std::move(query_fn)) {
-  setWindowTitle(QStringLiteral("Oshiruko — 辞書コスト検索（読み取り専用）"));
+  setWindowTitle(UiText("Oshiruko — Dictionary Cost Lookup (read-only)",
+                        "Oshiruko — 辞書コスト検索（読み取り専用）"));
   resize(1050, 560);
   auto* layout = new QVBoxLayout(this);
   auto* controls = new QHBoxLayout;
-  controls->addWidget(new QLabel(QStringLiteral("読み（完全一致）"), this));
+  controls->addWidget(new QLabel(UiText("Reading (exact)", "読み（完全一致）"), this));
   reading_ = new QLineEdit(this);
-  reading_->setPlaceholderText(QStringLiteral("例：はし（表記の自動変換は行いません）"));
+  reading_->setPlaceholderText(
+      UiText("e.g. はし (typed as is, not converted)",
+             "例：はし（表記の自動変換は行いません）"));
   controls->addWidget(reading_, 1);
-  controls->addWidget(new QLabel(QStringLiteral("各辞書の最大件数"), this));
+  controls->addWidget(new QLabel(
+      UiText("Max entries per dictionary", "各辞書の最大件数"), this));
   limit_ = new QSpinBox(this);
   limit_->setRange(1, 256);
   limit_->setValue(128);
   controls->addWidget(limit_);
-  search_ = new QPushButton(QStringLiteral("検索"), this);
+  search_ = new QPushButton(UiText("Search", "検索"), this);
   controls->addWidget(search_);
   layout->addLayout(controls);
 
@@ -130,10 +150,11 @@ DictionaryCostDialog::DictionaryCostDialog(QWidget* parent, QueryFn query_fn)
   layout->addWidget(status_);
   table_ = new QTableWidget(this);
   table_->setColumnCount(kColumnCount);
-  table_->setHorizontalHeaderLabels({QStringLiteral("辞書"), QStringLiteral("読み"),
-                                     QStringLiteral("表記"), QStringLiteral("単語コスト"),
-                                     QStringLiteral("左文脈ID"), QStringLiteral("右文脈ID"),
-                                     QStringLiteral("属性ビット")});
+  table_->setHorizontalHeaderLabels(
+      {UiText("Dictionary", "辞書"), UiText("Reading", "読み"),
+       UiText("Word", "表記"), UiText("Word cost", "単語コスト"),
+       UiText("Left ID", "左文脈ID"), UiText("Right ID", "右文脈ID"),
+       UiText("Attribute bits", "属性ビット")});
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->setSortingEnabled(true);
@@ -141,7 +162,10 @@ DictionaryCostDialog::DictionaryCostDialog(QWidget* parent, QueryFn query_fn)
   table_->horizontalHeader()->setStretchLastSection(true);
   layout->addWidget(table_, 1);
 
-  notice_ = new QLabel(QStringLiteral(
+  notice_ = new QLabel(UiText(
+      "The word cost is not the candidate rank or the total conversion "
+      "score. The IDs are not part-of-speech names. Nothing can be edited "
+      "or saved here.",
       "単語コストは候補順位や総合変換スコアを示しません。接続IDは品詞名ではありません。"
       "編集・保存はできません。"), this);
   notice_->setWordWrap(true);
@@ -149,8 +173,10 @@ DictionaryCostDialog::DictionaryCostDialog(QWidget* parent, QueryFn query_fn)
 
   connect(search_, &QPushButton::clicked, this, [this] { Search(); });
   connect(reading_, &QLineEdit::returnPressed, this, [this] { Search(); });
-  status_->setText(QStringLiteral(
-      "実行中のOshirukoサーバーを検索します。接続できなくてもサーバーの起動・再起動は行いません。"));
+  status_->setText(UiText(
+      "Searches the running Oshiruko converter. It is never started or "
+      "restarted from here.",
+      "実行中の Oshiruko 変換エンジンを検索します。接続できなくても変換エンジンの起動・再起動は行いません。"));
 }
 
 DictionaryCostDialog::~DictionaryCostDialog() {
@@ -164,7 +190,8 @@ DictionaryCostDialog::~DictionaryCostDialog() {
 
 void DictionaryCostDialog::closeEvent(QCloseEvent* event) {
   if (active_ && active_->isRunning()) {
-    status_->setText(QStringLiteral("検索の完了後に閉じられます。"));
+    status_->setText(UiText("The window can be closed when the search is done.",
+                            "検索の完了後に閉じられます。"));
     event->ignore();
     return;
   }
@@ -173,7 +200,8 @@ void DictionaryCostDialog::closeEvent(QCloseEvent* event) {
 
 void DictionaryCostDialog::reject() {
   if (active_ && active_->isRunning()) {
-    status_->setText(QStringLiteral("検索の完了後に閉じられます。"));
+    status_->setText(UiText("The window can be closed when the search is done.",
+                            "検索の完了後に閉じられます。"));
     return;
   }
   QDialog::reject();
@@ -193,11 +221,13 @@ void DictionaryCostDialog::Search() {
   if (QString::fromUtf8(utf8) != source ||
       !ValidReading(bytes, static_cast<uint32_t>(limit_->value()))) {
     table_->setRowCount(0);
-    status_->setText(QStringLiteral("読みを確認してください。UTF-8で1～300バイト、件数上限は1～256です。"));
+    status_->setText(UiText(
+        "Check the reading: 1 to 300 bytes in UTF-8, and 1 to 256 entries.",
+        "読みを確認してください。UTF-8で1～300バイト、件数上限は1～256です。"));
     return;
   }
   table_->setRowCount(0);  // Never display stale data after a new request.
-  status_->setText(QStringLiteral("検索しています…"));
+  status_->setText(UiText("Searching…", "検索しています…"));
   SetBusy(true);
   const uint64_t gen = ++generation_;
   auto* thread = new LookupThread(bytes, static_cast<uint32_t>(limit_->value()),
@@ -230,9 +260,10 @@ void DictionaryCostDialog::FillTable(const LookupThread& thread) {
     const auto& row = rows[i];
     const int r = static_cast<int>(i);
     table_->setItem(r, 0, Cell(row.source == commands::DictionaryCostEntry::SYSTEM
-                                  ? QStringLiteral("システム")
+                                  ? UiText("System", "システム")
                                   : row.source == commands::DictionaryCostEntry::USER
-                                      ? QStringLiteral("ユーザー") : QStringLiteral("不明")));
+                                      ? UiText("User", "ユーザー")
+                                      : UiText("Unknown", "不明")));
     table_->setItem(r, 1, Cell(QString::fromUtf8(row.reading.data(), static_cast<int>(row.reading.size()))));
     table_->setItem(r, 2, Cell(QString::fromUtf8(row.value.data(), static_cast<int>(row.value.size()))));
     table_->setItem(r, 3, NumericCell(row.cost));
@@ -243,16 +274,29 @@ void DictionaryCostDialog::FillTable(const LookupThread& thread) {
   table_->setSortingEnabled(true);
   const bool truncated = result.system_truncated() || result.user_truncated();
   if (rows.empty()) {
-    status_->setText(QStringLiteral("該当する辞書エントリはありません。"));
+    status_->setText(UiText("No dictionary entries found.",
+                            "該当する辞書エントリはありません。"));
   } else {
-    status_->setText(QStringLiteral("%1件の辞書エントリを取得しました（辞書格納順。見出しをクリックするとソート可能）。")
-                         .arg(static_cast<int>(rows.size())));
+    status_->setText(
+        (rows.size() == 1
+             ? UiText("Found 1 dictionary entry (in dictionary order; click "
+                      "a heading to sort).",
+                      "1件の辞書エントリを取得しました（辞書格納順。見出しをクリックするとソート可能）。")
+             : UiText("Found %1 dictionary entries (in dictionary order; "
+                      "click a heading to sort).",
+                      "%1件の辞書エントリを取得しました（辞書格納順。見出しをクリックするとソート可能）。")
+                   .arg(static_cast<int>(rows.size()))));
   }
   if (truncated) {
-    status_->setText(status_->text() + QStringLiteral(
-        " 注意：上限または応答サイズ制限により一部省略されています（システム:%1、ユーザー:%2）。")
-        .arg(result.system_truncated() ? QStringLiteral("省略あり") : QStringLiteral("省略なし"))
-        .arg(result.user_truncated() ? QStringLiteral("省略あり") : QStringLiteral("省略なし")));
+    const QString cut = UiText("cut", "省略あり");
+    const QString complete = UiText("complete", "省略なし");
+    status_->setText(
+        status_->text() +
+        UiText(" Note: some entries were left out because of the entry or "
+               "size limit (system: %1, user: %2).",
+               " 注意：上限または応答サイズ制限により一部省略されています（システム:%1、ユーザー:%2）。")
+            .arg(result.system_truncated() ? cut : complete)
+            .arg(result.user_truncated() ? cut : complete));
   }
 }
 

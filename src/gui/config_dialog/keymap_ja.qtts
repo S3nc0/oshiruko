@@ -9,7 +9,7 @@
     </message>
     <message>
         <source>ZenzConversion</source>
-        <translation>Zenz補正中</translation>
+        <translation>Zenz 補正中</translation>
     </message>
     <message>
         <source>Conversion</source>
@@ -273,27 +273,27 @@
     </message>
     <message>
         <source>RevertZenzToMozc</source>
-        <translation>通常のMozc変換に戻す</translation>
+        <translation>通常の変換に戻す</translation>
     </message>
     <message>
         <source>BlockVisibleZenzCorrection</source>
-        <translation>表示中のZenz補正をブロック</translation>
+        <translation>表示中のZenz 補正をブロック</translation>
     </message>
     <message>
         <source>Return to Mozc conversion must be used alone.</source>
-        <translation>通常のMozc変換に戻す操作は単独で指定してください。</translation>
+        <translation>通常の変換に戻す操作は単独で指定してください。</translation>
     </message>
     <message>
         <source>Return to Mozc conversion or blocking Zenz must be used alone.</source>
-        <translation>通常のMozc変換への復帰とZenzブロックは単独で指定してください。</translation>
+        <translation>通常の変換に戻す操作と Zenz のブロックは単独で指定してください。</translation>
     </message>
     <message>
         <source>ForceZenzLiveCorrection</source>
-        <translation>Zenz補正を未確定文字に対し実行</translation>
+        <translation>Zenz 補正を未確定文字に対し実行</translation>
     </message>
     <message>
         <source>ForceZenzLiveCorrectionWithoutFeedback</source>
-        <translation>Zenz補正を未確定文字に対し実行（フィードバック学習を無視）</translation>
+        <translation>Zenz 補正を未確定文字に対し実行（フィードバック学習を無視）</translation>
     </message>
     <message>
         <source>Delay</source>
@@ -313,7 +313,7 @@
     </message>
     <message>
         <source>Delay cannot be first; manual Zenz correction must be last.</source>
-        <translation>遅延は先頭に置けません。手動Zenz補正は最後に配置してください。</translation>
+        <translation>遅延は先頭に置けません。手動Zenz 補正は最後に配置してください。</translation>
     </message>
 </context>
 </TS>

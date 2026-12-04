@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -14,12 +15,14 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "absl/strings/string_view.h"
 #include "client/client.h"
 #include "client/client_interface.h"
 #include "client/client_mock.h"
 #include "dictionary/user_dictionary_storage.h"
+#include "gui/base/ui_language_check.h"
 #include "gui/base/util.h"
 #include "gui/word_register_dialog/word_register_dialog.h"
 #include "testing/gunit.h"
@@ -180,6 +183,30 @@ TEST_F(WordRegisterDialogTest, LaunchDictionaryToolSuccessClosesDialog) {
   EXPECT_EQ(server_.launch_tool_count, 1);
   EXPECT_EQ(warnings, 0);
   EXPECT_FALSE(dialog.isVisible());
+}
+
+// Every visible string of the dialog is in the UI language. Categories and
+// dictionary names are data and stay as they are.
+TEST_F(WordRegisterDialogTest, EveryVisibleTextIsInTheUiLanguage) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    WordRegisterDialog dialog;
+    ASSERT_TRUE(dialog.IsAvailable());
+    dialog.show();
+    QCoreApplication::processEvents();
+    QStringList data;
+    for (const char* name : {"PartOfSpeechcomboBox", "DictionarycomboBox"}) {
+      auto* combo = dialog.findChild<QComboBox*>(name);
+      ASSERT_NE(combo, nullptr) << name;
+      for (int i = 0; i < combo->count(); ++i) {
+        data << combo->itemText(i);
+      }
+    }
+    EXPECT_EQ(std::vector<std::string>(),
+              FindTextInTheWrongLanguage(&dialog, ui.japanese(), data));
+    dialog.close();
+  }
 }
 
 }  // namespace

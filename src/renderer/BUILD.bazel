@@ -679,7 +679,7 @@ mozc_objc_test(
 
 # Renders the candidate window and the usage panel to PNG files for a visual
 # check, without showing a window:
-#   bazelisk run --config=oss_macos //renderer:candidate_view_snapshot -- DIR
+#   bazelisk run --config=oss_macos //renderer:candidate_view_snapshot -- DIR [en|ja]
 mozc_objc_library(
     name = "candidate_view_snapshot_lib",
     srcs = ["mac/candidate_view_snapshot.mm"],

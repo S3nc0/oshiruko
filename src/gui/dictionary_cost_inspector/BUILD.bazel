@@ -36,6 +36,7 @@ mozc_cc_qt_library(
     deps = [
         ":cost_model",
         ":query_client",
+        "//gui/base:ui_text",
         "//base:system_util",
         "//ipc",
         "//protocol:commands_cc_proto",
@@ -120,6 +121,8 @@ mozc_cc_qt_library(
         ":dialog",
         ":query_client",
         "//gui/base:gui_base",
+        "//gui/base:ui_language_check",
+        "//gui/base:ui_text",
         "//testing:gunit_main",
         "@com_google_absl//absl/strings:string_view",
         "@com_google_absl//absl/time",

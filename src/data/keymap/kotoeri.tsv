@@ -15,7 +15,6 @@ Composition	Ctrl k	DisplayAsFullKatakana
 Composition	Ctrl l	DisplayAsFullAlphanumeric
 Composition	Ctrl Left	MoveCursorToBeginning
 Composition	Ctrl m	Commit
-Composition	Ctrl m	Commit
 Composition	Ctrl Right	MoveCursorToEnd
 Composition	Delete	Delete
 Composition	Eisu	ToggleAlphanumericMode

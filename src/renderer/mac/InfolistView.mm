@@ -62,8 +62,11 @@ namespace {
 
 constexpr CGFloat kVerticalCoreTextSafety = 4.0;
 
-// Shown in the usage panel when the AI chose the word.
-constexpr const char *kUsageAiNote = "AI が文脈から選んだ候補です";
+// Shown in the usage panel when the AI chose the word, in the macOS language.
+const char *UsageAiNote() {
+  return mozc::renderer::mac::MacViewUtil::UiText(
+      "Chosen by AI from the context", "AI が文脈から選んだ候補です");
+}
 
 NSDictionary *VerticalFrameAttributes() {
   return @{
@@ -553,6 +556,10 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
 @end
 
 @implementation InfolistView
+
++ (NSString *)aiNoteText {
+  return [NSString stringWithUTF8String:UsageAiNote()];
+}
 #pragma mark initialization
 
 - (id)initWithFrame:(NSRect)frame {
@@ -701,7 +708,7 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
   const CGFloat note_pad =
       mozc::renderer::ScaleMaterialMetric(metrics.usage_note_padding, percent);
   NSAttributedString *note_string =
-      ai_note ? string_of(kUsageAiNote, note_style) : nil;
+      ai_note ? string_of(UsageAiNote(), note_style) : nil;
   CGFloat note_height = 0.0;
   if (note_string != nil) {
     note_height = std::ceil([note_string
@@ -934,7 +941,7 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
     VerticalTextMeasurement note_measurement;
     if ([self usageHasAiNote:i]) {
       if (note_string == nil) {
-        note_string = MakeVerticalAttributedString(kUsageAiNote, note_style);
+        note_string = MakeVerticalAttributedString(UsageAiNote(), note_style);
       }
       note_measurement = MeasureVerticalWrappedAttributedString(
           note_string, std::max(1, description_height - note_pad * 2));
