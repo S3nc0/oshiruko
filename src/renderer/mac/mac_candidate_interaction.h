@@ -54,6 +54,12 @@ bool ContainsPassiveSuggestionCandidateIdentity(
     const commands::CandidateWindow& candidate_window,
     const PassiveSuggestionCandidateIdentity& identity);
 
+// True if the focused candidate is one of the listed rows and has a usage
+// entry. The focused index may point outside the listed rows (a malformed
+// or stale command); that is false, never an out-of-range access.
+bool FocusedCandidateHasUsage(
+    const commands::CandidateWindow& candidate_window);
+
 }  // namespace mozc::renderer::mac
 
 #endif  // MOZC_RENDERER_MAC_MAC_CANDIDATE_INTERACTION_H_

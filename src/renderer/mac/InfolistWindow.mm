@@ -50,6 +50,9 @@ using mozc::commands::SessionCommand;
 - (InfolistWindowTimerHandler*)initWithInfolistWindow:
     (mozc::renderer::mac::InfolistWindow*)infolist_window;
 - (void)onTimer:(NSTimer*)timer;
+// Called by the window's destructor: a timer that still holds this handler
+// must not call into the destroyed window.
+- (void)detachInfolistWindow;
 @end
 
 @implementation InfolistWindowTimerHandler
@@ -64,6 +67,9 @@ using mozc::commands::SessionCommand;
     infolist_window_->onTimer(timer);
   }
 }
+- (void)detachInfolistWindow {
+  infolist_window_ = nullptr;
+}
 @end
 
 namespace mozc {
@@ -75,7 +81,13 @@ InfolistWindow::InfolistWindow()
   timer_handler_ = [[InfolistWindowTimerHandler alloc] initWithInfolistWindow:this];
 }
 
-InfolistWindow::~InfolistWindow() {}
+InfolistWindow::~InfolistWindow() {
+  // The run loop keeps a pending timer, and the timer keeps its handler,
+  // alive after this window is gone.
+  [lasttimer_ invalidate];
+  lasttimer_ = nil;
+  [timer_handler_ detachInfolistWindow];
+}
 
 void InfolistWindow::SetSendCommandInterface(client::SendCommandInterface* send_command_interface) {
   command_sender_ = send_command_interface;

@@ -75,4 +75,20 @@ bool ContainsPassiveSuggestionCandidateIdentity(
   return false;
 }
 
+bool FocusedCandidateHasUsage(
+    const commands::CandidateWindow& candidate_window) {
+  if (!candidate_window.has_focused_index() ||
+      candidate_window.candidate_size() == 0) {
+    return false;
+  }
+  const int64_t focused_row =
+      static_cast<int64_t>(candidate_window.focused_index()) -
+      static_cast<int64_t>(candidate_window.candidate(0).index());
+  if (focused_row < 0 || focused_row >= candidate_window.candidate_size()) {
+    return false;
+  }
+  return candidate_window.candidate(static_cast<int>(focused_row))
+      .has_information_id();
+}
+
 }  // namespace mozc::renderer::mac

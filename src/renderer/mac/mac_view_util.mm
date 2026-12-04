@@ -30,8 +30,11 @@
 #include "renderer/mac/mac_view_util.h"
 
 #include <algorithm>
+#include <string>
 
+#include "absl/strings/string_view.h"
 #include "base/coordinates.h"
+#include "base/strings/unicode.h"
 #include "protocol/renderer_style.pb.h"
 
 namespace {
@@ -199,6 +202,16 @@ NSAttributedString *MacViewUtil::ToNSAttributedString(
     const std::string &str,
     const RendererStyle::TextStyle &style) {
   NSString *nsstr = [NSString stringWithUTF8String:str.c_str()];
+  if (nsstr == nil) {
+    // Not valid UTF-8. -[NSAttributedString initWithString:] throws on nil,
+    // which would end the renderer; show U+FFFD for the broken bytes instead.
+    const std::string repaired = strings::Utf32ToUtf8(
+        strings::Utf8ToUtf32(absl::string_view(str.c_str())));
+    nsstr = [NSString stringWithUTF8String:repaired.c_str()];
+    if (nsstr == nil) {
+      nsstr = @"";
+    }
+  }
   NSFont *font = CreateFontForStyle(style);
 
   NSMutableDictionary *attributes =

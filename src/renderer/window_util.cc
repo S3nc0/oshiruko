@@ -547,6 +547,10 @@ Rect WindowUtil::GetWindowRectForInfolistWindow(const Size& window_size,
   } else {
     infolist_pos.y = candidate_rect.Top();
   }
+  // When it fits on neither side, or is taller than the working area, keep
+  // its left and top edges on the screen rather than moving them off it.
+  infolist_pos.x = std::max(infolist_pos.x, working_area.Left());
+  infolist_pos.y = std::max(infolist_pos.y, working_area.Top());
   return Rect(infolist_pos, window_size);
 }
 

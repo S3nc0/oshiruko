@@ -34,6 +34,7 @@ load(
     "mozc_cc_test",
     "mozc_macos_application",
     "mozc_objc_library",
+    "mozc_objc_test",
     "mozc_select",
 )
 load(
@@ -619,6 +620,7 @@ mozc_objc_library(
         "//base:coordinates",
         "//base:util",
         "//base/mac:mac_util",
+        "//base/strings:unicode",
         "//client:client_interface",
         "//config:config_handler",
         "//mac:common",
@@ -629,6 +631,22 @@ mozc_objc_library(
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:str_format",
         "@com_google_absl//absl/synchronization",
+    ],
+)
+
+# Needs a login session with a window server: creates real Cocoa panels.
+mozc_objc_test(
+    name = "mac_renderer_windows_test",
+    size = "small",
+    srcs = ["mac/mac_renderer_windows_test.mm"],
+    sdk_frameworks = ["Cocoa"],
+    deps = [
+        ":mozc_renderer_lib_macos",
+        "//base:system_util",
+        "//protocol:candidate_window_cc_proto",
+        "//protocol:commands_cc_proto",
+        "//protocol:renderer_cc_proto",
+        "//testing:gunit_main_objc",
     ],
 )
 

@@ -105,9 +105,11 @@ NSScreen *GetNearestScreen(const mozc::Rect &rect) {
   return [NSScreen mainScreen];
 }
 
+// The area windows may use on that display: its visible frame, which leaves
+// out the menu bar (and the notch) and the Dock.
 mozc::Rect GetNearestDisplayRect(const mozc::Rect &rect) {
   NSScreen *screen = GetNearestScreen(rect);
-  return screen != nil ? RectInMozcCoord([screen frame])
+  return screen != nil ? RectInMozcCoord([screen visibleFrame])
                        : mozc::Rect(0, 0, 0, 0);
 }
 
@@ -321,15 +323,10 @@ bool CandidateController::ExecCommand(const RendererCommand &command) {
 
   if (infolist_visible && !cascading_visible) {
     const commands::CandidateWindow &candidate_window = command_.output().candidate_window();
-    if (candidate_window.has_focused_index() && candidate_window.candidate_size() > 0) {
-      const int focused_row =
-          candidate_window.focused_index() - candidate_window.candidate(0).index();
-      if (candidate_window.candidate_size() >= focused_row &&
-          candidate_window.candidate(focused_row).has_information_id()) {
-        infolist_window_->DelayShow(candidate_window.usages().delay());
-      } else {
-        infolist_window_->DelayHide(kHideWindowDelay);
-      }
+    // The focused index can point outside the listed rows; that row has no
+    // usage to show.
+    if (FocusedCandidateHasUsage(candidate_window)) {
+      infolist_window_->DelayShow(candidate_window.usages().delay());
     } else {
       infolist_window_->DelayHide(kHideWindowDelay);
     }
