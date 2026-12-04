@@ -730,6 +730,7 @@ mozc_cc_test(
         "//protocol:commands_cc_proto",
         "//protocol:config_cc_proto",
         "//testing:gunit_main",
+        "//testing:log_capture",
         "//testing:mozctest",
         "@com_google_absl//absl/strings",
     ],
@@ -813,9 +814,13 @@ mozc_cc_library(
     name = "command_log",
     srcs = ["command_log.cc"],
     hdrs = ["command_log.h"],
-    visibility = ["//client:__pkg__"],
+    visibility = [
+        "//client:__pkg__",
+        "//renderer:__subpackages__",
+    ],
     deps = [
         "//protocol:commands_cc_proto",
+        "//protocol:renderer_cc_proto",
         "@com_google_absl//absl/strings",
     ],
 )
@@ -828,6 +833,7 @@ mozc_cc_test(
         ":command_log",
         "//protocol:commands_cc_proto",
         "//protocol:config_cc_proto",
+        "//protocol:renderer_cc_proto",
         "//testing:gunit_main",
         "@com_google_absl//absl/strings",
     ],
@@ -1348,6 +1354,7 @@ mozc_cc_test(
         "//protocol:commands_cc_proto",
         "//protocol:config_cc_proto",
         "//testing:gunit_main",
+        "//testing:log_capture",
         "//testing:mozctest",
         "@com_google_absl//absl/flags:flag",
         "@com_google_absl//absl/flags:reflection",

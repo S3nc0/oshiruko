@@ -37,12 +37,17 @@
 #include <string>
 
 #include "protocol/commands.pb.h"
+#include "protocol/renderer_command.pb.h"
 
 namespace mozc {
 
 std::string DescribeInputForLog(const commands::Input& input);
 std::string DescribeOutputForLog(const commands::Output& output);
 std::string DescribeCommandForLog(const commands::Command& command);
+// For the candidate window process: the output inside holds the preedit and
+// the candidates, so only flags are printed.
+std::string DescribeRendererCommandForLog(
+    const commands::RendererCommand& command);
 
 }  // namespace mozc
 

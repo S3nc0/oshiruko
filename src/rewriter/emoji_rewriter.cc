@@ -244,7 +244,8 @@ bool EmojiRewriter::RewriteCandidates(Segments* segments) const {
 
     const auto range = LookUpToken(reading);
     if (range.empty()) {
-      MOZC_VLOG(2) << "Token not found: " << reading;
+      // Oshiruko: no typed text in logs, sizes only.
+      MOZC_VLOG(2) << "Token not found, reading bytes: " << reading.size();
       continue;
     }
 

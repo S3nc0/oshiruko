@@ -268,8 +268,9 @@ bool Converter::StartPrediction(const ConversionRequest& request,
     // Prediction can fail for keys like "12". Even in such cases, rewriters
     // (e.g., number and variant rewriters) can populate some candidates.
     // Therefore, this is not an error.
-    MOZC_VLOG(1) << "PredictForRequest failed for key: "
-                 << segments->segment(0).key();
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(1) << "PredictForRequest failed, key chars: "
+                 << Util::CharsLen(segments->segment(0).key());
   }
   ApplyPostProcessing(request, segments);
   return IsValidSegments(request, *segments);
@@ -1645,7 +1646,9 @@ void Converter::ApplyConversion(Segments* segments,
     // Conversion can fail for keys like "12". Even in such cases, rewriters
     // (e.g., number and variant rewriters) can populate some candidates.
     // Therefore, this is not an error.
-    MOZC_VLOG(1) << "Convert failed for key: " << segments->segment(0).key();
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(1) << "Convert failed, key chars: "
+                 << Util::CharsLen(segments->segment(0).key());
   }
 
   MaybeApplyPredictionToConversion(request, segments);
@@ -1984,9 +1987,10 @@ void Converter::CompletePosIds(Candidate* candidate) const {
       }
     }
   }
+  // Oshiruko: no typed text in logs, sizes only.
   MOZC_DVLOG(2) << "Cannot set lid/rid. use default value. "
-                << "key: " << candidate->key << ", "
-                << "value: " << candidate->value << ", "
+                << "key chars: " << Util::CharsLen(candidate->key) << ", "
+                << "value chars: " << Util::CharsLen(candidate->value) << ", "
                 << "lid: " << candidate->lid << ", "
                 << "rid: " << candidate->rid;
 }
@@ -2095,13 +2099,17 @@ std::optional<std::string> Converter::GetReading(absl::string_view text,
                                                  bool multi_segment) const {
   Segments segments;
   if (!StartReverseConversion(&segments, text)) {
-    LOG(ERROR) << "Reverse conversion failed to get the reading of " << text;
+    // Oshiruko: no typed text in logs, sizes only.
+    LOG(ERROR) << "Reverse conversion failed to get the reading, chars: "
+               << Util::CharsLen(text);
     return std::nullopt;
   }
 
   if (segments.conversion_segments_size() == 0 ||
       (!multi_segment && segments.conversion_segments_size() > 1)) {
-    LOG(ERROR) << "Reverse conversion returned an invalid result for " << text;
+    // Oshiruko: no typed text in logs, sizes only.
+    LOG(ERROR) << "Reverse conversion returned an invalid result, chars: "
+               << Util::CharsLen(text);
     return std::nullopt;
   }
 
@@ -2134,13 +2142,17 @@ void Converter::PopulateReadingOfCommittedCandidateIfMissing(
   }
 
   if (cand->content_value.empty()) {
-    LOG(ERROR) << "Content value is empty: " << *cand;
+    // Oshiruko: no typed text in logs, sizes only.
+    LOG(ERROR) << "Content value is empty, value chars: "
+               << Util::CharsLen(cand->value);
     return;
   }
 
   const absl::string_view functional_value = cand->functional_value();
   if (Util::GetScriptType(functional_value) != Util::HIRAGANA) {
-    LOG(ERROR) << "The functional value is not hiragana: " << *cand;
+    // Oshiruko: no typed text in logs, sizes only.
+    LOG(ERROR) << "The functional value is not hiragana, value chars: "
+               << Util::CharsLen(cand->value);
     return;
   }
   if (std::optional<std::string> content_key = GetReading(cand->content_value);

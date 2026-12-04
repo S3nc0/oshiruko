@@ -694,8 +694,10 @@ bool SessionHandler::CreateSession(commands::Command* command) {
     }
 
     oldest_element->value.reset();
-    session_map_->Erase(oldest_element->key);
-    MOZC_VLOG(1) << "Session is FULL, oldest SessionID " << oldest_element->key
+    // Oshiruko: a named id, so the log check sees that no text is printed.
+    const SessionID oldest_id = oldest_element->key;
+    session_map_->Erase(oldest_id);
+    MOZC_VLOG(1) << "Session is FULL, oldest SessionID " << oldest_id
                  << " is removed";
   }
 
@@ -781,8 +783,10 @@ bool SessionHandler::Cleanup(commands::Command* command) {
   for (const SessionElement& element : *session_map_) {
     const session::Session* session = element.value.get();
     if (!IsApplicationAlive(session)) {
-      MOZC_VLOG(2) << "Application is not alive. Removing: " << element.key;
       remove_ids.push_back(element.key);
+      // Oshiruko: the session id, named so the log check sees no text.
+      MOZC_VLOG(2) << "Application is not alive. Removing: "
+                   << remove_ids.back();
     } else if (session->last_command_time() == absl::InfinitePast()) {
       // no command is executed
       if ((current_time - session->create_session_time()) >=

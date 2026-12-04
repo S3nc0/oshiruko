@@ -817,7 +817,9 @@ void AsyncUserDictionaryImporter::StartImportLoop() {
           GetUserDictionary(storage, import_data->name);
 
       if (!user_dictionary) {
-        LOG(ERROR) << "Cannot find/create dictionary: " << import_data->name;
+        // Oshiruko: no dictionary names in logs, sizes only.
+        LOG(ERROR) << "Cannot find/create dictionary, name bytes: "
+                   << import_data->name.size();
         continue;
       }
 

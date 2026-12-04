@@ -195,7 +195,8 @@ const UsageRewriter::UsageDictItem* UsageRewriter::LookupUsage(
 
 bool UsageRewriter::Rewrite(const ConversionRequest& request,
                             Segments* segments) const {
-  MOZC_VLOG(2) << segments->DebugString();
+  // Oshiruko: no typed text in logs; DebugString() holds the conversion.
+  MOZC_VLOG(2) << "Rewrite, segments: " << segments->segments_size();
 
   const config::Config& config = request.config();
   // Default value of use_local_usage_dictionary() is true.
@@ -260,12 +261,9 @@ bool UsageRewriter::Rewrite(const ConversionRequest& request,
             string_array_[token->meaning_index].data(),
             string_array_[token->meaning_index].size());
 
-        MOZC_VLOG(2) << i << ":" << j << ":" << candidate->content_key << ":"
-                     << candidate->content_value << ":"
-                     << string_array_[token->key_index] << ":"
-                     << string_array_[token->value_index] << ":"
-                     << token->conjugation_id << ":"
-                     << string_array_[token->meaning_index];
+        // Oshiruko: no typed text in logs, sizes only.
+        MOZC_VLOG(2) << i << ":" << j << ": usage added, conjugation "
+                     << token->conjugation_id;
         modified = true;
       }
     }

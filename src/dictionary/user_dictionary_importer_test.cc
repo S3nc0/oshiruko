@@ -34,6 +34,7 @@
 #include <string>
 #include <vector>
 
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "dictionary/user_dictionary_storage.h"
@@ -41,6 +42,7 @@
 #include "protocol/user_dictionary_storage.pb.h"
 #include "testing/gmock.h"
 #include "testing/gunit.h"
+#include "testing/log_capture.h"
 
 namespace mozc {
 namespace user_dictionary {
@@ -127,6 +129,23 @@ TEST(UserDictionaryImporter, ImportFromNormalTextTest) {
             user_dictionary::UserDictionary::PLACE_NAME);
   EXPECT_EQ(user_dic.entries(4).comment(), "");
   EXPECT_EQ(user_dic.entries(4).locale(), "en");
+}
+
+// Oshiruko: importing logs no word of the dictionary, also at --v=2 and for
+// a line whose part of speech is not known.
+TEST(UserDictionaryImporter, LogsHoldNoDictionaryText) {
+  constexpr absl::string_view kInput =
+      "qzxjvreading\tqzxjvword\t名詞\tqzxjvcomment\n"
+      "qzxjvreading2\tqzxjvword2\tqzxjvpos\n";
+  testing::ScopedLogCapture logs(/*verbose_level=*/2);
+  StringTextLineIterator iter(kInput);
+  user_dictionary::UserDictionary user_dic;
+  ImportFromTextLineIterator(MOZC, &iter, &user_dic).IgnoreError();
+  EXPECT_EQ(user_dic.entries_size(), 1);
+  const std::string logged = logs.text();
+  EXPECT_TRUE(absl::StrContains(logged, "Importing a line, bytes")) << logged;
+  EXPECT_TRUE(absl::StrContains(logged, "Invalid POS is passed")) << logged;
+  EXPECT_FALSE(absl::StrContains(logged, "qzxjv")) << logged;
 }
 
 TEST(UserDictionaryImporter, ImportFromGboardTextTest) {

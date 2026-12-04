@@ -490,8 +490,9 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
   std::string window_name, window_owner;
   if (mozc::MacUtil::GetFrontmostWindowNameAndOwner(&window_name, &window_owner)) {
-    DLOG(INFO) << "frontmost window name: \"" << window_name << "\" " << "owner: \"" << window_owner
-               << "\"";
+    // Oshiruko: window titles can name documents; sizes only.
+    DLOG(INFO) << "frontmost window name bytes: " << window_name.size()
+               << " owner bytes: " << window_owner.size();
     suppressSuggestion_ = mozc::MacUtil::IsSuppressSuggestionWindow(window_name, window_owner);
   }
 
@@ -834,10 +835,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     return;
   }
 
-  // English mode output holds the typed word; it must not reach a log.
-  if (mode_ != mozc::commands::ENGLISH && output->mode() != mozc::commands::ENGLISH) {
-    DLOG(INFO) << output->Utf8DebugString();
-  }
+  // Oshiruko: no typed text in logs. The debug build used to log the whole
+  // output here (preedit, candidates, result).
   if (output->has_url()) {
     NSString *url = [NSString stringWithUTF8String:output->url().c_str()];
     [self openLink:[NSURL URLWithString:url]];
@@ -1318,8 +1317,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     }
 
   } @catch (NSException *exception) {
-    LOG(ERROR) << "Exception from [" << clientBundle_ << "] " << [[exception name] UTF8String]
-               << "," << [[exception reason] UTF8String];
+    // Oshiruko: the reason can quote app text; the name only.
+    LOG(ERROR) << "Exception from [" << clientBundle_ << "] " << [[exception name] UTF8String];
   }
 
   mozcRenderer_->ExecCommand(rendererCommand_);
@@ -1384,7 +1383,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   NSString *precedingString = [[client attributedSubstringFromRange:precedingRange] string];
   if (precedingString) {
     context->set_preceding_text([precedingString UTF8String]);
-    DLOG(INFO) << "preceding_text: \"" << context->preceding_text() << "\"";
+    // Oshiruko: no typed text in logs; the text before the cursor is not logged.
   }
   return true;
 }
@@ -1453,7 +1452,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
         } @catch (NSException *exception) {
           LOG(ERROR)
               << "Exception while acquiring Zenz preceding context from ["
-              << clientBundle_ << "]: " << [[exception reason] UTF8String];
+              // Oshiruko: the reason can quote app text; the name only.
+              << clientBundle_ << "]: " << [[exception name] UTF8String];
           succeeded = false;
         }
       }
@@ -1484,7 +1484,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
       } @catch (NSException *exception) {
         LOG(ERROR)
             << "Exception while acquiring Zenz following context from ["
-            << clientBundle_ << "]: " << [[exception reason] UTF8String];
+            // Oshiruko: the reason can quote app text; the name only.
+            << clientBundle_ << "]: " << [[exception name] UTF8String];
         succeeded = false;
       }
     }

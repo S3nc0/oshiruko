@@ -481,6 +481,7 @@ mozc_cc_test(
         ":user_dictionary_util",
         "//protocol:user_dictionary_storage_cc_proto",
         "//testing:gunit_main",
+        "//testing:log_capture",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:string_view",
     ],

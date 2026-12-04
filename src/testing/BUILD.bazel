@@ -118,6 +118,22 @@ mozc_cc_library(
 )
 
 mozc_cc_library(
+    name = "log_capture",
+    testonly = True,
+    hdrs = ["log_capture.h"],
+    deps = [
+        "@com_google_absl//absl/base:core_headers",
+        "@com_google_absl//absl/flags:flag",
+        "@com_google_absl//absl/log:flags",
+        "@com_google_absl//absl/log:log_entry",
+        "@com_google_absl//absl/log:log_sink",
+        "@com_google_absl//absl/log:log_sink_registry",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/synchronization",
+    ],
+)
+
+mozc_cc_library(
     name = "test_peer",
     hdrs = ["test_peer.h"],
 )

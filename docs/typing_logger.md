@@ -92,6 +92,40 @@ file in place, and deletes nothing if `typing_log` is a symbolic link or belongs
 to another user. The other clear buttons (input history, Zenz learning) do not
 touch the log.
 
+## Logs
+
+No program log carries typed text, at any level: not the normal error and
+warning lines, and not the verbose lines you get with `--v=1` or `--v=2`. This
+holds whether the typing log is on or off, in both Japanese and English mode,
+and with history learning on.
+
+- The converter process, the client and the candidate window log a short
+  summary of each command instead of the whole command: its type, which parts
+  are present (preedit, candidates, result), the mode and the error code
+  (`src/session/command_log.h`).
+- Converter, prediction, learning and rewriter lines print sizes, counts and
+  ids, never readings, candidates or segments.
+- Importing a user dictionary logs line sizes, never its words, readings, parts
+  of speech or comments, and dictionary names are not logged either. Keymap and
+  romaji table lines, window titles and the reason text of app errors are not
+  logged.
+- `tools/check_log_privacy.py` scans every log line in `src/` (LOG, VLOG,
+  `MOZC_VLOG`, the `ABSL_` forms, `NSLog`, `os_log` and the others) and fails
+  when one prints a key, value, candidate, segment, preedit, surrounding text, a
+  window title, a dictionary name or a whole command. Its allow-list holds only
+  lines that cannot run in the app: build tools that run while the package is
+  built, and developer and test tools that are not in it. It runs in
+  `tools/run_regression.sh`, also with `--quick`.
+- Tests at `--v=2` look for the typed text in everything that was logged:
+  `VerboseLogsHoldNoTypedText` in `//session:session_handler_input_flow_test`
+  (Japanese typing, conversion, prediction, undo and history learning),
+  `//session:session_english_test` (English typing, completion and learned
+  words), `//renderer:renderer_server_test` (the candidate window client and
+  server) and `//dictionary:user_dictionary_importer_test`.
+
+Tests, Windows and Linux-only code are not covered by these checks; none of it
+is in the macOS package.
+
 ## Limits
 
 - An ASCII word inside a longer Japanese conversion is saved, such as a password
@@ -133,4 +167,5 @@ python3 tools/ai/log_to_pairs.py \
 the `TypingLogFlowTest` cases of `//session:session_handler_input_flow_test`
 (from key presses to the file), and
 `python3 -m unittest tools.ai.tests.test_typing_log_format` (the script reads
-what the logger writes). They use temporary profiles and made-up text.
+what the logger writes). `tools/check_log_privacy.py` and its self-test
+`tools/tests/test_check_log_privacy.py` check the program logs (see Logs). They use temporary profiles and made-up text.

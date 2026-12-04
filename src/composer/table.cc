@@ -393,7 +393,8 @@ const Entry* absl_nullable Table::AddRuleWithAttributes(
   const std::string input = special_key_map_.Register(escaped_input);
   const std::string pending = special_key_map_.Register(escaped_pending);
   if (IsLoopingEntry(input, pending)) {
-    LOG(WARNING) << "Entry " << input << " " << output << " " << pending
+    // Oshiruko: no text from input or settings in logs, sizes only.
+    LOG(WARNING) << "Entry of input bytes " << input.size()
                  << " is removed, since the rule is looping";
     return nullptr;
   }
@@ -490,7 +491,8 @@ bool Table::LoadFromStream(std::istream* is) {
       AddRule(rules[0], rules[1], "");
     } else {
       if (line[0] != '#') {
-        LOG(ERROR) << "Format error: " << line;
+        // Oshiruko: no text from input or settings in logs, sizes only.
+        LOG(ERROR) << "Format error, bytes: " << line.size();
       }
       continue;
     }

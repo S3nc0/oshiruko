@@ -34,6 +34,7 @@
 #include "absl/strings/match.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
+#include "protocol/renderer_command.pb.h"
 #include "testing/gunit.h"
 
 namespace mozc {
@@ -77,6 +78,20 @@ TEST(CommandLogTest, HoldsNoTypedTextOrKey) {
             "input type=SEND_KEY id=42 command=SUBMIT key=(hidden) output "
             "consumed=1 result=1 preedit=1 candidates=1 mode=ENGLISH "
             "error=SESSION_SUCCESS");
+}
+
+TEST(CommandLogTest, RendererCommandHoldsNoText) {
+  commands::RendererCommand renderer;
+  renderer.set_type(commands::RendererCommand::UPDATE);
+  renderer.set_visible(true);
+  *renderer.mutable_output() = MakeCommand().output();
+  renderer.mutable_output()->mutable_candidate_window()
+      ->mutable_usages()->add_information()->set_title("qzxjvusage");
+  const std::string line = DescribeRendererCommandForLog(renderer);
+  EXPECT_FALSE(absl::StrContains(line, "qzxjv")) << line;
+  EXPECT_EQ(line,
+            "renderer type=UPDATE visible=1 output consumed=1 result=1 "
+            "preedit=1 candidates=1 mode=ENGLISH error=SESSION_SUCCESS");
 }
 
 TEST(CommandLogTest, HidesConfig) {

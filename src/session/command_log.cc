@@ -33,6 +33,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "protocol/commands.pb.h"
+#include "protocol/renderer_command.pb.h"
 
 namespace mozc {
 
@@ -66,6 +67,15 @@ std::string DescribeOutputForLog(const commands::Output& output) {
 std::string DescribeCommandForLog(const commands::Command& command) {
   return absl::StrCat(DescribeInputForLog(command.input()), " ",
                       DescribeOutputForLog(command.output()));
+}
+
+std::string DescribeRendererCommandForLog(
+    const commands::RendererCommand& command) {
+  return absl::StrCat(
+      "renderer type=",
+      commands::RendererCommand::CommandType_Name(command.type()),
+      " visible=", command.visible(), " ",
+      DescribeOutputForLog(command.output()));
 }
 
 }  // namespace mozc

@@ -410,7 +410,8 @@ void Segments::InitForConvert(absl::string_view key) {
   segment->set_key(key);
   segment->set_segment_type(Segment::FREE);
 
-  MOZC_VLOG(2) << DebugString();
+  // Oshiruko: no typed text in logs; DebugString() holds the key.
+  MOZC_VLOG(2) << "InitForConvert, key chars: " << Util::CharsLen(key);
 }
 
 void Segments::InitForCommit(absl::string_view key, absl::string_view value) {

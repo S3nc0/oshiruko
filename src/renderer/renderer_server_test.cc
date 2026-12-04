@@ -34,18 +34,22 @@
 #include <string>
 
 #include "absl/log/log.h"
+#include "absl/strings/match.h"
 #include "absl/strings/string_view.h"
 #include "absl/time/clock.h"
 #include "absl/time/time.h"
 #include "config/config_handler.h"
 #include "ipc/ipc.h"
 #include "ipc/ipc_test_util.h"
+#include "protocol/candidate_window.pb.h"
+#include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "protocol/renderer_command.pb.h"
 #include "renderer/renderer_client.h"
 #include "renderer/renderer_interface.h"
 #include "renderer/renderer_style_handler.h"
 #include "testing/gunit.h"
+#include "testing/log_capture.h"
 #include "testing/mozctest.h"
 
 namespace mozc {
@@ -351,6 +355,53 @@ TEST_F(RendererServerTest, IPCTest) {
 
   // Gracefully shutdown the server.
   renderer.Shutdown();
+  client->ExecCommand(command);
+  server->Wait();
+}
+
+// Oshiruko: at --v=2 the client and the server log a summary of each command,
+// never the preedit, candidates or usage text it carries.
+TEST_F(RendererServerTest, VerboseLogsHoldNoTypedText) {
+  mozc::IPCClientFactoryOnMemory on_memory_client_factory;
+  auto server = std::make_unique<TestRendererServer>();
+  TestRenderer renderer;
+  server->SetRendererInterface(&renderer);
+#ifdef __APPLE__
+  server->SetMachPortManager(on_memory_client_factory.OnMemoryPortManager());
+#endif  // __APPLE__
+  server->StartServer();
+  absl::SleepFor(absl::Seconds(1));
+
+  DummyRendererLauncher launcher;
+  std::unique_ptr<RendererClient> client = RendererClient::CreateForTesting(
+      server->GetServiceName(), &on_memory_client_factory, &launcher,
+      RendererClient::RendererPathCheckMode::DISABLED);
+
+  commands::RendererCommand command;
+  command.set_type(commands::RendererCommand::UPDATE);
+  command.set_visible(true);
+  commands::Output* output = command.mutable_output();
+  output->mutable_preedit()->add_segment()->set_value("qzxjvpreedit");
+  output->mutable_result()->set_value("qzxjvresult");
+  commands::CandidateWindow* window = output->mutable_candidate_window();
+  window->add_candidate()->set_value("qzxjvcandidate");
+  window->mutable_usages()->add_information()->set_title("qzxjvusage");
+  {
+    testing::ScopedLogCapture logs(/*verbose_level=*/2);
+    client->ExecCommand(command);
+    EXPECT_EQ(renderer.counter(), 1);
+    const std::string logged = logs.text();
+    EXPECT_TRUE(absl::StrContains(logged, "Sending: renderer type=UPDATE"))
+        << logged;
+    EXPECT_TRUE(absl::StrContains(logged, "\nrenderer type=UPDATE") ||
+                absl::StartsWith(logged, "renderer type=UPDATE"))
+        << logged;
+    EXPECT_FALSE(absl::StrContains(logged, "qzxjv")) << logged;
+  }
+
+  renderer.Shutdown();
+  command.Clear();
+  command.set_type(commands::RendererCommand::NOOP);
   client->ExecCommand(command);
   server->Wait();
 }

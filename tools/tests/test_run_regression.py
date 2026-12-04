@@ -392,10 +392,12 @@ class ScriptTest(unittest.TestCase):
             "tools/dictionary/tests/test_convert_nico_pixiv_pos.py",
             "tools/dictionary/tests/test_pin_dictionary_inputs.py",
             "tools/dictionary/tests/test_oshiruko_ut.py",
+            "tools/tests/test_check_log_privacy.py",
         ):
             (repo / rel).write_text(ok_test)
         for rel in (
             "tools/check_macos_offline_source.py",
+            "tools/check_log_privacy.py",
             "src/mac/preflight_mozkey_release_test.py",
             "src/mac/test_postflight_mozkey_oss_filter.py",
         ):

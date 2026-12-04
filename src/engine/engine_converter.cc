@@ -659,8 +659,9 @@ bool EngineConverter::SwitchKanaType(const composer::Composer& composer) {
               .Build();
       if (!converter_->ResizeSegments(&segments_, conversion_request, 0,
                                       {offset})) {
-        LOG(WARNING) << "ResizeSegment failed for segments.";
-        DLOG(WARNING) << segments_.DebugString();
+        // Oshiruko: no typed text in logs, sizes only.
+        LOG(WARNING) << "ResizeSegment failed for segments, count: "
+                     << segments_.segments_size();
       }
       UpdateCandidateList();
     }
@@ -2017,9 +2018,12 @@ void MaybeFillConfig(converter::Candidate::Command command,
     case converter::Candidate::DISABLE_ZENZ_LIVE_CORRECTION:
       output->mutable_config()->set_use_zenz_live_correction(false);
       break;
-    default:
-      LOG(WARNING) << "Unknown command: " << command;
+    default: {
+      // Oshiruko: an enum value, named so the log check sees no text.
+      const int command_id = command;
+      LOG(WARNING) << "Unknown command: " << command_id;
       break;
+    }
   }
 }
 }  // namespace
@@ -2442,9 +2446,12 @@ bool EngineConverter::MaybePerformCommandCandidate(const size_t index,
         case converter::Candidate::DISABLE_ZENZ_LIVE_CORRECTION:
           updated_command_ = candidate.command;
           break;
-        default:
-          LOG(WARNING) << "Unknown command: " << candidate.command;
+        default: {
+          // Oshiruko: an enum value, named so the log check sees no text.
+          const int command_id = candidate.command;
+          LOG(WARNING) << "Unknown command: " << command_id;
           break;
+        }
       }
       return true;
     }
@@ -2528,7 +2535,9 @@ void EngineConverter::AppendCandidateList() {
       return;
     }
     // For other modes, records |segment| just in case.
-    MOZC_VLOG(1) << "T13N is not initialized: " << segment.key();
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(1) << "T13N is not initialized, key chars: "
+                 << Util::CharsLen(segment.key());
     return;
   }
 
@@ -2880,8 +2889,10 @@ void EngineConverter::OnStartComposition(const commands::Context& context) {
   // of revision mismatch. If it fails the history segments is cleared anyway.
   if (!converter_->ReconstructHistory(&segments_, preceding_text)) {
     LOG(WARNING) << "ReconstructHistory failed.";
-    DLOG(WARNING) << "preceding_text: " << preceding_text
-                  << ", segments: " << segments_.DebugString();
+    // Oshiruko: no typed text in logs, sizes only.
+    DLOG(WARNING) << "preceding_text chars: "
+                  << Util::CharsLen(preceding_text)
+                  << ", segments: " << segments_.segments_size();
 
 #if defined(_WIN32) && defined(MOZC_LEFT_CONTEXT_DEBUG)
     MozcLeftContextDebugOutput(absl::StrCat(

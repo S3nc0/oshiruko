@@ -226,7 +226,8 @@ bool KeyParser::ParseKeyVector(const absl::Span<const std::string> keys,
       key_event->set_special_key(*special_key);
       continue;
     }
-    LOG(ERROR) << "Unknown key: " << key;
+    // Oshiruko: no text from input or settings in logs, sizes only.
+    LOG(ERROR) << "Unknown key, bytes: " << key.size();
     return false;
   }
 

@@ -224,7 +224,8 @@ bool IPCPathManager::SavePathName() {
     return false;
   }
 
-  MOZC_VLOG(1) << "ServerIPCKey: " << ipc_path_info_.key();
+  // Oshiruko: no channel key in logs, sizes only.
+  MOZC_VLOG(1) << "ServerIPCKey bytes: " << ipc_path_info_.key().size();
 
   last_modified_ = GetIPCFileTimeStamp();
   return true;
@@ -538,7 +539,8 @@ bool IPCPathManager::LoadPathNameInternal() {
     return false;
   }
 
-  MOZC_VLOG(1) << "ClientIPCKey: " << ipc_path_info_.key();
+  // Oshiruko: no channel key in logs, sizes only.
+  MOZC_VLOG(1) << "ClientIPCKey bytes: " << ipc_path_info_.key().size();
   MOZC_VLOG(1) << "ProtocolVersion: " << ipc_path_info_.protocol_version();
 
   last_modified_ = GetIPCFileTimeStamp();

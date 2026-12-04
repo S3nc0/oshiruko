@@ -124,7 +124,8 @@ bool ConvertEntry(const RawEntry& from, UserDictionary::Entry* to) {
   // Search for mapping for the given POS.
   const auto it = pos_map.find(pos);
   if (it == pos_map.end()) {
-    LOG(WARNING) << "Invalid POS is passed: " << from.pos;
+    // Oshiruko: no user dictionary text in logs, sizes only.
+    LOG(WARNING) << "Invalid POS is passed, bytes: " << from.pos.size();
     return false;
   }
 
@@ -296,7 +297,8 @@ bool TextInputIterator::Next(RawEntry* entry) {
       continue;
     }
 
-    MOZC_VLOG(2) << line;
+    // Oshiruko: no user dictionary text in logs, sizes only.
+    MOZC_VLOG(2) << "Importing a line, bytes: " << line.size();
 
     std::vector<std::string> values;
     switch (ime_type_) {

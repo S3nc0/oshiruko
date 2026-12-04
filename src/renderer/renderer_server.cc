@@ -49,6 +49,7 @@
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "protocol/renderer_command.pb.h"
+#include "session/command_log.h"
 #include "renderer/renderer_interface.h"
 #include "renderer/pin_callback_token.h"
 #include "renderer/renderer_style_config.h"
@@ -227,7 +228,8 @@ bool RendererServer::ExecCommandInternal(
     return false;
   }
 
-  MOZC_VLOG(2) << command;
+  // Oshiruko: no typed text in logs; the command holds preedit and candidates.
+  MOZC_VLOG(2) << DescribeRendererCommandForLog(command);
 
   // Check process info if update mode
   if (command.type() == commands::RendererCommand::UPDATE) {

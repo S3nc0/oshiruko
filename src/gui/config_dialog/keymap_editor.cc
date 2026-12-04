@@ -202,7 +202,8 @@ class KeyMapEditorDialog::KeyMapValidator {
 
   bool IsVisibleCommand(const absl::string_view command) {
     if (invisible_commands_.contains(command)) {
-      MOZC_VLOG(3) << "invisible command: " << command;
+      // Oshiruko: no text from input or settings in logs, sizes only.
+      MOZC_VLOG(3) << "invisible command, bytes: " << command.size();
       return false;
     }
     return true;
@@ -532,7 +533,8 @@ bool KeyMapEditorDialog::Update() {
     const std::string &status = status_it->second;
 
     if (!validator_->IsVisibleCommandSequence(command)) {
-      LOG(ERROR) << "Unsupported command sequence: " << command;
+      // Oshiruko: no text from input or settings in logs, sizes only.
+      LOG(ERROR) << "Unsupported command sequence, bytes: " << command.size();
       continue;
     }
 
