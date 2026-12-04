@@ -127,8 +127,9 @@ TEST_F(RendererStyleConfigTest, CornerRadiusIsClampedTo4Through28) {
   config.set_suggest_window_custom_corner_radius(100);
   Apply(config);
   EXPECT_EQ(4u, CandidateRadius());
-  EXPECT_EQ(28u, RendererStyleHandler::GetCandidateWindowCornerRadius(
-                     Type::kSuggestion));
+  // The suggestion window has the candidate window's radius.
+  EXPECT_EQ(4u, RendererStyleHandler::GetCandidateWindowCornerRadius(
+                    Type::kSuggestion));
 
   config.set_candidate_window_custom_corner_radius(4);
   Apply(config);
@@ -162,9 +163,9 @@ TEST_F(RendererStyleConfigTest, OpacityIsClampedTo70Through100) {
   EXPECT_EQ(70u, RendererStyleHandler::GetCandidateWindowEffectStyle(
                      Type::kCandidate)
                      .opacity_percent);
-  EXPECT_EQ(100u, RendererStyleHandler::GetCandidateWindowEffectStyle(
-                      Type::kSuggestion)
-                      .opacity_percent);
+  EXPECT_EQ(70u, RendererStyleHandler::GetCandidateWindowEffectStyle(
+                     Type::kSuggestion)
+                     .opacity_percent);
 
   config.set_candidate_window_opacity_percent(85);
   Apply(config);
@@ -245,7 +246,7 @@ TEST_F(RendererStyleConfigTest, SettingsPreviewMatchesTheRenderedStyle) {
     Apply(config, c.system);
     const RendererStyle drawn = CandidateStyle();
     const CandidateWindowLook look =
-        BuildCandidateWindowLook(config, c.system, /*suggestion=*/false);
+        BuildCandidateWindowLook(config, c.system);
     EXPECT_EQ(drawn.SerializeAsString(), look.style.SerializeAsString());
     EXPECT_EQ(CandidateRadius(), look.corner_radius);
     EXPECT_EQ(RendererStyleHandler::GetCandidateWindowEffectStyle(
@@ -256,24 +257,134 @@ TEST_F(RendererStyleConfigTest, SettingsPreviewMatchesTheRenderedStyle) {
   }
 }
 
-TEST_F(RendererStyleConfigTest, SettingsPreviewOfTheSuggestionWindow) {
-  config::Config config;
-  config.set_candidate_window_color_theme(
+// The window shown while typing (suggestions and predictions, Japanese and
+// English) is drawn exactly like the conversion window, for every theme and
+// for custom values, whatever older versions stored in suggest_window_*.
+TEST_F(RendererStyleConfigTest, TheSuggestionWindowIsDrawnLikeTheConversionWindow) {
+  struct Case {
+    config::Config::RendererWindowColorTheme theme;
+    config::Config::OshirukoThemeSeed seed;
+    SystemColorTheme system;
+  };
+  const Case cases[] = {
+      {config::Config::RENDERER_WINDOW_COLOR_AUTO,
+       config::Config::OSHIRUKO_SEED_GREEN, SystemColorTheme::kLight},
+      {config::Config::RENDERER_WINDOW_COLOR_AUTO,
+       config::Config::OSHIRUKO_SEED_TEAL, SystemColorTheme::kDark},
+      {config::Config::RENDERER_WINDOW_COLOR_LIGHT,
+       config::Config::OSHIRUKO_SEED_BLUE, SystemColorTheme::kDark},
+      {config::Config::RENDERER_WINDOW_COLOR_DARK,
+       config::Config::OSHIRUKO_SEED_PURPLE, SystemColorTheme::kLight},
+      {config::Config::RENDERER_WINDOW_COLOR_CUSTOM,
+       config::Config::OSHIRUKO_SEED_ORANGE, SystemColorTheme::kLight},
+  };
+  for (const bool custom_values : {false, true}) {
+    for (const bool stale_suggestion_fields : {false, true}) {
+      for (const Case& c : cases) {
+        SCOPED_TRACE(::testing::Message()
+                     << "theme " << c.theme << " seed " << c.seed
+                     << " custom values " << custom_values
+                     << " stale suggestion fields " << stale_suggestion_fields);
+        config::Config config;
+        config.set_candidate_window_color_theme(c.theme);
+        config.set_oshiruko_theme_seed(c.seed);
+        if (custom_values) {
+          config.set_candidate_window_custom_corner_radius(24);
+          config.set_candidate_window_opacity_percent(80);
+          config.set_candidate_window_size_percent(120);
+          config.set_candidate_window_font_weight(700);
+          config.set_candidate_window_font_name("Helvetica");
+          config.set_candidate_window_shadow_size(12);
+          config.set_candidate_window_shadow_opacity_percent(40);
+          config.set_candidate_window_shadow_angle_degrees(180);
+          config.set_candidate_window_shadow_distance(9);
+          config.set_oshiruko_show_ai_label(false);
+          config.set_oshiruko_show_usage_panel(false);
+          config.mutable_candidate_window_custom_color_palette()
+              ->set_background_color(0x204060);
+        }
+        if (stale_suggestion_fields) {
+          config.set_suggest_window_color_theme(
+              config::Config::RENDERER_WINDOW_COLOR_LIGHT);
+          config.mutable_suggest_window_custom_color_palette()
+              ->set_background_color(0xff0000);
+          config.set_suggest_window_custom_corner_radius(5);
+          config.set_suggest_window_opacity_percent(71);
+          config.set_suggest_window_size_percent(150);
+          config.set_suggest_window_font_weight(100);
+          config.set_suggest_window_font_name("Courier");
+          config.set_suggest_window_shadow_size(0);
+          config.set_suggest_window_shadow_opacity_percent(99);
+          config.set_suggest_window_shadow_angle_degrees(0);
+          config.set_suggest_window_shadow_distance(40);
+        }
+        Apply(config, c.system);
+        RendererStyle suggestion;
+        ASSERT_TRUE(RendererStyleHandler::GetRendererStyleForWindowType(
+            Type::kSuggestion, &suggestion));
+        EXPECT_EQ(CandidateStyle().SerializeAsString(),
+                  suggestion.SerializeAsString());
+        EXPECT_EQ(CandidateRadius(),
+                  RendererStyleHandler::GetCandidateWindowCornerRadius(
+                      Type::kSuggestion));
+        const auto candidate_effect =
+            RendererStyleHandler::GetCandidateWindowEffectStyle(
+                Type::kCandidate);
+        const auto suggestion_effect =
+            RendererStyleHandler::GetCandidateWindowEffectStyle(
+                Type::kSuggestion);
+        EXPECT_EQ(candidate_effect.opacity_percent,
+                  suggestion_effect.opacity_percent);
+        EXPECT_EQ(candidate_effect.shadow.size, suggestion_effect.shadow.size);
+        EXPECT_EQ(candidate_effect.shadow.opacity_percent,
+                  suggestion_effect.shadow.opacity_percent);
+        EXPECT_EQ(candidate_effect.shadow.angle_degrees,
+                  suggestion_effect.shadow.angle_degrees);
+        EXPECT_EQ(candidate_effect.shadow.distance,
+                  suggestion_effect.shadow.distance);
+        // And the settings preview shows exactly that.
+        const CandidateWindowLook look =
+            BuildCandidateWindowLook(config, c.system);
+        EXPECT_EQ(look.style.SerializeAsString(),
+                  suggestion.SerializeAsString());
+        EXPECT_EQ(look.corner_radius, CandidateRadius());
+        EXPECT_EQ(look.opacity_percent, suggestion_effect.opacity_percent);
+        if (custom_values) {
+          EXPECT_EQ(24u, CandidateRadius());
+          EXPECT_EQ(80u, suggestion_effect.opacity_percent);
+          EXPECT_EQ(12u, suggestion_effect.shadow.size);
+          EXPECT_FALSE(suggestion.show_ai_label());
+        }
+      }
+    }
+  }
+}
+
+// What older versions stored for the suggestion window changes nothing.
+TEST_F(RendererStyleConfigTest, OldSuggestionFieldsHaveNoEffect) {
+  config::Config plain;
+  plain.set_candidate_window_color_theme(
       config::Config::RENDERER_WINDOW_COLOR_DARK);
-  config.set_suggest_window_color_theme(
+  Apply(plain);
+  const RendererStyle plain_style = CandidateStyle();
+
+  config::Config stale = plain;
+  stale.set_suggest_window_color_theme(
       config::Config::RENDERER_WINDOW_COLOR_FOLLOW_CANDIDATE);
-  config.set_suggest_window_custom_corner_radius(100);
-  config.set_suggest_window_opacity_percent(10);
-  const CandidateWindowLook look =
-      BuildCandidateWindowLook(config, SystemColorTheme::kLight, true);
-  EXPECT_TRUE(look.dark);
-  EXPECT_EQ(28u, look.corner_radius);
-  EXPECT_EQ(70u, look.opacity_percent);
-  Apply(config);
+  stale.set_suggest_window_custom_corner_radius(100);
+  stale.set_suggest_window_opacity_percent(10);
+  stale.set_suggest_window_size_percent(200);
+  Apply(stale);
   RendererStyle suggestion;
-  EXPECT_TRUE(RendererStyleHandler::GetRendererStyleForWindowType(
+  ASSERT_TRUE(RendererStyleHandler::GetRendererStyleForWindowType(
       Type::kSuggestion, &suggestion));
-  EXPECT_EQ(suggestion.SerializeAsString(), look.style.SerializeAsString());
+  EXPECT_EQ(plain_style.SerializeAsString(), CandidateStyle().SerializeAsString());
+  EXPECT_EQ(plain_style.SerializeAsString(), suggestion.SerializeAsString());
+  EXPECT_EQ(16u, RendererStyleHandler::GetCandidateWindowCornerRadius(
+                     Type::kSuggestion));
+  EXPECT_EQ(100u, RendererStyleHandler::GetCandidateWindowEffectStyle(
+                      Type::kSuggestion)
+                      .opacity_percent);
 }
 
 TEST_F(RendererStyleConfigTest, SettingsPreviewDoesNotNeedTheStoredConfig) {
@@ -284,7 +395,7 @@ TEST_F(RendererStyleConfigTest, SettingsPreviewDoesNotNeedTheStoredConfig) {
   config::Config pending;
   pending.set_oshiruko_theme_seed(config::Config::OSHIRUKO_SEED_ORANGE);
   const CandidateWindowLook look =
-      BuildCandidateWindowLook(pending, SystemColorTheme::kLight, false);
+      BuildCandidateWindowLook(pending, SystemColorTheme::kLight);
   EXPECT_EQ(0x8f4e00u, Rgb(look.style.primary_color()));
 }
 

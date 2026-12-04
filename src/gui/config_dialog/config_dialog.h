@@ -160,6 +160,8 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
   bool initial_ime_hot_key_disabled_;
   bool initial_startup_enabled_;
   bool suppress_apply_button_update_;
+  // Set while eventFilter() forwards a wheel gesture to a scroll area.
+  bool forwarding_wheel_event_ = false;
   int initial_preedit_method_;
   bool initial_use_keyboard_to_change_preedit_method_;
   bool initial_use_mode_indicator_;
