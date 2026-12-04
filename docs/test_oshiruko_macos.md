@@ -38,10 +38,15 @@ default `${OSHIRUKO_BUILD_TOOLS_DIR:-$HOME/ime/build-tools}/venv-ai`), and
    (`//gui/config_dialog:config_dialog_appearance_test`,
    `//gui/dictionary_tool:dictionary_tool_test`,
    `//gui/dictionary_cost_inspector:dictionary_cost_dialog_test`,
-   `//gui/about_dialog:about_dialog_test`, and
-   `//gui/word_register_dialog:word_register_dialog_test`), which open the
+   `//gui/about_dialog:about_dialog_test`,
+   `//gui/word_register_dialog:word_register_dialog_test` and
+   `//gui/base:gui_util_test`), which open the
    dialogs on Qt's offscreen platform (no window appears) with fake clients and
-   temporary profiles. The settings test binary also runs
+   temporary profiles. `gui_util_test` checks the colours every Oshiruko window
+   gets from `GuiUtil::InitQt` when it is not the active window: given the
+   palette of Qt's macOS theme in Light and Dark Mode, text keeps the active
+   colours (a closed drop-down box stays readable), and active windows are
+   unchanged. The settings test binary also runs
    `editor_delegates_test.cc`, which drives the keymap editor and the
    Fullwidth/Halfwidth table with Qt-level mouse and key events (never native
    key events): the drop-down, key and command-sequence delegates, and Apply

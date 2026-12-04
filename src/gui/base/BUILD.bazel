@@ -27,6 +27,7 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load(
     "//:build_defs.bzl",
     "MOZC_TAGS",
@@ -40,6 +41,7 @@ load(
     "mozc_qt_moc",
     "mozc_qt_rcc",
 )
+load("//:config.bzl", "MACOS_BUNDLE_ID_PREFIX", "MACOS_MIN_OS_VER")
 load("//bazel/win32:build_defs.bzl", "features_gdi")
 
 package(default_visibility = ["//gui:__subpackages__"])
@@ -232,4 +234,47 @@ mozc_cc_qt_library(
             "@com_microsoft_wil//:wil",
         ],
     ),
+)
+
+# Tests of GuiUtil::InitQt: the style it installs and the colours it gives
+# windows that are not active. They run on Qt's offscreen platform inside a
+# test app bundle, like the dialog tests.
+mozc_cc_qt_library(
+    name = "gui_util_test_lib",
+    testonly = True,
+    srcs = ["util_test.cc"],
+    tags = ["manual"],
+    deps = [
+        ":gui_base",
+        "//testing:gunit_main",
+    ],
+    alwayslink = True,
+)
+
+macos_application(
+    name = "gui_util_test_macos",
+    testonly = True,
+    additional_contents = {"@qt_mac//:libqoffscreen": "Resources"},
+    app_icons = ["//data/images/mac:product_icon.icns"],
+    bundle_id = MACOS_BUNDLE_ID_PREFIX + ".Tool.GuiUtilTest",
+    bundle_name = "GuiUtilTest",
+    infoplists = ["//gui:mozc_tool_info_plist"],
+    minimum_os_version = MACOS_MIN_OS_VER,
+    resources = ["//gui:qt_conf"],
+    tags = ["manual"],
+    deps = [
+        ":gui_util_test_lib",
+        "@qt_mac//:QtCore_mac",
+        "@qt_mac//:QtGui_mac",
+        "@qt_mac//:QtPrintSupport_mac",
+        "@qt_mac//:QtWidgets_mac",
+    ],
+)
+
+mozc_cc_test(
+    name = "gui_util_test",
+    size = "small",
+    srcs = ["util_test_runner.cc"],
+    data = [":gui_util_test_macos"],
+    target_compatible_with = ["@platforms//os:macos"],
 )

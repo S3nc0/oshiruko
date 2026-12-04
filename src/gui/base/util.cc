@@ -51,6 +51,8 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QObject>
+#include <QPalette>
+#include <QProxyStyle>
 #include <QStyleFactory>
 #include <QtGui>
 #include <memory>
@@ -94,6 +96,44 @@ void InstallDefaultTranslator() {
   // Load ":/tr_<lang>.qm" from a qrc file for the product name.
   GuiUtil::InstallTranslator("tr");
 }
+
+// Fusion with the colours of the platform theme, plus one repair of them.
+//
+// The macOS theme of Qt leaves a few roles of the Inactive colour group at
+// Qt's built-in defaults: ButtonText stays black (and Link plain blue). In
+// Dark Mode a closed drop-down box therefore draws its text black on a dark
+// grey button whenever its window is not the active one: behind a message
+// box, or with another app in front. Push buttons, labels, line edits and
+// lists have their own theme palettes and are not affected. QApplication
+// passes the application palette and those per-widget palettes through
+// polish() below each time it builds them, also when Light or Dark Mode
+// changes, so the repair reaches every window.
+//
+// macOS draws the text of an inactive window in the same colours as an active
+// one and only quietens the selection. So the Inactive group takes the text
+// colours of the Active group, while Highlight and HighlightedText keep the
+// theme's inactive selection colours. The Active and Disabled groups are not
+// touched, so active windows look exactly as before.
+class OshirukoStyle : public QProxyStyle {
+ public:
+  explicit OshirukoStyle(QStyle *base) : QProxyStyle(base) {}
+
+  using QProxyStyle::polish;
+  void polish(QPalette &palette) override {
+    QProxyStyle::polish(palette);
+    // Qt hands over its own palette here; keeping the resolve mask leaves it
+    // Qt's, so it still follows later Light and Dark Mode changes.
+    const QPalette::ResolveMask resolve_mask = palette.resolveMask();
+    for (const QPalette::ColorRole role :
+         {QPalette::WindowText, QPalette::Text, QPalette::ButtonText,
+          QPalette::BrightText, QPalette::PlaceholderText,
+          QPalette::ToolTipText, QPalette::Link, QPalette::LinkVisited}) {
+      palette.setBrush(QPalette::Inactive, role,
+                       palette.brush(QPalette::Active, role));
+    }
+    palette.setResolveMask(resolve_mask);
+  }
+};
 }  // namespace
 
 // static
@@ -108,7 +148,8 @@ std::unique_ptr<QApplication> GuiUtil::InitQt(
   }
 #endif  // _WIN32
 
-  QApplication::setStyle(QStyleFactory::create(QLatin1String("fusion")));
+  QApplication::setStyle(
+      new OshirukoStyle(QStyleFactory::create(QLatin1String("fusion"))));
 
   // QApplication takes argc as a reference.
   auto app = std::make_unique<QApplication>(argc, argv);
