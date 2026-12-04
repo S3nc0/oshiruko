@@ -51,11 +51,18 @@ class RendererStyle;
   // The row which has focused background.
   int focusedRow_;
   mozc::renderer::mac::WritingDirection writingDirection_;
+  // Horizontal writing: the panel is no taller than this (0: no limit).
+  CGFloat maximumHeight_;
 }
 
 // Sets the host writing direction resolved by CandidateController.
 - (void)setWritingDirection:
     (mozc::renderer::mac::WritingDirection)writing_direction;
+
+// The panel is no taller than |height| (the screen); entries that do not fit
+// are left out and the last text is cut at a whole line. 0 removes the limit.
+// Horizontal writing only: the vertical panel has a fixed height.
+- (void)setMaximumHeight:(CGFloat)height;
 
 // setCandidateWindow: sets the candidate window to be rendered.
 - (void)setCandidateWindow:(const mozc::commands::CandidateWindow *)candidate_window;

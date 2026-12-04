@@ -30,6 +30,8 @@
 #include <Carbon/Carbon.h>
 #include <objc/message.h>
 
+#include <algorithm>
+
 #import "InfolistView.h"
 
 #include "absl/log/log.h"
@@ -101,6 +103,10 @@ void InfolistWindow::SetWritingDirection(
   }
 }
 
+void InfolistWindow::SetMaximumHeight(int height) {
+  maximum_height_ = std::max(0, height);
+}
+
 void InfolistWindow::SetCandidateWindow(const CandidateWindow& candidate_window) {
   if (candidate_window.candidate_size() == 0) {
     return;
@@ -112,6 +118,7 @@ void InfolistWindow::SetCandidateWindow(const CandidateWindow& candidate_window)
   InfolistView* infolist_view = (InfolistView*)view_;
   [infolist_view setWritingDirection:writing_direction_];
   [infolist_view setCandidateWindow:&candidate_window];
+  [infolist_view setMaximumHeight:maximum_height_];
   [infolist_view setNeedsDisplay:YES];
   NSSize size = [infolist_view updateLayout];
   ResizeWindow(size.width, size.height);

@@ -1014,6 +1014,21 @@
     </message>
     <message>
         <location filename="config_dialog.cc" line="0"/>
+        <source>Small</source>
+        <translation>小</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Medium</source>
+        <translation>中</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Large</source>
+        <translation>大</translation>
+    </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
         <source>Teal</source>
         <translation>ティール</translation>
     </message>

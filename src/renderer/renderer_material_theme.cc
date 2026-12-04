@@ -157,6 +157,22 @@ int ScaleMaterialMetric(int value, uint32_t percent) {
                                       100.0)));
 }
 
+double ScaleMaterialFont(double size, uint32_t percent) {
+  if (size <= 0) {
+    return size;
+  }
+  const double scaled = std::round(size * percent / 100.0);
+  return std::max(scaled, std::min(size, kMinMaterialFontSize));
+}
+
+double MaterialRowRadius(double window_radius, uint32_t percent) {
+  const double radius = std::max(0.0, window_radius);
+  const double delta =
+      ScaleMaterialMetric(GetMaterialMetrics().row_radius_delta, percent);
+  const double floor = std::min<double>(radius, ScaleMaterialMetric(4, percent));
+  return std::max({radius - delta, radius / 2.0, floor});
+}
+
 MaterialCandidatePalette GetMaterialCandidatePalette(MaterialSeed seed,
                                                      bool dark) {
   const MaterialScheme& scheme = GetMaterialScheme(seed, dark);

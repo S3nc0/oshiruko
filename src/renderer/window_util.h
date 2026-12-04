@@ -176,6 +176,10 @@ class WindowUtil {
   static Rect GetWindowRectForInfolistWindowAvoidingRect(
       const Size& window_size, const Rect& candidate_rect,
       const Rect& avoid_rect, const Rect& working_area);
+
+  // Returns |rect| widened by |gap| on the left and on the right. A window
+  // placed beside the result keeps |gap| pixels away from |rect|.
+  static Rect WidenRectBySideGap(const Rect& rect, int gap);
 };
 }  // namespace renderer
 }  // namespace mozc

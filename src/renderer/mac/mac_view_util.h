@@ -71,6 +71,14 @@ class MacViewUtil {
   static NSSize applyTheme(const NSSize &size,
                            const RendererStyle::TextStyle &style);
 
+  // For vertical text (kCTVerticalFormsAttributeName): Core Text turns
+  // half-width katakana sideways, as it does Latin, but puts the run beside
+  // the centre line of the column, and the glyphs touch. This moves each such
+  // run onto the centre line (half the cap height of its font) and adds a
+  // little space between its glyphs. Needs kCTFontAttributeName set.
+  static void CenterSidewaysHalfWidthKatakana(
+      NSMutableAttributedString *vertical_text);
+
   // Do not allow instantiation
  private:
   MacViewUtil() {}

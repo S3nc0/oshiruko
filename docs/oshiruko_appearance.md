@@ -18,6 +18,7 @@ All colours and sizes are in one place:
 | Surface containers (window, usage panel) | `kLightSurfaces`, `kDarkSurfaces` |
 | Sizes: 272 px window, 8 px padding, 44 px rows, 8 px inset, usage panel 248 px | `MaterialMetrics` |
 | Font sizes: number 13, candidate 20, AI label 11, footer 12, usage 22/13/14/13 | `MaterialTypeScale` |
+| Limits: window 480 px wide, a vertical column of text 360 px, usage panel 480 px high, 8 px between the window and the usage panel | `MaterialMetrics` |
 
 A new seed colour is a new pair of rows in `kSchemes`, a new value in the
 `MaterialSeed` enum and in `Config.OshirukoThemeSeed`. No drawing code changes.
@@ -49,6 +50,8 @@ The Appearance tab (外観) of the settings dialog starts with a section for the
 candidate window, in the order of the table below, with a live preview on top:
 
 * Theme: Auto (follows macOS), Light, Dark or Custom.
+* Size (サイズ): Small, Medium or Large (小, 中, 大), for the conversion window,
+  the suggestion window and the usage panel together. Medium is the default.
 * Base colour: green, teal, blue, purple or orange, each with its seed colour
   as a swatch. It is greyed out for the Custom theme, which uses the custom
   colours instead.
@@ -170,16 +173,27 @@ Stored in `config1.db` like every other setting.
 | Show the usage panel | `oshiruko_show_usage_panel` | 5102 | on | |
 | Corner radius | `candidate_window_custom_corner_radius` | 142 | 16 | 4 to 28 |
 | Opacity | `candidate_window_opacity_percent` | 148 | 100 | 70 to 100 |
+| Window size Small, Medium, Large | `oshiruko_window_size` | 5153 | Medium | |
 | Size | `candidate_window_size_percent` | 145 | 100 | 80 to 300 |
 
-The new Oshiruko fields use 5100 to 5149, away from upstream's 1 to 1999. The
+The new Oshiruko fields use 5100 to 5199, away from upstream's 1 to 1999. The
 ruby window keeps its own limits (radius 0 to 24, opacity 20 to 100). Values
 saved earlier outside the new limits are moved into range when drawn; the stored
 value is not changed, also not by the settings page.
 
 These settings are used for both the conversion window and the window shown
-while typing; the `suggest_window_*` fields are kept but not read. The row
-radius is the window radius minus 4, at every size percentage. The
+while typing; the `suggest_window_*` fields are kept but not read.
+
+Large is the size the windows had before the window size setting; Medium is
+80 % of it and Small 64 %. Every size of the windows and the usage panel
+follows: text, rows, paddings, the corner radius (16 px is drawn as 13 px at
+Medium and 10 px at Small), the AI label and the limits above. The window size
+multiplies the older size percentage of the candidate window tab, so a profile
+with 120 % gets 96 % at Medium. Text sizes are whole points, and not below
+9 points unless they were smaller at Large, so text stays sharp with and without
+Retina. The row radius is the window radius minus 4 (scaled), but at least half
+the window radius and at least 4 px (scaled, and not more than the window
+radius), so the focused row never turns square. The
 window has a 1 px `outlineVariant` outline. The shadow defaults of the candidate
 window were changed to an elevation 2 look (size 8, 20 %,
 straight down, distance 2); the ruby window keeps its own (5, 8 %, 45 degrees,
@@ -210,14 +224,23 @@ switch. There is no control for the switch itself.
 The panel shows the word (22), the meaning (14) and example lines (13). When the
 page has several usage entries, the entry of the focused candidate is an inset
 rounded `secondaryContainer` card, as in the candidate list. A single entry
-has no card. In vertical writing the focused entry keeps the older full fill,
-with `onSecondaryContainer` text.
+has no card. Vertical writing has the same card, and the AI note box is on the
+left of the entry's description. The panel is at most 480 px high (at Large); a
+longer panel is cut at the bottom. It keeps 8 px (at Large) away from the
+window, on whichever side it opens.
 
 ## The candidate list
 
 No scrollbar and no usage marker are drawn in the horizontal list: the footer
 shows the page ("1 / 2"), and the usage panel opens after a short delay on a
 candidate that has one. A usage marker may come back as its own change.
+
+Long text is cut with an ellipsis: the horizontal window is at most 480 px
+wide, and a vertical column of text at most 360 px long (about 18 characters),
+both at Large. The vertical window has the AI label below the description and
+the footer of the horizontal window (the page, then the action label or the key
+hints when they fit). Half-width katakana, which macOS lays sideways in a
+vertical column, is centred on the column and spaced.
 
 The vertical list is the exception: it keeps Mozkey's own 14 x 2 px underline
 below a candidate that has usage info (drawn in the accent colour). The
@@ -239,9 +262,12 @@ bazelisk run --config=oss_macos --macos_cpus=arm64 //renderer:candidate_view_sna
 
 This draws the candidate window, the usage panel and the vertical layouts to
 PNG files (light and dark, five seeds, radius 4 and 28, 150 % size, AI label on
-and off). The `same-text-*` files show the same three rows as a suggestion, a
+and off). The `size-small`, `size-medium` and `size-large` files show the
+suggestion window, the conversion window and the usage panel at each window
+size, built from a made-up config as the renderer reads it, on Retina and (the
+`-1x` files) without Retina. The `same-text-*` files show the same three rows as a suggestion, a
 prediction and a conversion, and the tool fails if their size or the position
-of their text differs. It builds its styles directly, so it reads and writes no settings. A
+of their text differs. It reads and writes no settings. A
 fake AI flag is set on some candidates. The real window shadow is a separate
 window and is replaced by a soft drop shadow in the images.
 
@@ -252,7 +278,6 @@ window and is replaced by a soft drop shadow in the images.
   外観, キー設定) is not built; it would regroup the other pages and add the AI
   model page.
 
-* The AI label and the AI note are not drawn in vertical writing.
 * The usage panel shows the dictionary's title and description. The usage data
   has no reading, so that line is not drawn. Example lines appear only when the
   description has several lines (the first line is the meaning, the rest are

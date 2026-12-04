@@ -650,6 +650,30 @@ mozc_objc_test(
     ],
 )
 
+# Lays the candidate window and usage panel views out without a window.
+mozc_objc_test(
+    name = "mac_candidate_view_test",
+    size = "small",
+    srcs = ["mac/mac_candidate_view_test.mm"],
+    sdk_frameworks = [
+        "Cocoa",
+        "CoreText",
+    ],
+    deps = [
+        ":mac_writing_direction",
+        ":mozc_renderer_lib_macos",
+        ":renderer_color_theme",
+        ":renderer_material_theme",
+        ":renderer_style_config",
+        ":renderer_style_handler",
+        "//base:coordinates",
+        "//protocol:candidate_window_cc_proto",
+        "//protocol:config_cc_proto",
+        "//protocol:renderer_cc_proto",
+        "//testing:gunit_main_objc",
+    ],
+)
+
 # Renders the candidate window and the usage panel to PNG files for a visual
 # check, without showing a window:
 #   bazelisk run --config=oss_macos //renderer:candidate_view_snapshot -- DIR
@@ -661,9 +685,12 @@ mozc_objc_library(
     deps = [
         ":mac_writing_direction",
         ":mozc_renderer_lib_macos",
+        ":renderer_color_theme",
         ":renderer_material_theme",
+        ":renderer_style_config",
         ":renderer_style_handler",
         "//protocol:candidate_window_cc_proto",
+        "//protocol:config_cc_proto",
         "//protocol:renderer_cc_proto",
     ],
 )

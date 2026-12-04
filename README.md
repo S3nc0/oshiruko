@@ -27,7 +27,7 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 - **Knows more words**: Mozc plus the UT dictionaries (SudachiDict, names, places) and net slang. Wikipedia and NEologd words are an optional build step ([details](docs/dictionaries.md)).
 - **Understands context**: a small AI model picks 貴社 in a job email and 汽車 in a train story.
 - **Learns your writing** *(planned)*: fine-tuned on your own reports and stories, kept only if it scores better.
-- **Looks the way you want**: a Material 3 candidate window in light, dark or your own colours, with five base colours, corner radius, opacity and a live preview on the Appearance page of the settings ([details](docs/oshiruko_appearance.md)).
+- **Looks the way you want**: a Material 3 candidate window in light, dark or your own colours, with three sizes, five base colours, corner radius, opacity and a live preview on the Appearance page of the settings ([details](docs/oshiruko_appearance.md)).
 - **Types English too**: completion and spelling fixes in the same window, and next-word ideas from a small AI model after each word.
 
 > The name: *oshiruko* is sweet red bean soup with mochi, a cousin of *zenzai* (ぜんざい). Zenzai is the name of the AI conversion system inside, so Oshiruko is the bowl it's served in.

@@ -365,6 +365,34 @@ TEST(MacVerticalCandidateLayoutTest,
   EXPECT_EQ(footer.Height(), 20);
 }
 
+// BUG-21: the columns started at the top border. The window padding now
+// keeps them off it; at the bottom the footer has its own gap, so the padding
+// is only there without a footer.
+TEST(MacVerticalCandidateLayoutTest, MainAxisPaddingKeepsColumnsOffTheBorders) {
+  const std::vector<Metrics> metrics = {
+      {Size(10, 19), Size(42, 83), Size(), Size()}};
+  Parameters p = DefaultParameters();
+  MacVerticalCandidateLayout without;
+  without.Initialize(metrics, p);
+  p.main_axis_edge_padding = 6;
+
+  MacVerticalCandidateLayout no_footer;
+  no_footer.Initialize(metrics, p);
+  EXPECT_EQ(p.window_border + 6, no_footer.GetCandidateRect(0).Top());
+  EXPECT_EQ(without.GetTotalSize().height + 12,
+            no_footer.GetTotalSize().height);
+  EXPECT_EQ(no_footer.GetTotalSize().height - p.window_border - 6,
+            no_footer.GetCandidateRect(0).Bottom());
+
+  p.footer_size = Size(40, 20);
+  MacVerticalCandidateLayout footer;
+  footer.Initialize(metrics, p);
+  EXPECT_EQ(p.window_border + 6, footer.GetCandidateRect(0).Top());
+  EXPECT_EQ(footer.GetCandidateRect(0).Bottom(), footer.GetFooterRect().Top());
+  EXPECT_EQ(footer.GetTotalSize().height - p.window_border,
+            footer.GetFooterRect().Bottom());
+}
+
 }  // namespace
 }  // namespace mac
 }  // namespace renderer

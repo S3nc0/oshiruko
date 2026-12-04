@@ -126,6 +126,8 @@ void MacVerticalCandidateLayout::Initialize(
   parameters.window_border = NonNegative(parameters.window_border);
   parameters.cross_axis_edge_padding =
       NonNegative(parameters.cross_axis_edge_padding);
+  parameters.main_axis_edge_padding =
+      NonNegative(parameters.main_axis_edge_padding);
   parameters.candidate_gap = NonNegative(parameters.candidate_gap);
   parameters.card_horizontal_padding =
       NonNegative(parameters.card_horizontal_padding);
@@ -171,10 +173,16 @@ void MacVerticalCandidateLayout::Initialize(
   const int inner_width =
       std::max(body_with_edges, parameters.footer_size.width);
 
+  const int top_padding =
+      metrics.empty() ? 0 : parameters.main_axis_edge_padding;
+  const int bottom_padding =
+      metrics.empty() || parameters.footer_size.height > 0
+          ? 0
+          : parameters.main_axis_edge_padding;
   total_size_ =
       Size(parameters.window_border * 2 + inner_width,
-           parameters.window_border * 2 + body_height +
-               parameters.footer_size.height);
+           parameters.window_border * 2 + top_padding + body_height +
+               bottom_padding + parameters.footer_size.height);
 
   if (metrics.empty()) {
     footer_rect_ =
@@ -186,7 +194,7 @@ void MacVerticalCandidateLayout::Initialize(
   int candidate_right =
       total_size_.width - parameters.window_border -
       parameters.cross_axis_edge_padding;
-  const int candidate_top = parameters.window_border;
+  const int candidate_top = parameters.window_border + top_padding;
 
   candidates_.reserve(metrics.size());
 
@@ -264,7 +272,7 @@ void MacVerticalCandidateLayout::Initialize(
 
   footer_rect_ =
       Rect(parameters.window_border,
-           parameters.window_border + body_height,
+           candidate_top + body_height + bottom_padding,
            inner_width, parameters.footer_size.height);
 }
 

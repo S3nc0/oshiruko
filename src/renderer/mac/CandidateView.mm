@@ -74,9 +74,11 @@ using mozc::renderer::mac::WritingDirection;
 
 namespace {
 
-constexpr int kVerticalCrossAxisEdgePadding = 2;
+// Vertical writing, in logical pixels at 100 %; scaled with the style's
+// size_percent like the Material metrics.
+constexpr int kVerticalCrossAxisEdgePadding = 4;
 constexpr int kVerticalCandidateGap = 1;
-constexpr int kVerticalCardHorizontalPadding = 2;
+constexpr int kVerticalCardHorizontalPadding = 3;
 constexpr int kVerticalCardVerticalPadding = 7;
 constexpr int kVerticalShortcutBodyGap = 5;
 constexpr int kVerticalValueDescriptionGap = 12;
@@ -95,30 +97,6 @@ NSDictionary *VerticalFrameAttributes() {
 
 bool ShouldRenderFooterText(const std::string &text) {
   return text != "Tabキーで選択";
-}
-
-// Preserve the history-deletion wording, but render that long instruction
-// slightly smaller in the native vertical footer so it does not dominate the
-// candidate window's cross-axis width. Scale relative to the configured
-// footer size so renderer style preferences remain effective.
-bool IsHistoryDeletionFooterText(const std::string &text) {
-  return text == "control+fn+deleteで履歴から削除";
-}
-
-CGFloat VerticalHistoryFooterLabelIndexGap(
-    const mozc::renderer::RendererStyle::TextStyle &style) {
-  return std::max<CGFloat>(
-      0.0, static_cast<CGFloat>(style.right_padding()) * 2.0);
-}
-
-mozc::renderer::RendererStyle::TextStyle VerticalFooterTextStyle(
-    const std::string &text,
-    const mozc::renderer::RendererStyle::TextStyle &style) {
-  auto result = style;
-  if (IsHistoryDeletionFooterText(text) && result.has_font_size()) {
-    result.set_font_size(result.font_size() * 6.0 / 7.0);
-  }
-  return result;
 }
 
 NSAttributedString *MakeVerticalAttributedString(
@@ -149,6 +127,8 @@ NSAttributedString *MakeVerticalAttributedString(
       CFRelease(ct_font);
     }
   }
+
+  MacViewUtil::CenterSidewaysHalfWidthKatakana(vertical);
 
   NSColor *foreground = [base attribute:NSForegroundColorAttributeName
                                 atIndex:0
@@ -303,6 +283,48 @@ VerticalTextMeasurement MeasureVerticalAttributedString(
   };
 }
 
+// |text| cut after |keep| UTF-16 units, with an ellipsis in the attributes
+// of the last character kept. In vertical text the ellipsis is drawn upright.
+const NSAttributedString *CutWithEllipsis(const NSAttributedString *text,
+                                          NSUInteger keep) {
+  if (text == nil || keep == NSNotFound || keep >= [text length]) {
+    return text;
+  }
+  NSMutableAttributedString *cut = [[NSMutableAttributedString alloc]
+      initWithAttributedString:[text
+                                   attributedSubstringFromRange:NSMakeRange(
+                                                                    0, keep)]];
+  NSDictionary *attributes =
+      [text attributesAtIndex:(keep > 0 ? keep - 1 : 0) effectiveRange:nullptr];
+  [cut appendAttributedString:[[NSAttributedString alloc]
+                                  initWithString:@"\u2026"
+                                      attributes:attributes]];
+  return cut;
+}
+
+// How many UTF-16 units of |text| (whose column is |length| long) fit, with an
+// ellipsis, in a column of |max_length|. NSNotFound when all of it fits.
+NSUInteger VerticalKeepLength(const NSAttributedString *text, int length,
+                              int max_length) {
+  if (text == nil || length <= max_length || [text length] < 2) {
+    return NSNotFound;
+  }
+  NSString *string = [text string];
+  // Start from the share of the column that fits, at a character boundary,
+  // and step back one character at a time until the cut text fits.
+  NSUInteger keep = std::min<NSUInteger>(
+      [string length] - 1,
+      static_cast<NSUInteger>([string length] *
+                              static_cast<double>(max_length) / length));
+  keep = [string rangeOfComposedCharacterSequenceAtIndex:keep].location;
+  while (keep > 0 &&
+         MeasureVerticalAttributedString(CutWithEllipsis(text, keep))
+                 .layout_size.height > max_length) {
+    keep = [string rangeOfComposedCharacterSequenceAtIndex:keep - 1].location;
+  }
+  return keep;
+}
+
 void DrawVerticalAttributedString(const NSAttributedString *text,
                                   const NSRect &rect,
                                   CGFloat frame_width) {
@@ -387,8 +409,9 @@ int ScaledMetric(const RendererStyle &style, int value) {
   return mozc::renderer::ScaleMaterialMetric(value, style.size_percent());
 }
 
+// Whole points, never below the readable minimum (see ScaleMaterialFont).
 double ScaledFont(const RendererStyle &style, double value) {
-  return value * style.size_percent() / 100.0;
+  return mozc::renderer::ScaleMaterialFont(value, style.size_percent());
 }
 
 NSColor *ColorOf(const RendererStyle::RGBAColor &color) {
@@ -516,6 +539,7 @@ CGFloat TextWidth(const std::string &text,
 }
 
 // Draws |text| left-aligned at |x|, vertically centred in [top, top+height).
+// The text starts on a whole point, so it stays sharp on 1x and 2x screens.
 void DrawTextCentered(const std::string &text,
                       const RendererStyle::TextStyle &style, CGFloat x,
                       CGFloat top, CGFloat height) {
@@ -524,7 +548,34 @@ void DrawTextCentered(const std::string &text,
   }
   NSAttributedString *string = MacViewUtil::ToNSAttributedString(text, style);
   const NSSize size = [string size];
-  [string drawAtPoint:NSMakePoint(x, top + (height - size.height) / 2.0)];
+  [string drawAtPoint:NSMakePoint(std::round(x),
+                                  std::round(top + (height - size.height) / 2.0))];
+}
+
+// As DrawTextCentered, but text wider than |max_width| is cut at the end with
+// an ellipsis.
+void DrawTextCenteredTruncated(const std::string &text,
+                               const RendererStyle::TextStyle &style, CGFloat x,
+                               CGFloat top, CGFloat height, CGFloat max_width) {
+  if (text.empty() || max_width <= 0) {
+    return;
+  }
+  NSAttributedString *string = MacViewUtil::ToNSAttributedString(text, style);
+  const NSSize size = [string size];
+  if (std::ceil(size.width) <= max_width) {
+    DrawTextCentered(text, style, x, top, height);
+    return;
+  }
+  NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+  [paragraph setLineBreakMode:NSLineBreakByTruncatingTail];
+  NSMutableAttributedString *drawn =
+      [[NSMutableAttributedString alloc] initWithAttributedString:string];
+  [drawn addAttribute:NSParagraphStyleAttributeName
+                value:paragraph
+                range:NSMakeRange(0, [drawn length])];
+  [drawn drawInRect:NSMakeRect(std::round(x),
+                               std::round(top + (height - size.height) / 2.0),
+                               std::floor(max_width), std::ceil(size.height))];
 }
 
 // Draws the "AI" pill with its right edge at |right|. Returns its width.
@@ -655,7 +706,6 @@ void DrawRightAlignedLabel(const std::string &text,
 @end
 
 @implementation CandidateView {
-  const NSImage *logoImage_;
   int columnMinimumWidth_;
 
   mozc::commands::CandidateWindow candidate_window_;
@@ -664,7 +714,9 @@ void DrawRightAlignedLabel(const std::string &text,
   mozc::renderer::RendererStyle style_;
   mozc::renderer::mac::WritingDirection writingDirection_;
   CGFloat cornerRadius_;
-  bool verticalFooterLogoVisible_;
+  // Vertical footer: the key hints are drawn only when they fit in the width
+  // the candidates give.
+  bool verticalFooterHintsVisible_;
 
   // The row which has focused background.
   int focusedRow_;
@@ -677,6 +729,13 @@ void DrawRightAlignedLabel(const std::string &text,
   // full-fit while MacVerticalCandidateLayout stays purely visual.
   std::vector<int> verticalValueFrameWidths_;
   std::vector<int> verticalDescriptionFrameWidths_;
+  // Per candidate in vertical writing: where a long value or description is
+  // cut (NSNotFound: not cut), the height of the description text (its slot
+  // also holds the AI label), and whether the AI label is drawn.
+  std::vector<NSUInteger> verticalValueKeep_;
+  std::vector<NSUInteger> verticalDescriptionKeep_;
+  std::vector<int> verticalDescriptionTextHeights_;
+  std::vector<bool> verticalAiLabels_;
 
   // |command_sender_| holds a callback for mouse clicks.
   mozc::client::SendCommandInterface *command_sender_;
@@ -702,7 +761,7 @@ void DrawRightAlignedLabel(const std::string &text,
   if (self) {
     [self initializeDefaultStyle];
     focusedRow_ = -1;
-    verticalFooterLogoVisible_ = false;
+    verticalFooterHintsVisible_ = false;
     writingDirection_ = WritingDirection::kHorizontal;
     suggestionMouseGestureActive_ = false;
   }
@@ -741,22 +800,7 @@ void DrawRightAlignedLabel(const std::string &text,
 }
 
 - (void)updateStyleDependentResources {
-  const std::string &logo_file_name = style_.logo_file_name();
-  logoImage_ =
-      [NSImage imageNamed:[NSString stringWithUTF8String:logo_file_name.c_str()]];
-
-  if (logoImage_) {
-    // Fix the image size. Sometimes the logical size can be smaller than the
-    // underlying representation because of transparent margins.
-    const NSArray *logoReps = [logoImage_ representations];
-    if (logoReps && [logoReps count] > 0) {
-      const NSImageRep *representation = [logoReps objectAtIndex:0];
-      [logoImage_
-          setSize:NSMakeSize([representation pixelsWide],
-                             [representation pixelsHigh])];
-    }
-  }
-
+  // No footer draws the logo any more, so it is not loaded.
   const NSAttributedString *minimumWidthText =
       MacViewUtil::ToNSAttributedString(
           style_.column_minimum_width_string(), style_.candidate_style());
@@ -881,8 +925,12 @@ void DrawRightAlignedLabel(const std::string &text,
         style_.footer_style().left_padding() + TextWidth(page, footerText) +
         (!page.empty() && rightWidth > 0 ? ScaledMetric(style_, 16) : 0) +
         rightWidth + style_.footer_style().right_padding();
+    // A long action label is cut when it is drawn; it does not widen the
+    // window past its maximum.
     tableLayout_.EnsureFooterSize(mozc::Size(
-        static_cast<int>(std::ceil(width)),
+        std::min(static_cast<int>(std::ceil(width)),
+                 ScaledMetric(style_, metrics.window_max_width) -
+                     style_.window_border() * 2),
         ScaledMetric(style_, metrics.footer_gap) + 1 +
             ScaledMetric(style_, metrics.footer_height)));
   } else {
@@ -903,6 +951,8 @@ void DrawRightAlignedLabel(const std::string &text,
   const CGFloat aiPillWidth = showAiLabel ? AiPillWidth(style_) : 0;
   const int numberMinWidth = ScaledMetric(style_, metrics.number_min_width);
   int shortcutColumnWidth = 0;
+  int candidateColumnWidth = 0;
+  int descriptionColumnWidth = 0;
 
   for (int i = 0; i < candidate_window_.candidate_size(); ++i) {
     const CandidateWindow::Candidate &candidate = candidate_window_.candidate(i);
@@ -910,11 +960,7 @@ void DrawRightAlignedLabel(const std::string &text,
         (candidate.pinned() ? "固" : candidate.annotation().shortcut()),
         style_.shortcut_style());
     const std::string value = CandidateDisplayValue(candidate);
-
-    const NSAttributedString *candidateValue =
-        MacViewUtil::ToNSAttributedString(value, style_.candidate_style());
-    const NSAttributedString *description = MacViewUtil::ToNSAttributedString(
-        candidate.annotation().description(), style_.description_style());
+    const std::string &description = candidate.annotation().description();
 
     if ([shortcut length] > 0) {
       const int shortcutWidth = std::max<int>(
@@ -923,23 +969,22 @@ void DrawRightAlignedLabel(const std::string &text,
           style_.shortcut_style().right_padding();
       shortcutColumnWidth = std::max(shortcutColumnWidth, shortcutWidth);
     }
-    if ([candidateValue length] > 0) {
+    if (!value.empty()) {
       // Measure with the focused (medium) weight so that moving the focus
       // does not change the window width.
       const CGFloat valueWidth =
           TextWidth(value, focusedCandidateStyle) +
           style_.candidate_style().left_padding() +
           style_.candidate_style().right_padding();
-      tableLayout_.EnsureCellSize(
-          kColumnCandidate,
-          mozc::Size(static_cast<int>(valueWidth), cellHeight));
+      candidateColumnWidth =
+          std::max(candidateColumnWidth, static_cast<int>(valueWidth));
     }
 
     // The description column holds the description and the AI label,
     // right-aligned, with a gap in front of it.
     CGFloat trailing = 0;
-    if ([description length] > 0) {
-      trailing += std::ceil([description size].width);
+    if (!description.empty()) {
+      trailing += TextWidth(description, style_.description_style());
     }
     if (showAiLabel && candidate.ai_chosen()) {
       if (trailing > 0) {
@@ -950,9 +995,8 @@ void DrawRightAlignedLabel(const std::string &text,
     if (trailing > 0) {
       trailing += ScaledMetric(style_, metrics.row_text_padding) +
                   style_.description_style().right_padding();
-      tableLayout_.EnsureCellSize(
-          kColumnDescription,
-          mozc::Size(static_cast<int>(std::ceil(trailing)), cellHeight));
+      descriptionColumnWidth = std::max(
+          descriptionColumnWidth, static_cast<int>(std::ceil(trailing)));
     }
   }
   // The number column keeps its width when no row has a number (a
@@ -962,134 +1006,94 @@ void DrawRightAlignedLabel(const std::string &text,
       std::max(shortcutColumnWidth,
                numberMinWidth + style_.shortcut_style().left_padding() +
                    style_.shortcut_style().right_padding());
+
+  // At most window_max_width in total: long text is cut with an ellipsis when
+  // it is drawn. The description gets at most 40 % of the text width, and
+  // always room for the AI label; the candidate gets the rest.
+  const int borders = style_.window_border() * 2;
+  const int maxTextWidth = std::max(
+      1, ScaledMetric(style_, metrics.window_max_width) - borders -
+             rowPadding * 2 - shortcutColumnWidth - gapWidth);
+  const int maxDescriptionWidth = std::max(
+      static_cast<int>(std::ceil(
+          aiPillWidth + ScaledMetric(style_, metrics.row_text_padding) +
+          style_.description_style().right_padding())),
+      maxTextWidth * 2 / 5);
+  descriptionColumnWidth =
+      std::min(descriptionColumnWidth, maxDescriptionWidth);
+  candidateColumnWidth = std::min(candidateColumnWidth,
+                                  maxTextWidth - descriptionColumnWidth);
+
   tableLayout_.EnsureCellSize(kColumnShortcut,
                               mozc::Size(shortcutColumnWidth, cellHeight));
+  if (candidateColumnWidth > 0) {
+    tableLayout_.EnsureCellSize(kColumnCandidate,
+                                mozc::Size(candidateColumnWidth, cellHeight));
+  }
+  if (descriptionColumnWidth > 0) {
+    tableLayout_.EnsureCellSize(
+        kColumnDescription, mozc::Size(descriptionColumnWidth, cellHeight));
+  }
 
   // At least 272 px wide in total, and wide enough for the longest
   // standard candidate. The candidate and description columns absorb the rest.
-  const int borders = style_.window_border() * 2;
   const int availableForText =
       ScaledMetric(style_, metrics.window_width) - borders - rowPadding * 2 -
       shortcutColumnWidth - gapWidth;
-  tableLayout_.EnsureColumnsWidth(kColumnCandidate, kColumnDescription,
-                                  std::max(columnMinimumWidth_, availableForText));
+  tableLayout_.EnsureColumnsWidth(
+      kColumnCandidate, kColumnDescription,
+      std::min(maxTextWidth, std::max(columnMinimumWidth_, availableForText)));
 
   tableLayout_.FreezeLayout();
   return MacViewUtil::ToNSSize(tableLayout_.GetTotalSize());
 }
 
 - (NSSize)verticalFooterSizeForAvailableWidth:(CGFloat)availableWidth {
-  verticalFooterLogoVisible_ = false;
-
-  if (!candidate_window_.has_footer()) {
+  // The footer of the horizontal window: a divider, the page on the left and
+  // the action label or the key hints on the right. The page and the label
+  // may widen the window; the key hints are left out when they do not fit.
+  verticalFooterHintsVisible_ = false;
+  if (!MaterialFooterVisible(candidate_window_)) {
     return NSZeroSize;
   }
-
+  const auto &metrics = mozc::renderer::GetMaterialMetrics();
   const mozc::commands::Footer &footer = candidate_window_.footer();
-
-  CGFloat textWidth = 0;
-  CGFloat rightWidth = 0;
-  CGFloat footerHeight = 0;
-  bool hasOperationalText = false;
-
-  if (footer.has_label() &&
-      ShouldRenderFooterText(footer.label())) {
-    const auto footerLabelStyle =
-        VerticalFooterTextStyle(footer.label(), style_.footer_style());
-    const NSAttributedString *footerLabel =
-        MacViewUtil::ToNSAttributedString(footer.label(), footerLabelStyle);
-    const NSSize labelSize = [footerLabel size];
-
-    textWidth = std::max<CGFloat>(
-        textWidth,
-        std::max<CGFloat>(0.0, footerLabelStyle.left_padding()) +
-            labelSize.width);
-    footerHeight = std::max(footerHeight, labelSize.height);
-    hasOperationalText = true;
+  RendererStyle::TextStyle footerText = style_.footer_style();
+  footerText.set_left_padding(0);
+  footerText.set_right_padding(0);
+  const std::string page =
+      footer.index_visible() ? FooterPageText(candidate_window_) : "";
+  const bool hasLabel =
+      footer.has_label() && ShouldRenderFooterText(footer.label());
+  const CGFloat paddings = style_.footer_style().left_padding() +
+                           style_.footer_style().right_padding();
+  const CGFloat pageWidth = TextWidth(page, footerText);
+  const CGFloat gap = pageWidth > 0 ? ScaledMetric(style_, 16) : 0;
+  CGFloat width = paddings + pageWidth;
+  if (hasLabel) {
+    width += gap + TextWidth(footer.label(), footerText);
+  } else {
+    const CGFloat hints = FooterHintsWidth(
+        style_, FooterHintsFor(candidate_window_.category()));
+    verticalFooterHintsVisible_ =
+        hints > 0 && width + gap + hints <= availableWidth;
   }
-
-  if (footer.has_sub_label() &&
-      ShouldRenderFooterText(footer.sub_label())) {
-    const NSAttributedString *footerSubLabel =
-        MacViewUtil::ToNSAttributedString(footer.sub_label(),
-                                          style_.footer_sub_label_style());
-    const NSSize subLabelSize = [footerSubLabel size];
-
-    textWidth = std::max<CGFloat>(
-        textWidth,
-        std::max<CGFloat>(
-            0.0, style_.footer_sub_label_style().left_padding()) +
-            subLabelSize.width);
-    footerHeight = std::max(footerHeight, subLabelSize.height);
-    hasOperationalText = true;
-  }
-
-  // The index keeps its space while it is hidden (a suggestion, where nothing
-  // is chosen yet), so the window does not change size when Tab, Space or an
-  // arrow key shows it.
-  {
-    const NSString *footerIndex = [NSString
-        stringWithFormat:@"%d/%d", candidate_window_.focused_index() + 1,
-                         candidate_window_.size()];
-    const NSAttributedString *footerAttributedIndex =
-        MacViewUtil::ToNSAttributedString([footerIndex UTF8String],
-                                          style_.footer_style());
-    const NSSize indexSize = [footerAttributedIndex size];
-
-    rightWidth =
-        indexSize.width +
-        std::max<CGFloat>(0.0, style_.footer_style().right_padding());
-    footerHeight = std::max(footerHeight, indexSize.height);
-  }
-
-  CGFloat logoWidth = 0;
-  CGFloat logoHeight = 0;
-  if (footer.logo_visible() && logoImage_) {
-    const NSSize logoSize = [logoImage_ size];
-    logoWidth = logoSize.width;
-    logoHeight = logoSize.height;
-  }
-
-  // Match the actual one-line drawing footprint:
-  // [optional logo][label] ... [right-aligned index].
-  const CGFloat labelIndexGap =
-      footer.index_visible() && footer.has_label() &&
-              ShouldRenderFooterText(footer.label()) &&
-              IsHistoryDeletionFooterText(footer.label())
-          ? VerticalHistoryFooterLabelIndexGap(style_.footer_style())
-          : 0.0;
-  const CGFloat withoutLogoWidth = textWidth + labelIndexGap + rightWidth;
-  const CGFloat withLogoWidth = logoWidth + withoutLogoWidth;
-
-  if (logoWidth > 0) {
-    if (!hasOperationalText || availableWidth <= 0 ||
-        withLogoWidth <= availableWidth) {
-      verticalFooterLogoVisible_ = true;
-    } else {
-      // Operational text has priority over the decorative logo. If the logo
-      // alone would force the whole vertical window wider, reuse that slot for
-      // the label and keep the page index anchored at the right edge.
-      verticalFooterLogoVisible_ = false;
-    }
-  }
-
-  const CGFloat requiredWidth =
-      (verticalFooterLogoVisible_ ? logoWidth : 0) + withoutLogoWidth;
-
-  if (footerHeight > 0 && logoHeight > 0) {
-    footerHeight = std::max(footerHeight, logoHeight);
-  }
-  if (footerHeight > 0) {
-    footerHeight += style_.footer_border_colors_size();
-  }
-
-  return NSMakeSize(requiredWidth, footerHeight);
+  width = std::min<CGFloat>(
+      width, ScaledMetric(style_, metrics.window_max_width) -
+                 style_.window_border() * 2);
+  return NSMakeSize(std::ceil(width),
+                    ScaledMetric(style_, metrics.footer_gap) + 1 +
+                        ScaledMetric(style_, metrics.footer_height));
 }
 
 - (NSSize)updateVerticalLayout {
   candidateStringsCache_ = nil;
   verticalValueFrameWidths_.clear();
   verticalDescriptionFrameWidths_.clear();
+  verticalValueKeep_.clear();
+  verticalDescriptionKeep_.clear();
+  verticalDescriptionTextHeights_.clear();
+  verticalAiLabels_.clear();
   verticalValueFrameWidths_.reserve(candidate_window_.candidate_size());
   verticalDescriptionFrameWidths_.reserve(candidate_window_.candidate_size());
 
@@ -1100,6 +1104,15 @@ void DrawRightAlignedLabel(const std::string &text,
   } else {
     focusedRow_ = -1;
   }
+
+  const auto &material = mozc::renderer::GetMaterialMetrics();
+  // The longest column of text: a longer value is cut with an ellipsis, and
+  // the description gets what is left of it (at least a third).
+  const int maxTextLength =
+      ScaledMetric(style_, material.vertical_max_text_length);
+  const int aiPillWidth = static_cast<int>(std::ceil(AiPillWidth(style_)));
+  const int aiPillHeight = ScaledMetric(style_, material.ai_pill_height);
+  const int aiPillGap = ScaledMetric(style_, material.ai_pill_gap);
 
   std::vector<MacVerticalCandidateLayout::CandidateMetrics> metrics;
   metrics.reserve(candidate_window_.candidate_size());
@@ -1115,16 +1128,8 @@ void DrawRightAlignedLabel(const std::string &text,
         (candidate.pinned() ? "固" : candidate.annotation().shortcut()),
         style_.shortcut_style());
 
-    std::string value = candidate.value();
-    if (candidate.annotation().has_prefix()) {
-      value.insert(0, candidate.annotation().prefix());
-    }
-    if (candidate.annotation().has_suffix()) {
-      value.append(candidate.annotation().suffix());
-    }
-
     const NSAttributedString *candidateValue = MakeVerticalAttributedString(
-        value, style_.candidate_style());
+        CandidateDisplayValue(candidate), style_.candidate_style());
     const NSAttributedString *description = MakeVerticalAttributedString(
         candidate.annotation().description(), style_.description_style());
 
@@ -1135,22 +1140,61 @@ void DrawRightAlignedLabel(const std::string &text,
         ? [shortcut size]
         : [MacViewUtil::ToNSAttributedString("1", style_.shortcut_style())
               size];
-    const VerticalTextMeasurement valueMeasurement =
+
+    VerticalTextMeasurement valueMeasurement =
         MeasureVerticalAttributedString(candidateValue);
-    const VerticalTextMeasurement descriptionMeasurement =
+    const NSUInteger valueKeep = VerticalKeepLength(
+        candidateValue, valueMeasurement.layout_size.height, maxTextLength);
+    if (valueKeep != NSNotFound) {
+      candidateValue = CutWithEllipsis(candidateValue, valueKeep);
+      valueMeasurement = MeasureVerticalAttributedString(candidateValue);
+    }
+
+    VerticalTextMeasurement descriptionMeasurement =
         MeasureVerticalAttributedString(description);
+    const int descriptionRoom = std::max(
+        maxTextLength / 3,
+        maxTextLength - valueMeasurement.layout_size.height -
+            ScaledMetric(style_, kVerticalValueDescriptionGap));
+    const NSUInteger descriptionKeep =
+        VerticalKeepLength(description,
+                           descriptionMeasurement.layout_size.height,
+                           descriptionRoom);
+    if (descriptionKeep != NSNotFound) {
+      description = CutWithEllipsis(description, descriptionKeep);
+      descriptionMeasurement = MeasureVerticalAttributedString(description);
+    }
+
+    // The AI label sits below the description, in the description's slot.
+    const bool aiLabel = ShowsAiLabel(style_, candidate);
+    const int descriptionTextHeight =
+        [description length] > 0 ? descriptionMeasurement.layout_size.height
+                                 : 0;
+    mozc::Size descriptionSlot = descriptionMeasurement.layout_size;
+    if (aiLabel) {
+      descriptionSlot = mozc::Size(
+          std::max(descriptionTextHeight > 0 ? descriptionSlot.width : 0,
+                   aiPillWidth),
+          descriptionTextHeight +
+              (descriptionTextHeight > 0 ? aiPillGap : 0) + aiPillHeight);
+    }
+
     const mozc::Size informationMarkerSize =
         candidate.has_information_id()
-            ? mozc::Size(kVerticalInformationMarkerWidth,
-                         kVerticalInformationMarkerHeight)
+            ? mozc::Size(ScaledMetric(style_, kVerticalInformationMarkerWidth),
+                         ScaledMetric(style_, kVerticalInformationMarkerHeight))
             : mozc::Size();
 
     metrics.push_back(MacVerticalCandidateLayout::CandidateMetrics{
         MacViewUtil::ToSize(shortcutSize), valueMeasurement.layout_size,
-        descriptionMeasurement.layout_size, informationMarkerSize});
+        descriptionSlot, informationMarkerSize});
     verticalValueFrameWidths_.push_back(valueMeasurement.frame_width);
     verticalDescriptionFrameWidths_.push_back(
         descriptionMeasurement.frame_width);
+    verticalValueKeep_.push_back(valueKeep);
+    verticalDescriptionKeep_.push_back(descriptionKeep);
+    verticalDescriptionTextHeights_.push_back(descriptionTextHeight);
+    verticalAiLabels_.push_back(aiLabel);
 
     // Preserve the existing four-column cache indexing so horizontal and
     // vertical drawing share the same semantic string slots. The gap entry is
@@ -1161,16 +1205,23 @@ void DrawRightAlignedLabel(const std::string &text,
 
   // Suggestions use the same geometry as conversion and prediction, so the
   // window does not change shape when Space or an arrow key turns one into
-  // the other.
+  // the other. Every space follows the size of the window.
   MacVerticalCandidateLayout::Parameters parameters;
   parameters.window_border = style_.window_border();
-  parameters.cross_axis_edge_padding = kVerticalCrossAxisEdgePadding;
-  parameters.candidate_gap = kVerticalCandidateGap;
-  parameters.card_horizontal_padding = kVerticalCardHorizontalPadding;
-  parameters.card_vertical_padding = kVerticalCardVerticalPadding;
-  parameters.shortcut_body_gap = kVerticalShortcutBodyGap;
-  parameters.value_description_gap = kVerticalValueDescriptionGap;
-  parameters.information_marker_gap = kVerticalInformationMarkerGap;
+  parameters.cross_axis_edge_padding =
+      ScaledMetric(style_, kVerticalCrossAxisEdgePadding);
+  parameters.main_axis_edge_padding =
+      ScaledMetric(style_, material.window_padding);
+  parameters.candidate_gap = ScaledMetric(style_, kVerticalCandidateGap);
+  parameters.card_horizontal_padding =
+      ScaledMetric(style_, kVerticalCardHorizontalPadding);
+  parameters.card_vertical_padding =
+      ScaledMetric(style_, kVerticalCardVerticalPadding);
+  parameters.shortcut_body_gap = ScaledMetric(style_, kVerticalShortcutBodyGap);
+  parameters.value_description_gap =
+      ScaledMetric(style_, kVerticalValueDescriptionGap);
+  parameters.information_marker_gap =
+      ScaledMetric(style_, kVerticalInformationMarkerGap);
 
   // Establish the candidate body's natural cross-axis width first. Footer
   // content reuses that width before it is allowed to enlarge the window.
@@ -1285,6 +1336,7 @@ void DrawRightAlignedLabel(const std::string &text,
       static_cast<size_t>(row) >= verticalLayout_.candidate_count()) {
     return;
   }
+  const size_t verticalRow = static_cast<size_t>(row);
 
   NSRect candidateRect =
       MacViewUtil::ToNSRect(verticalLayout_.GetCandidateRect(row));
@@ -1295,17 +1347,18 @@ void DrawRightAlignedLabel(const std::string &text,
   if (focused) {
     // Same inset rounded shape as the horizontal list.
     [ColorOf(style_.focused_background_color()) setFill];
-    // Row radius is the window radius minus 4, at every size percentage.
+    // The radius of the horizontal rows (MaterialRowRadius).
     [RoundedRectPath(candidateRect,
-                     cornerRadius_ - mozc::renderer::GetMaterialMetrics()
-                                         .row_radius_delta) fill];
+                     mozc::renderer::MaterialRowRadius(
+                         cornerRadius_, style_.size_percent())) fill];
   }
 
   NSArray<NSAttributedString *> *candidate =
       [candidateStringsCache_ objectAtIndex:row];
 
   // The focused row uses the focused text colour; its strings are rebuilt
-  // because the colour is part of the attributed string.
+  // because the colour is part of the attributed string, and cut where the
+  // layout cut them.
   const NSAttributedString *shortcut =
       [candidate objectAtIndex:kColumnShortcut];
   const NSAttributedString *valueText =
@@ -1321,12 +1374,19 @@ void DrawRightAlignedLabel(const std::string &text,
     valueText = MakeVerticalAttributedString(
         CandidateDisplayValue(candidateInfo),
         FocusedTextStyle(style_.candidate_style(), style_, false));
+    if (verticalRow < verticalValueKeep_.size()) {
+      valueText = CutWithEllipsis(valueText, verticalValueKeep_[verticalRow]);
+    }
     RendererStyle::TextStyle descriptionStyle = style_.description_style();
     if (style_.has_focused_text_color()) {
       *descriptionStyle.mutable_foreground_color() = style_.focused_text_color();
     }
     descriptionText = MakeVerticalAttributedString(
         candidateInfo.annotation().description(), descriptionStyle);
+    if (verticalRow < verticalDescriptionKeep_.size()) {
+      descriptionText = CutWithEllipsis(
+          descriptionText, verticalDescriptionKeep_[verticalRow]);
+    }
   }
 
   const NSRect shortcutRect =
@@ -1335,13 +1395,14 @@ void DrawRightAlignedLabel(const std::string &text,
       shortcutRect.size.height > 0) {
     NSPoint position = shortcutRect.origin;
     // Centred over the vertical text; the style's horizontal padding belongs
-    // to the horizontal list.
-    position.x += (shortcutRect.size.width - [shortcut size].width) / 2;
-    position.y += (shortcutRect.size.height - [shortcut size].height) / 2;
+    // to the horizontal list. On whole points, to stay sharp.
+    position.x = std::round(
+        position.x + (shortcutRect.size.width - [shortcut size].width) / 2);
+    position.y = std::round(
+        position.y + (shortcutRect.size.height - [shortcut size].height) / 2);
     [shortcut drawAtPoint:position];
   }
 
-  const size_t verticalRow = static_cast<size_t>(row);
   const CGFloat valueFrameWidth =
       verticalRow < verticalValueFrameWidths_.size()
           ? verticalValueFrameWidths_[verticalRow]
@@ -1355,10 +1416,30 @@ void DrawRightAlignedLabel(const std::string &text,
       valueText,
       MacViewUtil::ToNSRect(verticalLayout_.GetValueRect(verticalRow)),
       valueFrameWidth);
-  DrawVerticalAttributedString(
-      descriptionText,
-      MacViewUtil::ToNSRect(verticalLayout_.GetDescriptionRect(verticalRow)),
-      descriptionFrameWidth);
+
+  // The description slot holds the description text, then the AI label.
+  const NSRect descriptionSlot =
+      MacViewUtil::ToNSRect(verticalLayout_.GetDescriptionRect(verticalRow));
+  const CGFloat descriptionTextHeight =
+      verticalRow < verticalDescriptionTextHeights_.size()
+          ? verticalDescriptionTextHeights_[verticalRow]
+          : NSHeight(descriptionSlot);
+  if (descriptionTextHeight > 0) {
+    NSRect textRect = descriptionSlot;
+    textRect.size.height = descriptionTextHeight;
+    DrawVerticalAttributedString(descriptionText, textRect,
+                                 descriptionFrameWidth);
+  }
+  if (verticalRow < verticalAiLabels_.size() &&
+      verticalAiLabels_[verticalRow] && !NSIsEmptyRect(descriptionSlot)) {
+    const auto &material = mozc::renderer::GetMaterialMetrics();
+    const CGFloat pillWidth = AiPillWidth(style_);
+    const CGFloat pillHeight = ScaledMetric(style_, material.ai_pill_height);
+    const CGFloat right =
+        std::round(NSMidX(candidateRect) + pillWidth / 2.0);
+    DrawAiPill(style_, right, NSMaxY(descriptionSlot) - pillHeight,
+               pillHeight);
+  }
 
   const mozc::Rect informationRect =
       verticalLayout_.GetInformationMarkerRect(row);
@@ -1370,111 +1451,48 @@ void DrawRightAlignedLabel(const std::string &text,
 }
 
 - (void)drawVerticalFooter {
+  // The same footer as the horizontal window: a divider, then the page on the
+  // left and the action label (or the key hints, when they fit) on the right.
   const mozc::Rect footerLogicalRect = verticalLayout_.GetFooterRect();
-  if (!candidate_window_.has_footer() || footerLogicalRect.IsRectEmpty()) {
+  if (!MaterialFooterVisible(candidate_window_) ||
+      footerLogicalRect.IsRectEmpty()) {
     return;
   }
+  const auto &metrics = mozc::renderer::GetMaterialMetrics();
   const mozc::commands::Footer &footer = candidate_window_.footer();
-  NSRect footerRect = MacViewUtil::ToNSRect(footerLogicalRect);
+  const NSRect footerRect = MacViewUtil::ToNSRect(footerLogicalRect);
+  const CGFloat inset = style_.row_rect_padding();
 
-  for (int i = 0; i < style_.footer_border_colors_size(); ++i) {
-    [MacViewUtil::ToNSColor(style_.footer_border_colors(i)) set];
-    const NSPoint fromPoint =
-        NSMakePoint(footerRect.origin.x, footerRect.origin.y + 0.5);
-    const NSPoint toPoint =
-        NSMakePoint(footerRect.origin.x + footerRect.size.width,
-                    footerRect.origin.y + 0.5);
-    [NSBezierPath strokeLineFromPoint:fromPoint toPoint:toPoint];
-    footerRect.origin.y += 1;
-  }
+  const CGFloat dividerY =
+      footerRect.origin.y + ScaledMetric(style_, metrics.footer_gap);
+  [ColorOf(style_.divider_color()) setFill];
+  NSRectFill(NSMakeRect(footerRect.origin.x + inset, dividerY,
+                        footerRect.size.width - 2 * inset, 1.0));
+  const CGFloat textTop = dividerY + 1.0;
+  const CGFloat textHeight = NSMaxY(footerRect) - textTop;
 
-  const NSGradient *footerBackground = [[NSGradient alloc]
-      initWithStartingColor:MacViewUtil::ToNSColor(style_.footer_top_color())
-                endingColor:MacViewUtil::ToNSColor(style_.footer_bottom_color())];
-  [footerBackground drawInRect:footerRect angle:90.0];
+  RendererStyle::TextStyle footerText = style_.footer_style();
+  footerText.set_left_padding(0);
+  footerText.set_right_padding(0);
 
-  if (verticalFooterLogoVisible_ && logoImage_) {
-    const NSPoint logoPoint = footerRect.origin;
-    const NSSize logoSize = logoImage_.size;
-    const NSRect logoRect = NSMakeRect(
-        logoPoint.x, logoPoint.y, logoSize.width, logoSize.height);
-    [logoImage_ drawInRect:logoRect
-                  fromRect:NSZeroRect
-                 operation:NSCompositingOperationSourceOver
-                  fraction:1.0
-            respectFlipped:YES
-                     hints:nil];
-    footerRect.origin.x += logoSize.width;
-    footerRect.size.width -= logoSize.width;
-  }
-
-  if (footer.has_label() &&
-      ShouldRenderFooterText(footer.label())) {
-    const auto footerLabelStyle =
-        VerticalFooterTextStyle(footer.label(), style_.footer_style());
-    const NSAttributedString *footerLabel =
-        MacViewUtil::ToNSAttributedString(footer.label(), footerLabelStyle);
-    const NSSize labelSize = [footerLabel size];
-
-    if (IsHistoryDeletionFooterText(footer.label()) &&
-        footer.index_visible()) {
-      const std::string footerIndex =
-          absl::StrFormat("%d/%d", candidate_window_.focused_index() + 1,
-                          candidate_window_.size());
-      const NSAttributedString *footerAttributedIndex =
-          MacViewUtil::ToNSAttributedString(footerIndex, style_.footer_style());
-      const NSSize indexSize = [footerAttributedIndex size];
-
-      const CGFloat minimumLabelX =
-          footerRect.origin.x +
-          std::max<CGFloat>(0.0, footerLabelStyle.left_padding());
-      const CGFloat indexLeft =
-          footerRect.origin.x + footerRect.size.width - indexSize.width -
-          std::max<CGFloat>(0.0, style_.footer_style().right_padding());
-      const CGFloat preferredLabelX =
-          indexLeft -
-          VerticalHistoryFooterLabelIndexGap(style_.footer_style()) -
-          labelSize.width;
-
-      NSPoint labelPosition = footerRect.origin;
-      labelPosition.x = std::max(minimumLabelX, preferredLabelX);
-      labelPosition.y += (footerRect.size.height - labelSize.height) / 2;
-      [footerLabel drawAtPoint:labelPosition];
-    } else {
-      footerRect.origin.x += footerLabelStyle.left_padding();
-      const NSPoint labelPosition =
-          NSMakePoint(footerRect.origin.x,
-                      footerRect.origin.y +
-                          (footerRect.size.height - labelSize.height) / 2);
-      [footerLabel drawAtPoint:labelPosition];
-    }
-  }
-
-  if (footer.has_sub_label() &&
-      ShouldRenderFooterText(footer.sub_label())) {
-    const NSAttributedString *footerSubLabel =
-        MacViewUtil::ToNSAttributedString(footer.sub_label(),
-                                          style_.footer_sub_label_style());
-    footerRect.origin.x += style_.footer_sub_label_style().left_padding();
-    const NSSize subLabelSize = [footerSubLabel size];
-    NSPoint subLabelPosition = footerRect.origin;
-    subLabelPosition.y +=
-        (footerRect.size.height - subLabelSize.height) / 2;
-    [footerSubLabel drawAtPoint:subLabelPosition];
-  }
-
+  CGFloat pageRight =
+      footerRect.origin.x + style_.footer_style().left_padding();
   if (footer.index_visible()) {
-    const std::string footerIndex =
-        absl::StrFormat("%d/%d", candidate_window_.focused_index() + 1,
-                        candidate_window_.size());
-    const NSAttributedString *footerAttributedIndex =
-        MacViewUtil::ToNSAttributedString(footerIndex, style_.footer_style());
-    const NSSize footerSize = [footerAttributedIndex size];
-    NSPoint footerPosition = footerRect.origin;
-    footerPosition.x = footerPosition.x + footerRect.size.width -
-                       footerSize.width -
-                       style_.footer_style().right_padding();
-    [footerAttributedIndex drawAtPoint:footerPosition];
+    const std::string page = FooterPageText(candidate_window_);
+    DrawTextCentered(page, footerText, pageRight, textTop, textHeight);
+    pageRight += TextWidth(page, footerText);
+  }
+
+  const CGFloat right =
+      NSMaxX(footerRect) - style_.footer_style().right_padding();
+  if (footer.has_label() && ShouldRenderFooterText(footer.label())) {
+    DrawRightAlignedLabel(footer.label(), footerText, right,
+                          std::max<CGFloat>(0.0, right - pageRight -
+                                                     ScaledMetric(style_, 16)),
+                          textTop, textHeight);
+  } else if (verticalFooterHintsVisible_) {
+    DrawFooterHints(style_, FooterHintsFor(candidate_window_.category()), right,
+                    textTop, textHeight);
   }
 }
 
@@ -1489,9 +1507,10 @@ void DrawRightAlignedLabel(const std::string &text,
 
   if (focused) {
     // The focused row is an inset rounded shape. Its radius follows the
-    // window radius minus 4.
+    // window radius (MaterialRowRadius): minus 4, but never square.
     [ColorOf(style_.focused_background_color()) setFill];
-    [RoundedRectPath(shape, cornerRadius_ - metrics.row_radius_delta) fill];
+    [RoundedRectPath(shape, mozc::renderer::MaterialRowRadius(
+                                cornerRadius_, style_.size_percent())) fill];
   }
 
   const RendererStyle::TextStyle shortcutStyle =
@@ -1517,11 +1536,15 @@ void DrawRightAlignedLabel(const std::string &text,
                    shortcutCell.origin.x + shortcutStyle.left_padding(),
                    shortcutCell.origin.y, shortcutCell.size.height);
 
-  // Candidate.
+  // Candidate, cut with an ellipsis when it is wider than its column (the
+  // window has a maximum width).
   const NSRect valueCell = cellRect(kColumnCandidate);
-  DrawTextCentered(CandidateDisplayValue(candidate), valueStyle,
-                   valueCell.origin.x + valueStyle.left_padding(),
-                   valueCell.origin.y, valueCell.size.height);
+  DrawTextCenteredTruncated(
+      CandidateDisplayValue(candidate), valueStyle,
+      valueCell.origin.x + valueStyle.left_padding(), valueCell.origin.y,
+      valueCell.size.height,
+      valueCell.size.width - valueStyle.left_padding() -
+          valueStyle.right_padding());
 
   // Description and AI label, right-aligned.
   const NSRect descriptionCell = cellRect(kColumnDescription);
@@ -1535,9 +1558,13 @@ void DrawRightAlignedLabel(const std::string &text,
   }
   const std::string &description = candidate.annotation().description();
   if (!description.empty()) {
-    const CGFloat width = TextWidth(description, descriptionStyle);
-    DrawTextCentered(description, descriptionStyle, right - width,
-                     descriptionCell.origin.y, descriptionCell.size.height);
+    const CGFloat room = right - descriptionCell.origin.x -
+                         ScaledMetric(style_, metrics.row_text_padding);
+    const CGFloat width =
+        std::min(TextWidth(description, descriptionStyle), room);
+    DrawTextCenteredTruncated(description, descriptionStyle, right - width,
+                              descriptionCell.origin.y,
+                              descriptionCell.size.height, width);
   }
 }
 

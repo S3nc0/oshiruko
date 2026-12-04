@@ -4601,6 +4601,21 @@ QWidget* ConfigDialog::CreateOshirukoAppearanceSection(QWidget* parent,
   form->addWidget(theme_combo, row, 1, 1, 2);
   ++row;
 
+  // Size of the conversion and suggestion windows and the usage panel.
+  form->addWidget(new QLabel(tr("Size"), body), row, 0);
+  auto* size = new QComboBox(body);
+  size->setObjectName(QStringLiteral("oshirukoWindowSizeComboBox"));
+  size->addItem(tr("Small"),
+                static_cast<int>(config::Config::OSHIRUKO_WINDOW_SIZE_SMALL));
+  size->addItem(tr("Medium"),
+                static_cast<int>(config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM));
+  size->addItem(tr("Large"),
+                static_cast<int>(config::Config::OSHIRUKO_WINDOW_SIZE_LARGE));
+  SetComboCurrentData(
+      size, static_cast<int>(config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM));
+  form->addWidget(size, row, 1, 1, 2);
+  ++row;
+
   // Base colour: five seeds, each shown with its key colour.
   form->addWidget(new QLabel(tr("Base color"), body), row,
                   0);
@@ -4686,6 +4701,11 @@ QWidget* ConfigDialog::CreateOshirukoAppearanceSection(QWidget* parent,
   QObject::connect(seed, QOverload<int>::of(&QComboBox::currentIndexChanged),
                    this, [this](int) {
                      UpdateRendererAppearanceControls();
+                     EnableApplyButton();
+                   });
+  QObject::connect(size, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                   this, [this](int) {
+                     RefreshOshirukoPreviews();
                      EnableApplyButton();
                    });
   for (QCheckBox* check : {usage, ai}) {
@@ -7588,6 +7608,9 @@ void ConfigDialog::ConvertRendererAppearanceFromProto(
   if (QComboBox* seed = FindComboBox(this, "oshirukoThemeSeedComboBox")) {
     SetComboCurrentData(seed, static_cast<int>(config.oshiruko_theme_seed()));
   }
+  if (QComboBox* size = FindComboBox(this, "oshirukoWindowSizeComboBox")) {
+    SetComboCurrentData(size, static_cast<int>(config.oshiruko_window_size()));
+  }
   if (QCheckBox* check =
           findChild<QCheckBox*>("oshirukoShowUsagePanelCheckBox")) {
     check->setChecked(config.oshiruko_show_usage_panel());
@@ -7901,6 +7924,14 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
     if (value != static_cast<int>(config->oshiruko_theme_seed())) {
       config->set_oshiruko_theme_seed(
           static_cast<config::Config::OshirukoThemeSeed>(value));
+    }
+  }
+  if (const QComboBox* size = FindComboBox(this, "oshirukoWindowSizeComboBox")) {
+    const int value = GetComboCurrentData(
+        size, static_cast<int>(config->oshiruko_window_size()));
+    if (value != static_cast<int>(config->oshiruko_window_size())) {
+      config->set_oshiruko_window_size(
+          static_cast<config::Config::OshirukoWindowSize>(value));
     }
   }
   if (const QCheckBox* check =
@@ -8305,6 +8336,10 @@ void ConfigDialog::ResetRendererAppearanceControls() {
   if (QComboBox* combo = FindComboBox(this, "oshirukoThemeSeedComboBox")) {
     SetComboCurrentData(combo,
                         static_cast<int>(config::Config::OSHIRUKO_SEED_GREEN));
+  }
+  if (QComboBox* combo = FindComboBox(this, "oshirukoWindowSizeComboBox")) {
+    SetComboCurrentData(
+        combo, static_cast<int>(config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM));
   }
   if (QCheckBox* check = findChild<QCheckBox*>("oshirukoShowUsagePanelCheckBox")) {
     check->setChecked(true);

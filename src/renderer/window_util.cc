@@ -628,5 +628,11 @@ Rect WindowUtil::GetWindowRectForInfolistWindowAvoidingRect(
   return GetWindowRectForInfolistWindow(window_size, candidate_rect,
                                         working_area);
 }
+
+Rect WindowUtil::WidenRectBySideGap(const Rect& rect, int gap) {
+  gap = std::max(0, gap);
+  return Rect(rect.Left() - gap, rect.Top(), rect.Width() + gap * 2,
+              rect.Height());
+}
 }  // namespace renderer
 }  // namespace mozc

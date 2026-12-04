@@ -76,7 +76,7 @@ TEST_F(RendererStyleConfigTest, DefaultsAreTheGreenLightScheme) {
   const RendererStyle style = CandidateStyle();
   EXPECT_EQ(0xeeeee8u, Rgb(style.candidate_style().background_color()));
   EXPECT_EQ(0xd5e8cfu, Rgb(style.focused_background_color()));
-  EXPECT_EQ(16u, CandidateRadius());
+  EXPECT_EQ(13u, CandidateRadius());  // 16 at the Medium size
   EXPECT_EQ(100u, RendererStyleHandler::GetCandidateWindowEffectStyle(
                       Type::kCandidate)
                       .opacity_percent);
@@ -123,6 +123,8 @@ TEST_F(RendererStyleConfigTest, SeedSelectsTheSchemeInBothAppearances) {
 
 TEST_F(RendererStyleConfigTest, CornerRadiusIsClampedTo4Through28) {
   config::Config config;
+  // At the large size, which keeps the configured radius.
+  config.set_oshiruko_window_size(config::Config::OSHIRUKO_WINDOW_SIZE_LARGE);
   config.set_candidate_window_custom_corner_radius(0);
   config.set_suggest_window_custom_corner_radius(100);
   Apply(config);
@@ -207,10 +209,73 @@ TEST_F(RendererStyleConfigTest, CustomThemeKeepsThePaletteAndDerivesExtras) {
 TEST_F(RendererStyleConfigTest, SizePercentIsRecordedForPixelMetrics) {
   config::Config config;
   config.set_candidate_window_size_percent(150);
+  config.set_oshiruko_window_size(config::Config::OSHIRUKO_WINDOW_SIZE_LARGE);
   Apply(config);
   const RendererStyle style = CandidateStyle();
   EXPECT_EQ(150u, style.size_percent());
   EXPECT_DOUBLE_EQ(30, style.candidate_style().font_size());
+
+  // The size step applies on top of the older percent.
+  config.set_oshiruko_window_size(config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM);
+  Apply(config);
+  EXPECT_EQ(120u, CandidateStyle().size_percent());
+  EXPECT_DOUBLE_EQ(24, CandidateStyle().candidate_style().font_size());
+}
+
+// Small, Medium and Large: the conversion and the suggestion window (and the
+// usage panel, drawn with the same style) change together. Large is the size
+// the windows had before the setting, Medium is 20 % smaller and Small 20 %
+// smaller again. The settings preview gets the same style and radius.
+TEST_F(RendererStyleConfigTest, WindowSizeScalesTheWindowsTogether) {
+  struct Case {
+    config::Config::OshirukoWindowSize size;
+    uint32_t percent;
+    double candidate_font;
+    uint32_t radius;  // of the default 16
+  };
+  const Case cases[] = {
+      {config::Config::OSHIRUKO_WINDOW_SIZE_SMALL, 64, 13, 10},
+      {config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM, 80, 16, 13},
+      {config::Config::OSHIRUKO_WINDOW_SIZE_LARGE, 100, 20, 16},
+  };
+  for (const SystemColorTheme system :
+       {SystemColorTheme::kLight, SystemColorTheme::kDark}) {
+    for (const Case& c : cases) {
+      config::Config config;
+      config.set_oshiruko_window_size(c.size);
+      Apply(config, system);
+      const RendererStyle candidate = CandidateStyle();
+      EXPECT_EQ(c.percent, candidate.size_percent()) << c.size;
+      EXPECT_DOUBLE_EQ(c.candidate_font,
+                       candidate.candidate_style().font_size())
+          << c.size;
+      EXPECT_EQ(c.radius, CandidateRadius()) << c.size;
+
+      RendererStyle suggestion;
+      ASSERT_TRUE(RendererStyleHandler::GetRendererStyleForWindowType(
+          Type::kSuggestion, &suggestion));
+      EXPECT_EQ(candidate.SerializeAsString(), suggestion.SerializeAsString())
+          << c.size;
+      EXPECT_EQ(c.radius, RendererStyleHandler::GetCandidateWindowCornerRadius(
+                              Type::kSuggestion))
+          << c.size;
+
+      const CandidateWindowLook look = BuildCandidateWindowLook(config, system);
+      EXPECT_EQ(candidate.SerializeAsString(), look.style.SerializeAsString())
+          << c.size;
+      EXPECT_EQ(c.radius, look.corner_radius) << c.size;
+    }
+  }
+}
+
+TEST_F(RendererStyleConfigTest, AnUntouchedProfileIsMedium) {
+  const config::Config config;
+  EXPECT_FALSE(config.has_oshiruko_window_size());
+  EXPECT_EQ(config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM,
+            config.oshiruko_window_size());
+  Apply(config);
+  EXPECT_EQ(80u, CandidateStyle().size_percent());
+  EXPECT_EQ(13u, CandidateRadius());
 }
 
 
@@ -350,7 +415,7 @@ TEST_F(RendererStyleConfigTest, TheSuggestionWindowIsDrawnLikeTheConversionWindo
         EXPECT_EQ(look.corner_radius, CandidateRadius());
         EXPECT_EQ(look.opacity_percent, suggestion_effect.opacity_percent);
         if (custom_values) {
-          EXPECT_EQ(24u, CandidateRadius());
+          EXPECT_EQ(19u, CandidateRadius());  // 24 at the Medium size
           EXPECT_EQ(80u, suggestion_effect.opacity_percent);
           EXPECT_EQ(12u, suggestion_effect.shadow.size);
           EXPECT_FALSE(suggestion.show_ai_label());
@@ -380,7 +445,8 @@ TEST_F(RendererStyleConfigTest, OldSuggestionFieldsHaveNoEffect) {
       Type::kSuggestion, &suggestion));
   EXPECT_EQ(plain_style.SerializeAsString(), CandidateStyle().SerializeAsString());
   EXPECT_EQ(plain_style.SerializeAsString(), suggestion.SerializeAsString());
-  EXPECT_EQ(16u, RendererStyleHandler::GetCandidateWindowCornerRadius(
+  // 16 at the Medium size.
+  EXPECT_EQ(13u, RendererStyleHandler::GetCandidateWindowCornerRadius(
                      Type::kSuggestion));
   EXPECT_EQ(100u, RendererStyleHandler::GetCandidateWindowEffectStyle(
                       Type::kSuggestion)

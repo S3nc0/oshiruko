@@ -435,16 +435,19 @@ TEST_F(ConfigDialogAppearanceTest, NoAppearanceControlReachesTheDialogAfterTeard
   QSpinBox* radius = Spin("candidateWindowCornerRadiusSpinBox");
   ASSERT_NE(nullptr, radius);
   radius->setValue(20);
-  ASSERT_EQ(20u, CandidateLook().corner_radius) << "the preview follows";
+  // 20 at the Medium size (80 %).
+  ASSERT_EQ(16u, CandidateLook().corner_radius) << "the preview follows";
   DisconnectChildrenFrom(dialog_.get());
   radius->setValue(24);
-  EXPECT_EQ(20u, CandidateLook().corner_radius)
+  EXPECT_EQ(16u, CandidateLook().corner_radius)
       << "a control still refreshes the preview of the dialog";
-  QComboBox* seed = Combo("oshirukoThemeSeedComboBox");
   const renderer::CandidateWindowLook before = CandidateLook();
-  SelectData(seed, Config::OSHIRUKO_SEED_ORANGE);
+  SelectData(Combo("oshirukoThemeSeedComboBox"), Config::OSHIRUKO_SEED_ORANGE);
+  SelectData(Combo("oshirukoWindowSizeComboBox"),
+             Config::OSHIRUKO_WINDOW_SIZE_LARGE);
   EXPECT_EQ(before.style.SerializeAsString(),
             CandidateLook().style.SerializeAsString());
+  EXPECT_EQ(before.corner_radius, CandidateLook().corner_radius);
 }
 
 TEST_F(ConfigDialogAppearanceTest, TheLimitsAreThoseOfTheRenderer) {
@@ -641,9 +644,10 @@ TEST_F(ConfigDialogAppearanceTest, ValuesOutsideTheNewLimitsAreNotRewritten) {
   EXPECT_EQ(30u, server_.last_saved.candidate_window_opacity_percent());
   EXPECT_EQ(55u, server_.last_saved.suggest_window_opacity_percent());
 
-  // The renderer still draws these inside the limits.
+  // The renderer still draws these inside the limits (the radius 4 at the
+  // Medium size is 3).
   const Config& saved = server_.last_saved;
-  EXPECT_EQ(4u, renderer::BuildCandidateWindowLook(
+  EXPECT_EQ(3u, renderer::BuildCandidateWindowLook(
                     saved, renderer::SystemColorTheme::kLight)
                     .corner_radius);
   EXPECT_EQ(70u, renderer::BuildCandidateWindowLook(
@@ -813,7 +817,10 @@ TEST_F(ConfigDialogAppearanceTest, ThePreviewFollowsTheControls) {
     }
   }
 
-  // Corner radius and opacity.
+  // Corner radius and opacity, at the Large size, which draws the radius as
+  // set.
+  SelectData(Combo("oshirukoWindowSizeComboBox"),
+             Config::OSHIRUKO_WINDOW_SIZE_LARGE);
   Spin("candidateWindowCornerRadiusSpinBox")->setValue(28);
   Spin("candidateWindowOpacityPercentSpinBox")->setValue(70);
   EXPECT_EQ(28u, CandidateLook().corner_radius);
@@ -2045,7 +2052,8 @@ TEST_F(ConfigDialogAppearanceTest, ARunningRendererDrawsTheSavedLook) {
   ASSERT_TRUE(FileClient::Write(Config()));
   config::ConfigHandler::Reload();
   renderer::UpdateRendererStyleFromConfig(renderer::SystemColorTheme::kLight);
-  ASSERT_EQ(16u, Handler::GetCandidateWindowCornerRadius(Type::kSuggestion));
+  // 16 at the Medium size.
+  ASSERT_EQ(13u, Handler::GetCandidateWindowCornerRadius(Type::kSuggestion));
 
   FileClientFactory file_factory;
   client::ClientFactory::SetClientFactory(&file_factory);
@@ -2077,7 +2085,7 @@ TEST_F(ConfigDialogAppearanceTest, ARunningRendererDrawsTheSavedLook) {
   EXPECT_TRUE(want.dark);
   for (const Type type : {Type::kCandidate, Type::kSuggestion}) {
     SCOPED_TRACE(type == Type::kSuggestion ? "suggestion" : "candidate");
-    EXPECT_EQ(24u, Handler::GetCandidateWindowCornerRadius(type));
+    EXPECT_EQ(19u, Handler::GetCandidateWindowCornerRadius(type));  // 24
     EXPECT_EQ(80u, Handler::GetCandidateWindowEffectStyle(type).opacity_percent);
     renderer::RendererStyle drawn;
     ASSERT_TRUE(Handler::GetRendererStyleForWindowType(type, &drawn));
@@ -3018,6 +3026,91 @@ TEST_F(ConfigDialogAppearanceTest, TheFeedbackManagerShowsTheRulesOnThePage) {
       << footer.toStdString();
   // Nothing was saved by opening it.
   EXPECT_EQ(0, server_.save_count);
+}
+
+// The window size: Medium on an untouched profile, which OK leaves
+// unstored; each size is saved, shown again, and previewed as the renderer
+// draws it.
+TEST_F(ConfigDialogAppearanceTest, WindowSizeIsMediumOnAnUntouchedProfile) {
+  for (const char* language : {"en", "ja"}) {
+    Open(Config(), language);
+    QComboBox* size = Combo("oshirukoWindowSizeComboBox");
+    ASSERT_NE(nullptr, size);
+    EXPECT_EQ(Config::OSHIRUKO_WINDOW_SIZE_MEDIUM, size->currentData().toInt());
+    EXPECT_EQ(80u, CandidateLook().style.size_percent());
+    // The label and the three sizes, in this language.
+    const bool ja = std::string(language) == "ja";
+    bool labelled = false;
+    for (const QLabel* label :
+         Find<QWidget>("oshirukoAppearanceSection")->findChildren<QLabel*>()) {
+      labelled |= label->text() == (ja ? QString::fromUtf8("サイズ")
+                                       : QStringLiteral("Size"));
+    }
+    EXPECT_TRUE(labelled) << language;
+    ASSERT_EQ(3, size->count());
+    EXPECT_EQ(ja ? QString::fromUtf8("小") : QStringLiteral("Small"),
+              size->itemText(0));
+    EXPECT_EQ(ja ? QString::fromUtf8("中") : QStringLiteral("Medium"),
+              size->itemText(1));
+    EXPECT_EQ(ja ? QString::fromUtf8("大") : QStringLiteral("Large"),
+              size->itemText(2));
+    EXPECT_FALSE(Buttons()->button(QDialogButtonBox::Apply)->isEnabled());
+    PressOk();
+    EXPECT_FALSE(server_.last_saved.has_oshiruko_window_size()) << language;
+  }
+}
+
+TEST_F(ConfigDialogAppearanceTest, WindowSizeRoundTripsAndThePreviewFollows) {
+  for (const Config::OshirukoWindowSize value :
+       {Config::OSHIRUKO_WINDOW_SIZE_SMALL, Config::OSHIRUKO_WINDOW_SIZE_LARGE,
+        Config::OSHIRUKO_WINDOW_SIZE_MEDIUM}) {
+    Config stored;
+    // From another size, so every choice is a change.
+    stored.set_oshiruko_window_size(value == Config::OSHIRUKO_WINDOW_SIZE_LARGE
+                                        ? Config::OSHIRUKO_WINDOW_SIZE_SMALL
+                                        : Config::OSHIRUKO_WINDOW_SIZE_LARGE);
+    Open(stored);
+    SelectData(Combo("oshirukoWindowSizeComboBox"), value);
+    EXPECT_TRUE(Buttons()->button(QDialogButtonBox::Apply)->isEnabled());
+    const renderer::CandidateWindowLook previewed = CandidateLook();
+    PressOk();
+    const Config saved = server_.last_saved;
+    EXPECT_TRUE(saved.has_oshiruko_window_size()) << value;
+    EXPECT_EQ(value, saved.oshiruko_window_size());
+    const renderer::CandidateWindowLook drawn =
+        renderer::BuildCandidateWindowLook(saved,
+                                           renderer::GetSystemColorTheme());
+    EXPECT_EQ(drawn.style.SerializeAsString(),
+              previewed.style.SerializeAsString())
+        << value;
+    EXPECT_EQ(drawn.corner_radius, previewed.corner_radius) << value;
+    Open(saved);
+    EXPECT_EQ(value, Combo("oshirukoWindowSizeComboBox")->currentData().toInt());
+  }
+  // Reset brings Medium back.
+  Config large;
+  large.set_oshiruko_window_size(Config::OSHIRUKO_WINDOW_SIZE_LARGE);
+  Open(large);
+  Find<QPushButton>("rendererAppearanceResetButton")->click();
+  EXPECT_EQ(Config::OSHIRUKO_WINDOW_SIZE_MEDIUM,
+            Combo("oshirukoWindowSizeComboBox")->currentData().toInt());
+}
+
+// The preview is smaller at a smaller size, as the window is.
+TEST_F(ConfigDialogAppearanceTest, ThePreviewChangesSizeWithTheWindow) {
+  Open(Config());
+  auto* preview = static_cast<OshirukoWindowPreview*>(
+      Find<QWidget>("candidateWindowAppearancePreview"));
+  QComboBox* size = Combo("oshirukoWindowSizeComboBox");
+  SelectData(size, Config::OSHIRUKO_WINDOW_SIZE_SMALL);
+  const uint32_t small = preview->look().style.size_percent();
+  const double small_font =
+      preview->look().style.candidate_style().font_size();
+  SelectData(size, Config::OSHIRUKO_WINDOW_SIZE_LARGE);
+  const uint32_t large = preview->look().style.size_percent();
+  EXPECT_EQ(64u, small);
+  EXPECT_EQ(100u, large);
+  EXPECT_LT(small_font, preview->look().style.candidate_style().font_size());
 }
 
 }  // namespace

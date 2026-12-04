@@ -48,13 +48,25 @@ inline constexpr uint32_t kDefaultCandidateCornerRadius = 16;
 inline constexpr uint32_t kMinCandidateOpacityPercent = 70;
 inline constexpr uint32_t kMaxCandidateOpacityPercent = 100;
 
+// The size step of the Size setting (小 / 中 / 大) in percent of the size
+// before the setting existed: 64, 80 and 100.
+uint32_t OshirukoWindowSizeStepPercent(
+    config::Config::OshirukoWindowSize size);
+
+// The scale of the candidate window, the suggestion window and the usage
+// panel: candidate_window_size_percent (clamped) times the size step, in
+// percent. An untouched profile gets 80 (中).
+uint32_t CandidateWindowScalePercent(const config::Config& config);
+
 // How the candidate window is drawn for |config|: the style the renderer
 // would use, the corner radius and the opacity, all clamped to the same limits
 // as the renderer. The suggestion window (suggestions and predictions, shown
 // while typing) is drawn with the same look; the older suggest_window_* fields
 // are not read. The settings page draws its preview from this, so the preview
 // cannot differ from the real window. |system| is what AUTO resolves to. Reads
-// nothing but |config|.
+// nothing but |config|. The style's size_percent is
+// CandidateWindowScalePercent(), and the corner radius is the configured one
+// scaled by the size step.
 struct CandidateWindowLook {
   RendererStyle style;
   uint32_t corner_radius = 16;
