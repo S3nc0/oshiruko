@@ -57,7 +57,9 @@ std::vector<Word> ParsePersonalList(absl::string_view data);
 class EnglishEngine {
  public:
   struct Suggestion {
-    enum Kind { kCompletion, kSpellingFix };
+    // kSmart rows are not from the engine: the date, the time and symbols
+    // (smart_suggestions.h), added by the handler.
+    enum Kind { kCompletion, kSpellingFix, kSmart };
     std::string text;
     Kind kind = kCompletion;
   };

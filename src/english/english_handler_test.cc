@@ -29,6 +29,7 @@
 
 #include "english/english_handler.h"
 
+#include <algorithm>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -38,6 +39,9 @@
 
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "absl/time/civil_time.h"
+#include "absl/time/time.h"
+#include "base/clock.h"
 #include "base/file/temp_dir.h"
 #include "base/file_util.h"
 #include "english/english_engine.h"
@@ -54,6 +58,7 @@ namespace english {
 namespace {
 
 using ::testing::ElementsAre;
+using ::testing::IsEmpty;
 using Key = commands::KeyEvent;
 
 class EnglishHandlerTest : public ::testing::Test {
@@ -653,6 +658,391 @@ TEST_F(EnglishHandlerTest, EveryKeyEndsAPendingRequest) {
   handler_.SetNextWordPending(6, true, 0);
   handler_.Clear();
   EXPECT_FALSE(handler_.IsNextWordPending(6));
+}
+
+
+// A clock with its own time zone; ClockMock is always UTC.
+class FixedClock final : public ClockInterface {
+ public:
+  FixedClock(absl::Time time, absl::TimeZone zone) : time_(time), zone_(zone) {
+    Clock::SetClockForUnitTest(this);
+  }
+  ~FixedClock() override { Clock::SetClockForUnitTest(nullptr); }
+  absl::Time GetAbslTime() override { return time_; }
+  absl::TimeZone GetTimeZone() override { return zone_; }
+
+ private:
+  absl::Time time_;
+  absl::TimeZone zone_;
+};
+
+// Smart rows and the calculator's list, on Friday 4 December 2026, 16:45 in
+// UTC+9.
+class EnglishHandlerSmartTest : public EnglishHandlerTest {
+ protected:
+  EnglishHandlerSmartTest()
+      : clock_(absl::FromCivil(absl::CivilSecond(2026, 12, 4, 16, 45, 30),
+                               absl::FixedTimeZone(9 * 60 * 60)),
+               absl::FixedTimeZone(9 * 60 * 60)),
+        words_(std::make_shared<const WordIndex>(ParseFrequencyList(
+                   "date 100\ndates 90\ndated 80\ndatabase 70\n"
+                   "datum 60\ndata 55\ndateline 52\ndatebook 51\n"
+                   "time 50\ntimes 45\n"
+                   "timer 40\narrow 35\narrows 30\nupdate 25\n")),
+               nullptr) {
+    environment_.engine = &words_;
+  }
+
+  std::vector<bool> AiLabels() const {
+    std::vector<bool> labels;
+    for (const auto& candidate : output_.candidate_window().candidate()) {
+      labels.push_back(candidate.ai_chosen());
+    }
+    return labels;
+  }
+
+  FixedClock clock_;
+  EnglishEngine words_;
+};
+
+TEST_F(EnglishHandlerSmartTest, DateRowsComeFirstAfterTheTypedWord) {
+  Type("date");
+  EXPECT_EQ(Preedit(), "date");
+  // At most 9 rows: the typed word, five dates, then completions.
+  EXPECT_THAT(Rows(), ElementsAre("date", "December 4, 2026",
+                                  "4 December 2026", "2026-12-04", "12/4/2026",
+                                  "2026/12/04", "dates", "dated", "dateline"));
+  // Never highlighted, no numbers, no AI label.
+  const commands::CandidateWindow& window = output_.candidate_window();
+  EXPECT_EQ(window.category(), commands::SUGGESTION);
+  EXPECT_FALSE(window.has_focused_index());
+  EXPECT_EQ(Focus(), -1);
+  for (const auto& candidate : window.candidate()) {
+    EXPECT_FALSE(candidate.annotation().has_shortcut());
+    EXPECT_FALSE(candidate.has_ai_chosen());
+  }
+}
+
+TEST_F(EnglishHandlerSmartTest, EveryTrigger) {
+  // The typed word and the rows that follow it; spelling fixes after them
+  // depend on the word list and are left out.
+  const auto rows_after_typed = [&](absl::string_view word, size_t smart) {
+    handler_.Clear();
+    Type(word);
+    std::vector<std::string> rows = Rows();
+    rows.resize(std::min(rows.size(), smart + 1));
+    return rows;
+  };
+  EXPECT_THAT(rows_after_typed("today", 5),
+              ElementsAre("today", "December 4, 2026", "4 December 2026",
+                          "2026-12-04", "12/4/2026", "2026/12/04"));
+  EXPECT_THAT(rows_after_typed("tomorrow", 5),
+              ElementsAre("tomorrow", "December 5, 2026", "5 December 2026",
+                          "2026-12-05", "12/5/2026", "2026/12/05"));
+  EXPECT_THAT(rows_after_typed("yesterday", 5),
+              ElementsAre("yesterday", "December 3, 2026", "3 December 2026",
+                          "2026-12-03", "12/3/2026", "2026/12/03"));
+  EXPECT_THAT(rows_after_typed("time", 4),
+              ElementsAre("time", "4:45 PM", "16:45", "times", "timer"));
+  EXPECT_THAT(rows_after_typed("now", 2), ElementsAre("now", "4:45 PM", "16:45"));
+  EXPECT_THAT(rows_after_typed("day", 1), ElementsAre("day", "Friday"));
+  EXPECT_THAT(rows_after_typed("weekday", 1), ElementsAre("weekday", "Friday"));
+  EXPECT_THAT(rows_after_typed("month", 1), ElementsAre("month", "December"));
+  EXPECT_THAT(rows_after_typed("year", 1), ElementsAre("year", "2026"));
+  EXPECT_THAT(rows_after_typed("arrow", 5),
+              ElementsAre("arrow", "→", "←", "↑", "↓", "arrows"));
+  EXPECT_THAT(rows_after_typed("degree", 1), ElementsAre("degree", "°"));
+  EXPECT_THAT(rows_after_typed("copyright", 1), ElementsAre("copyright", "©"));
+  EXPECT_THAT(rows_after_typed("trademark", 1), ElementsAre("trademark", "™"));
+  EXPECT_THAT(rows_after_typed("tm", 1), ElementsAre("tm", "™"));
+  EXPECT_THAT(rows_after_typed("registered", 1), ElementsAre("registered", "®"));
+  EXPECT_THAT(rows_after_typed("euro", 1), ElementsAre("euro", "€"));
+  EXPECT_THAT(rows_after_typed("yen", 1), ElementsAre("yen", "¥"));
+  EXPECT_THAT(rows_after_typed("pound", 1), ElementsAre("pound", "£"));
+  EXPECT_THAT(rows_after_typed("plusminus", 1), ElementsAre("plusminus", "±"));
+  EXPECT_THAT(rows_after_typed("times", 1), ElementsAre("times", "×"));
+  EXPECT_THAT(rows_after_typed("divide", 1), ElementsAre("divide", "÷"));
+  EXPECT_THAT(rows_after_typed("check", 1), ElementsAre("check", "✓"));
+  EXPECT_THAT(rows_after_typed("dash", 2), ElementsAre("dash", "—", "–"));
+  EXPECT_THAT(rows_after_typed("ellipsis", 1), ElementsAre("ellipsis", "…"));
+  EXPECT_THAT(rows_after_typed("section", 1), ElementsAre("section", "§"));
+  EXPECT_THAT(rows_after_typed("bullet", 1), ElementsAre("bullet", "•"));
+  // Capitals: the trigger still counts, the typed word stays as typed.
+  EXPECT_THAT(rows_after_typed("Now", 2), ElementsAre("Now", "4:45 PM", "16:45"));
+  EXPECT_THAT(rows_after_typed("TM", 1), ElementsAre("TM", "™"));
+  EXPECT_EQ(rows_after_typed("DATE", 5)[1], "December 4, 2026");
+}
+
+TEST_F(EnglishHandlerSmartTest, OnlyTheWholeTypedWord) {
+  // While typing "date" the rows appear only at the last letter, and go again
+  // with one more.
+  Type("dat");
+  EXPECT_THAT(Rows(), ElementsAre("dat", "date", "dates", "dated", "database",
+                                  "datum", "data", "dateline", "datebook"));
+  Type("e");
+  EXPECT_EQ(Rows()[1], "December 4, 2026");
+  Type("d");
+  EXPECT_THAT(Rows(), IsEmpty());
+  Special(Key::BACKSPACE);
+  EXPECT_EQ(Rows()[1], "December 4, 2026");
+  handler_.Clear();
+  Type("update");
+  EXPECT_THAT(Rows(), IsEmpty());
+  handler_.Clear();
+  Type("arrows");
+  EXPECT_THAT(Rows(), IsEmpty());
+  // Not inside addresses, paths and code.
+  for (const char* text : {"a.date", "x@date", "f/date", "my_date", "3date"}) {
+    Special(Key::ENTER);
+    handler_.Clear();
+    Type(text);
+    EXPECT_THAT(Rows(), IsEmpty()) << text;
+  }
+}
+
+TEST_F(EnglishHandlerSmartTest, KeysAsForWordCompletions) {
+  // Space commits exactly what was typed.
+  Type("date ");
+  EXPECT_EQ(Effect(), "date ");
+  EXPECT_EQ(handler_.TakeCommittedWord(), "date");
+  // Enter with nothing highlighted: the typed word and the key.
+  Type("date");
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "date+");
+  // Tab or Down enters the list at the first smart row; Enter takes it.
+  Type("date");
+  Special(Key::TAB);
+  EXPECT_EQ(Focus(), 1);
+  EXPECT_EQ(Preedit(), "date");
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "December 4, 2026");
+  // Smart rows are never learned.
+  EXPECT_EQ(handler_.TakeCommittedWord(), "");
+  Type("date");
+  Special(Key::DOWN);
+  Special(Key::DOWN);
+  EXPECT_EQ(Focus(), 2);
+  // Space still commits the typed word, whatever is highlighted.
+  Type(" ");
+  EXPECT_EQ(Effect(), "date ");
+  // A number after Tab.
+  Type("date");
+  Special(Key::TAB);
+  Type("4");
+  EXPECT_EQ(Effect(), "2026-12-04");
+  EXPECT_EQ(handler_.TakeCommittedWord(), "");
+  // A completion after the smart rows is a word and learned.
+  Type("date");
+  Special(Key::TAB);
+  Type("7");
+  EXPECT_EQ(Effect(), "dates");
+  EXPECT_EQ(handler_.TakeCommittedWord(), "dates");
+  // A click.
+  Type("arrow");
+  output_.Clear();
+  EXPECT_TRUE(handler_.HighlightRow(2, &output_));
+  EXPECT_EQ(Focus(), 2);
+  output_.Clear();
+  EXPECT_TRUE(handler_.CommitRow(2, &output_));
+  EXPECT_EQ(output_.result().value(), "←");
+  EXPECT_EQ(handler_.TakeCommittedWord(), "");
+  // Esc leaves the list, then closes the window.
+  Type("now");
+  Special(Key::TAB);
+  Special(Key::ESCAPE);
+  EXPECT_EQ(Focus(), -1);
+  EXPECT_THAT(Rows(), ElementsAre("now", "4:45 PM", "16:45"));
+  Special(Key::ESCAPE);
+  EXPECT_THAT(Rows(), IsEmpty());
+  EXPECT_EQ(Preedit(), "now");
+}
+
+TEST_F(EnglishHandlerSmartTest, RowsWhileTheWordListLoads) {
+  environment_.engine = nullptr;
+  Type("time");
+  EXPECT_THAT(Rows(), ElementsAre("time", "4:45 PM", "16:45"));
+}
+
+TEST_F(EnglishHandlerSmartTest, ClockIsReadWhenTheListIsBuilt) {
+  Type("tim");
+  Type("e");
+  EXPECT_THAT(Rows(), ElementsAre("time", "4:45 PM", "16:45", "times",
+                                  "timer"));
+  // The next minute: the next list has the new time.
+  FixedClock later(absl::FromCivil(absl::CivilSecond(2026, 12, 4, 16, 46, 0),
+                                   absl::FixedTimeZone(9 * 60 * 60)),
+                   absl::FixedTimeZone(9 * 60 * 60));
+  Special(Key::BACKSPACE);
+  Type("e");
+  EXPECT_THAT(Rows(), ElementsAre("time", "4:46 PM", "16:46", "times",
+                                  "timer"));
+}
+
+TEST_F(EnglishHandlerSmartTest, NoRowsInPasswordFields) {
+  environment_.password_field = true;
+  Type("date");
+  EXPECT_EQ(Effect(), "pass");
+  EXPECT_FALSE(output_.has_preedit());
+  EXPECT_FALSE(output_.has_candidate_window());
+  Type("12*3=");
+  EXPECT_EQ(Effect(), "pass");
+  EXPECT_FALSE(output_.has_candidate_window());
+}
+
+TEST_F(EnglishHandlerSmartTest, Calculation) {
+  Type("12*3");
+  EXPECT_EQ(Effect(), "pass");
+  EXPECT_FALSE(handler_.TakeCalculationOpened());
+  Type("=");
+  // "=" goes to the application, and the result is offered after it.
+  EXPECT_TRUE(output_.consumed());
+  EXPECT_TRUE(output_.pass_key_to_application());
+  EXPECT_FALSE(output_.has_result());
+  EXPECT_FALSE(output_.has_preedit());
+  EXPECT_THAT(Rows(), ElementsAre("36"));
+  EXPECT_THAT(AiLabels(), ElementsAre(false));
+  EXPECT_FALSE(output_.candidate_window().candidate(0).has_ai_chosen());
+  EXPECT_EQ(Focus(), -1);
+  EXPECT_EQ(output_.candidate_window().category(), commands::SUGGESTION);
+  EXPECT_TRUE(handler_.TakeCalculationOpened());
+  EXPECT_FALSE(handler_.TakeCalculationOpened());
+  EXPECT_TRUE(handler_.ShowsIdleNextWords(
+      EnglishHandler::kCalculationGeneration));
+  // Tab enters the list, Enter takes the result. Not a word to learn.
+  Special(Key::TAB);
+  EXPECT_EQ(Focus(), 0);
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "36");
+  EXPECT_EQ(handler_.TakeCommittedWord(), "");
+  EXPECT_FALSE(handler_.shows_next_words());
+
+  // A number after Down; a click.
+  Type(" (2+3)/4=");
+  EXPECT_THAT(Rows(), ElementsAre("1.25"));
+  Special(Key::DOWN);
+  Type("1");
+  EXPECT_EQ(Effect(), "1.25");
+  Type(" 2^10=");
+  output_.Clear();
+  EXPECT_TRUE(handler_.CommitRow(0, &output_));
+  EXPECT_EQ(output_.result().value(), "1024");
+
+  // Before the list is entered, every other key closes it and goes to the
+  // application: Space, Enter, a digit, Esc.
+  for (const Key::SpecialKey special :
+       {Key::SPACE, Key::ENTER, Key::ESCAPE, Key::BACKSPACE}) {
+    Type(" 1+1=");
+    ASSERT_THAT(Rows(), ElementsAre("2"));
+    Special(special);
+    EXPECT_EQ(Effect(), "+") << special;
+    EXPECT_FALSE(handler_.shows_next_words());
+  }
+  Type(" 1+1=");
+  Type("5");
+  EXPECT_EQ(Effect(), "+");
+  EXPECT_FALSE(handler_.shows_next_words());
+  // A letter starts a word.
+  Type(" 1+1=");
+  Type("a");
+  EXPECT_EQ(Preedit(), "a");
+  EXPECT_FALSE(handler_.shows_next_words());
+}
+
+TEST_F(EnglishHandlerSmartTest, CalculationOnlyForCompleteExpressions) {
+  for (const char* text :
+       {"12=", "12*=", "*3=", "(2+3=", "2+3)=", "-3=", "+3=", "1/0=", "(5)=",
+        "=", "1+2+=", "1++=", "x12*3="}) {
+    handler_.Clear();
+    Special(Key::ENTER);  // A clean start, as after a new line.
+    Type(text);
+    EXPECT_FALSE(handler_.shows_next_words()) << text;
+    EXPECT_FALSE(output_.has_candidate_window()) << text;
+  }
+  // "x=1+2=": the word "x=" ends at "=", then "1+2" is a new expression.
+  handler_.Clear();
+  Type("x=1+2=");
+  EXPECT_THAT(Rows(), ElementsAre("3"));
+}
+
+TEST_F(EnglishHandlerSmartTest, ExpressionRun) {
+  // The run starts after a word.
+  Type("it 12*3=");
+  EXPECT_THAT(Rows(), ElementsAre("36"));
+  // A word typed into the expression ends it.
+  handler_.Clear();
+  Type("x12*3=");
+  EXPECT_THAT(Rows(), IsEmpty());
+  // Spaces belong to it.
+  handler_.Clear();
+  Type("12 * 3 =");
+  EXPECT_THAT(Rows(), ElementsAre("36"));
+  // Backspace takes back the last character.
+  handler_.Clear();
+  Type("12*4");
+  Special(Key::BACKSPACE);
+  Type("3=");
+  EXPECT_THAT(Rows(), ElementsAre("36"));
+  // Any other key ends the run.
+  for (const Key::SpecialKey special :
+       {Key::LEFT, Key::ENTER, Key::TAB, Key::UP, Key::ESCAPE}) {
+    handler_.Clear();
+    Type("12*");
+    Special(special);
+    Type("3=");
+    EXPECT_THAT(Rows(), IsEmpty()) << special;
+  }
+  handler_.Clear();
+  Type("12*3,4=");
+  EXPECT_THAT(Rows(), IsEmpty());
+  // Numpad keys.
+  handler_.Clear();
+  Special(Key::NUMPAD1);
+  Special(Key::NUMPAD2);
+  Special(Key::MULTIPLY);
+  Special(Key::NUMPAD3);
+  Special(Key::EQUALS);
+  EXPECT_THAT(Rows(), ElementsAre("36"));
+  // A shortcut ends it too.
+  handler_.Clear();
+  Type("12*3");
+  Special(Key::SPACE, {Key::CTRL});
+  Type("=");
+  EXPECT_THAT(Rows(), IsEmpty());
+  // Far too long: no result, also after Backspace.
+  handler_.Clear();
+  std::string long_run = "1";
+  for (int i = 0; i < 40; ++i) {
+    long_run += "+1";
+  }
+  Type(long_run);
+  Special(Key::BACKSPACE);
+  Type("=");
+  EXPECT_THAT(Rows(), IsEmpty());
+  // Clear() forgets it.
+  handler_.Clear();
+  Type("12*3");
+  handler_.Clear();
+  Type("=");
+  EXPECT_THAT(Rows(), IsEmpty());
+}
+
+TEST_F(EnglishHandlerSmartTest, CalculationAndNextWords) {
+  // The model's rows keep the AI label; the result never has it.
+  Type("hello ");
+  handler_.ShowNextWords(7, {{.text = "world", .insert = "world"}});
+  output_.Clear();
+  handler_.FillOutput(&output_);
+  EXPECT_THAT(AiLabels(), ElementsAre(true));
+  // A digit closes the next-word list and starts an expression.
+  Type("2*4");
+  EXPECT_FALSE(handler_.shows_next_words());
+  Type("=");
+  EXPECT_THAT(Rows(), ElementsAre("8"));
+  EXPECT_THAT(AiLabels(), ElementsAre(false));
+  // The next-word poll of request 7 does not touch it.
+  EXPECT_FALSE(handler_.ShowsIdleNextWords(7));
+  EXPECT_TRUE(handler_.ShowsIdleNextWords(
+      EnglishHandler::kCalculationGeneration));
 }
 
 }  // namespace

@@ -29,8 +29,10 @@
 
 #include "english/english_handler.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,6 +44,8 @@
 #include "base/util.h"
 #include "english/english_engine.h"
 #include "english/learned_words.h"
+#include "english/next_word.h"
+#include "english/smart_suggestions.h"
 #include "protocol/candidate_window.pb.h"
 #include "protocol/commands.pb.h"
 
@@ -107,6 +111,40 @@ char TypedCharacter(const KeyEvent& key) {
              : 0;
 }
 
+// Rows after the typed word: the engine's completions and fixes, with smart
+// rows taking the first places.
+constexpr size_t kMaxSuggestions =
+    EnglishEngine::kMaxCompletions + EnglishEngine::kMaxFixes;
+
+// The character `key` adds to an arithmetic expression, numpad keys and the
+// space included, or 0.
+char ExpressionCharacter(const KeyEvent& key) {
+  if (key.has_special_key() && !IsShortcut(key)) {
+    switch (key.special_key()) {
+      case KeyEvent::SPACE:
+        return ' ';
+      case KeyEvent::MULTIPLY:
+        return '*';
+      case KeyEvent::ADD:
+        return '+';
+      case KeyEvent::SUBTRACT:
+        return '-';
+      case KeyEvent::DECIMAL:
+        return '.';
+      case KeyEvent::DIVIDE:
+        return '/';
+      case KeyEvent::EQUALS:
+        return '=';
+      default:
+        break;
+    }
+  }
+  if (key.special_key() == KeyEvent::SPACE && IsOnlyShifted(key)) {
+    return ' ';
+  }
+  return TypedCharacter(key);
+}
+
 bool IsJoiner(char c) {
   return absl::ascii_isdigit(c) || c == '.' || c == '@' || c == '/' ||
          c == '_' || c == '\\';
@@ -148,7 +186,8 @@ bool EnglishHandler::WouldConsume(const KeyEvent& key,
   // With the next-word list open every key closes it, which needs an output.
   return is_composing() || !next_words_.empty() ||
          (absl::ascii_isalpha(TypedCharacter(key)) &&
-          !environment.password_field && !environment.behind_letter);
+          !environment.password_field && !environment.behind_letter) ||
+         Calculation(key, environment).has_value();
 }
 
 void EnglishHandler::SendKey(const KeyEvent& key,
@@ -170,16 +209,72 @@ void EnglishHandler::SendKey(const KeyEvent& key,
     return;
   }
   const char c = TypedCharacter(key);
-  if (WouldConsume(key, environment)) {
+  if (std::optional<std::string> value = Calculation(key, environment);
+      value.has_value()) {
+    ShowCalculation(*std::move(value), output);
+  } else if (WouldConsume(key, environment)) {
     word_is_joined_ = after_joiner_;
+    expression_.clear();
     typed_ = std::string(1, c);
     UpdateRows(environment);
     FillOutput(output);
-  } else if (std::string trigger = NextWordTriggerText(key); !trigger.empty()) {
+  } else {
     // The key goes to the application.
-    next_word_trigger_ = std::move(trigger);
+    if (std::string trigger = NextWordTriggerText(key); !trigger.empty()) {
+      next_word_trigger_ = std::move(trigger);
+    }
+    TrackExpression(key, environment);
   }
   after_joiner_ = IsJoiner(c);
+}
+
+std::optional<std::string> EnglishHandler::Calculation(
+    const KeyEvent& key, const Environment& environment) const {
+  if (is_composing() || !next_words_.empty() || environment.password_field ||
+      expression_.empty() || ExpressionCharacter(key) != '=') {
+    return std::nullopt;
+  }
+  return Calculate(expression_);
+}
+
+void EnglishHandler::ShowCalculation(std::string value,
+                                     commands::Output* output) {
+  expression_.clear();
+  next_words_.clear();
+  std::string insert = value;
+  next_words_.push_back(
+      {.text = std::move(value), .insert = std::move(insert), .ai = false});
+  next_word_generation_ = kCalculationGeneration;
+  focused_row_.reset();
+  calculation_opened_ = true;
+  // "=" itself goes to the application; the list stays.
+  output->set_consumed(true);
+  output->set_pass_key_to_application(true);
+  FillNextWords(output);
+}
+
+void EnglishHandler::TrackExpression(const KeyEvent& key,
+                                     const Environment& environment) {
+  if (environment.password_field) {
+    expression_.clear();
+    return;
+  }
+  if (key.special_key() == KeyEvent::BACKSPACE && !IsShortcut(key)) {
+    // A run that grew too long stays too long.
+    if (!expression_.empty() && expression_.size() <= kMaxExpressionLength) {
+      expression_.pop_back();
+    }
+    return;
+  }
+  const char c = ExpressionCharacter(key);
+  if (c == 0 || c == '=' || !IsExpressionCharacter(c)) {
+    expression_.clear();
+    return;
+  }
+  // One character past the limit marks the run as too long to calculate.
+  if (expression_.size() <= kMaxExpressionLength) {
+    expression_.push_back(c);
+  }
 }
 
 bool EnglishHandler::SendKeyToNextWords(const KeyEvent& key,
@@ -239,7 +334,8 @@ bool EnglishHandler::SendKeyToNextWords(const KeyEvent& key,
   // Every other key closes the list and does what it does without one.
   CloseNextWords();
   if (WouldConsume(key, environment)) {
-    // A letter starts a word.
+    // A letter starts a word; "=" behind an expression opens the calculator's
+    // list.
     return false;
   }
   output->set_consumed(true);
@@ -247,6 +343,7 @@ bool EnglishHandler::SendKeyToNextWords(const KeyEvent& key,
   if (std::string trigger = NextWordTriggerText(key); !trigger.empty()) {
     next_word_trigger_ = std::move(trigger);
   }
+  TrackExpression(key, environment);
   after_joiner_ = IsJoiner(c);
   return true;
 }
@@ -393,14 +490,34 @@ bool EnglishHandler::MayAskNextWordAfterTyped() const {
 void EnglishHandler::UpdateRows(const Environment& environment) {
   focused_row_.reset();
   suggestions_.clear();
-  if (environment.engine == nullptr || word_is_joined_ ||
+  if (word_is_joined_ ||
       absl::c_any_of(typed_, [](char c) { return absl::ascii_isdigit(c); })) {
     return;
   }
-  suggestions_ = environment.engine->Suggest(
-      typed_, environment.learned_words != nullptr
-                  ? environment.learned_words->Complete(typed_)
-                  : std::vector<std::string>());
+  // Smart rows first. The clock is read only for a trigger word.
+  for (std::string& row : SmartRows(typed_)) {
+    suggestions_.push_back(
+        {.text = std::move(row), .kind = EnglishEngine::Suggestion::kSmart});
+  }
+  if (environment.engine == nullptr) {
+    return;
+  }
+  const size_t smart = suggestions_.size();
+  for (EnglishEngine::Suggestion& suggestion : environment.engine->Suggest(
+           typed_, environment.learned_words != nullptr
+                       ? environment.learned_words->Complete(typed_)
+                       : std::vector<std::string>())) {
+    if (suggestions_.size() >= kMaxSuggestions) {
+      break;
+    }
+    if (std::any_of(suggestions_.begin(), suggestions_.begin() + smart,
+                    [&](const EnglishEngine::Suggestion& row) {
+                      return row.text == suggestion.text;
+                    })) {
+      continue;
+    }
+    suggestions_.push_back(std::move(suggestion));
+  }
 }
 
 void EnglishHandler::Clear() {
@@ -412,6 +529,8 @@ void EnglishHandler::Clear() {
   next_words_.clear();
   next_word_pending_ = false;
   next_word_trigger_.reset();
+  expression_.clear();
+  calculation_opened_ = false;
 }
 
 std::optional<std::string> EnglishHandler::TakeNextWordTrigger() {
@@ -449,11 +568,14 @@ bool EnglishHandler::CommitNextWord(int32_t row, commands::Output* output) {
   }
   commands::Result* result = output->mutable_result();
   result->set_type(commands::Result::STRING);
-  result->set_value(next_words_[row].insert);
-  // Chosen like a completion: counted if learning is on.
-  committed_word_ = next_words_[row].text;
+  const NextWord& chosen = next_words_[row];
+  result->set_value(chosen.insert);
+  // The model's word is chosen like a completion: counted if learning is on.
+  // The calculator's result is not a word.
+  committed_word_ = chosen.ai ? chosen.text : std::string();
+  after_joiner_ = !chosen.insert.empty() && IsJoiner(chosen.insert.back());
+  expression_.clear();
   CloseNextWords();
-  after_joiner_ = false;
   output->set_consumed(true);
   output->clear_preedit();
   output->clear_candidate_window();
@@ -489,7 +611,13 @@ bool EnglishHandler::CommitRow(int32_t id, commands::Output* output) {
       id > static_cast<int32_t>(suggestions_.size())) {
     return false;
   }
+  const bool smart =
+      id > 0 && suggestions_[id - 1].kind == EnglishEngine::Suggestion::kSmart;
   Commit(id == 0 ? typed_ : suggestions_[id - 1].text, "", output);
+  if (smart) {
+    // A date or a symbol is not a word to learn.
+    committed_word_.clear();
+  }
   return true;
 }
 
@@ -566,7 +694,9 @@ void EnglishHandler::FillNextWords(commands::Output* output) const {
     candidate->set_index(static_cast<uint32_t>(i));
     candidate->set_id(static_cast<int32_t>(i));
     candidate->set_value(next_words_[i].text);
-    candidate->set_ai_chosen(true);
+    if (next_words_[i].ai) {
+      candidate->set_ai_chosen(true);
+    }
     if (focused_row_.has_value()) {
       candidate->mutable_annotation()->set_shortcut(absl::StrCat(i + 1));
     }

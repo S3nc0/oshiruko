@@ -30,6 +30,7 @@
 // English mode at the session level: switching, settings, passwords and the
 // state of the Japanese side.
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,6 +38,9 @@
 
 #include "absl/strings/match.h"
 #include "absl/strings/string_view.h"
+#include "absl/time/civil_time.h"
+#include "absl/time/time.h"
+#include "base/clock_mock.h"
 #include "base/file/temp_dir.h"
 #include "base/file_util.h"
 #include "composer/table.h"
@@ -44,6 +48,7 @@
 #include "engine/engine.h"
 #include "engine/mock_data_engine_factory.h"
 #include "english/english_engine_loader.h"
+#include "english/english_handler.h"
 #include "english/learned_words.h"
 #include "protocol/candidate_window.pb.h"
 #include "protocol/commands.pb.h"
@@ -507,6 +512,176 @@ TEST_F(SessionEnglishTest, PlainDirectInputIsUntouched) {
   EXPECT_FALSE(Type("t", commands::DIRECT).consumed());
   EXPECT_EQ(command_.output().mode(), commands::DIRECT);
   EXPECT_EQ(loader_.engine(), nullptr);
+}
+
+
+// Smart rows and the calculator's list follow the same switches as word
+// completions, and are never learned. ClockMock is UTC.
+class SessionEnglishSmartTest : public SessionEnglishTest {
+ protected:
+  SessionEnglishSmartTest()
+      : clock_(absl::FromCivil(absl::CivilSecond(2026, 12, 4, 7, 45, 30),
+                               absl::UTCTimeZone())) {}
+
+  const commands::Output& Poll(uint32_t generation) {
+    command_.Clear();
+    command_.mutable_input()->set_type(commands::Input::SEND_COMMAND);
+    Cmd* command = command_.mutable_input()->mutable_command();
+    command->set_type(Cmd::APPLY_ENGLISH_NEXT_WORD);
+    command->set_live_conversion_generation(generation);
+    session_->SendCommand(&command_);
+    return command_.output();
+  }
+
+  ScopedClockMock clock_;
+};
+
+TEST_F(SessionEnglishSmartTest, RowsAndKeys) {
+  StartEnglish();
+  TypeEnglish("today");
+  EXPECT_THAT(Rows(), ElementsAre("today", "December 4, 2026",
+                                  "4 December 2026", "2026-12-04", "12/4/2026",
+                                  "2026/12/04"));
+  EXPECT_FALSE(command_.output().candidate_window().has_focused_index());
+  TypeEnglish(" ");
+  EXPECT_EQ(Result(), "today ");
+  TypeEnglish("now");
+  EXPECT_THAT(Rows(), ElementsAre("now", "7:45 AM", "07:45"));
+  Special(Key::TAB);
+  Special(Key::ENTER);
+  EXPECT_EQ(Result(), "7:45 AM");
+  EXPECT_FALSE(command_.output().pass_key_to_application());
+  // Mouse.
+  TypeEnglish("arrow");
+  Command(Cmd::SUBMIT_CANDIDATE, 3);
+  EXPECT_EQ(Result(), "↑");
+}
+
+TEST_F(SessionEnglishSmartTest, CalculationListClosesLikeNextWords) {
+  StartEnglish();
+  TypeEnglish("12*3=");
+  const commands::Output& output = command_.output();
+  EXPECT_TRUE(output.consumed());
+  EXPECT_TRUE(output.pass_key_to_application());
+  EXPECT_FALSE(output.has_result());
+  EXPECT_FALSE(output.has_preedit());
+  EXPECT_THAT(Rows(), ElementsAre("36"));
+  EXPECT_FALSE(output.candidate_window().candidate(0).ai_chosen());
+  EXPECT_EQ(output.mode(), commands::ENGLISH);
+  // The 5 s close of an unused list.
+  ASSERT_TRUE(output.has_callback());
+  EXPECT_EQ(output.callback().session_command().type(),
+            Cmd::APPLY_ENGLISH_NEXT_WORD);
+  EXPECT_EQ(output.callback().session_command().live_conversion_generation(),
+            english::EnglishHandler::kCalculationGeneration);
+  EXPECT_EQ(output.callback().delay_millisec(), 5000);
+  Poll(english::EnglishHandler::kCalculationGeneration);
+  EXPECT_TRUE(command_.output().consumed());
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  // An entered list stays.
+  TypeEnglish(" 2*4=");
+  Special(Key::TAB);
+  Poll(english::EnglishHandler::kCalculationGeneration);
+  EXPECT_FALSE(command_.output().consumed());
+  Special(Key::ENTER);
+  EXPECT_EQ(Result(), "8");
+  // A click elsewhere: the client sends REVERT.
+  TypeEnglish(" 2*5=");
+  Command(Cmd::REVERT);
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  TypeEnglish("=");
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  // No request to the model: "=" is no next-word key.
+  Key equals;
+  equals.set_key_code('=');
+  command_.Clear();
+  command_.mutable_input()->set_type(commands::Input::TEST_SEND_KEY);
+  *command_.mutable_input()->mutable_key() = equals;
+  EXPECT_EQ(session_->EnglishNextWordContextLength(command_.input()), 0);
+}
+
+TEST_F(SessionEnglishSmartTest, FollowTheSwitchesOfWordCompletions) {
+  // Setting off: plain direct input, nothing at all.
+  config_.set_english_suggestions(false);
+  SetConfig();
+  TypeEnglish("date");
+  EXPECT_EQ(command_.output().mode(), commands::DIRECT);
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  TypeEnglish("12*3=");
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  EXPECT_FALSE(command_.output().has_callback());
+
+  // Password field: no word, no list.
+  config_.set_english_suggestions(true);
+  SetConfig();
+  StartEnglish();
+  context_.set_input_field_type(commands::Context::PASSWORD);
+  EXPECT_FALSE(TypeEnglish("date").consumed());
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  EXPECT_FALSE(TypeEnglish("12*3=").consumed());
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  context_.Clear();
+
+  // A field that became a password field by SWITCH_INPUT_FIELD_TYPE.
+  TypeEnglish(" 1+2");
+  command_.Clear();
+  command_.mutable_input()->set_type(commands::Input::SEND_COMMAND);
+  command_.mutable_input()->mutable_command()->set_type(
+      Cmd::SWITCH_INPUT_FIELD_TYPE);
+  command_.mutable_input()->mutable_context()->set_input_field_type(
+      commands::Context::PASSWORD);
+  session_->SendCommand(&command_);
+  EXPECT_FALSE(TypeEnglish("=").consumed());
+  EXPECT_FALSE(command_.output().has_candidate_window());
+  EXPECT_FALSE(TypeEnglish("now").consumed());
+  command_.Clear();
+  command_.mutable_input()->set_type(commands::Input::SEND_COMMAND);
+  command_.mutable_input()->mutable_command()->set_type(
+      Cmd::SWITCH_INPUT_FIELD_TYPE);
+  command_.mutable_input()->mutable_context()->set_input_field_type(
+      commands::Context::NORMAL);
+  session_->SendCommand(&command_);
+
+  // Incognito, private input and no history: shown like completions.
+  config_.set_incognito_mode(true);
+  config_.set_history_learning_level(config::Config::NO_HISTORY);
+  SetConfig();
+  context_.set_is_private_input(true);
+  Special(Key::ENTER);
+  TypeEnglish("now");
+  EXPECT_THAT(Rows(), ElementsAre("now", "7:45 AM", "07:45"));
+  Command(Cmd::REVERT);
+  TypeEnglish("1+1=");
+  EXPECT_THAT(Rows(), ElementsAre("2"));
+}
+
+TEST_F(SessionEnglishSmartTest, NeverLearned) {
+  config_.set_english_learn_words(true);
+  SetConfig();
+  StartEnglish();
+  // Every way to choose a smart row or a result.
+  TypeEnglish("today");
+  Special(Key::TAB);
+  Special(Key::ENTER);
+  EXPECT_EQ(Result(), "December 4, 2026");
+  TypeEnglish(" month");
+  Special(Key::DOWN);
+  TypeEnglish("2");
+  EXPECT_EQ(Result(), "December");
+  TypeEnglish(" year");
+  Command(Cmd::SUBMIT_CANDIDATE, 1);
+  EXPECT_EQ(Result(), "2026");
+  TypeEnglish(" 6*7=");
+  Special(Key::TAB);
+  Special(Key::ENTER);
+  EXPECT_EQ(Result(), "42");
+  TypeEnglish(" 6*8=");
+  Command(Cmd::SUBMIT_CANDIDATE, 0);
+  EXPECT_EQ(Result(), "48");
+  EXPECT_THAT(learned_.Complete(""), IsEmpty());
+  // The typed word itself is learned as before.
+  TypeEnglish(" then ");
+  EXPECT_THAT(learned_.Complete(""), ElementsAre("then"));
 }
 
 }  // namespace
