@@ -63,6 +63,7 @@
 #include "session/key_event_transformer.h"
 #include "session/keymap.h"
 #include "session/vertical_writing_key_transform.h"
+#include "session/zenz_ai_label.h"
 #include "session/zenz_client_context.h"
 #include "session/zenz_client_factory.h"
 #include "session/zenz_context_assembler.h"
@@ -2187,9 +2188,11 @@ bool Session::SendCommand(commands::Command* command) {
     return false;
   }
   if (WantsEnglishMode(*command)) {
+    ForgetZenzPickForLabel();
     return SendCommandEnglish(command);
   }
   TransformInput(command->mutable_input());
+  const uint64_t zenz_label_serial = zenz_label_serial_;
 
   const commands::SessionCommand& session_command = command->input().command();
   // SEND_COMMAND bypasses SendKey's generation invalidation. Candidate
@@ -2247,6 +2250,7 @@ bool Session::SendCommand(commands::Command* command) {
         LOG(ERROR) << "Unknown mode: " << session_command.composition_mode();
         break;
     }
+    FinishZenzPickLabel(zenz_label_serial, command);
     MaybeSetUndoStatus(command);
     return result;
   }
@@ -2375,6 +2379,7 @@ bool Session::SendCommand(commands::Command* command) {
     ClearZenzLiveCorrectionState();
   }
 
+  FinishZenzPickLabel(zenz_label_serial, command);
   MaybeSetUndoStatus(command);
   return result;
 }
@@ -2525,9 +2530,11 @@ bool Session::SendKey(commands::Command* command) {
   UpdateTime();
   UpdatePreferences(command);
   if (WantsEnglishMode(*command)) {
+    ForgetZenzPickForLabel();
     return SendKeyEnglish(command);
   }
   TransformInput(command->mutable_input());
+  const uint64_t zenz_label_serial = zenz_label_serial_;
   // To support indirect IME on/off by using KeyEvent::activated, use effective
   // state instead of directly using context_->state().
   HandleIndirectImeOnOff(command);
@@ -2562,6 +2569,7 @@ bool Session::SendKey(commands::Command* command) {
     ClearZenzLiveCorrectionState();
   }
 
+  FinishZenzPickLabel(zenz_label_serial, command);
   MaybeSetUndoStatus(command);
   return result;
 }
@@ -3825,6 +3833,7 @@ bool Session::CancelLastLearning(commands::Command* command) {
 }
 
 bool Session::Revert(commands::Command* command) {
+  ForgetZenzPickForLabel();
   DiscardPendingDirectCommitLearning(
       "revert_after_direct_commit_learning");
   DiscardPendingZenzFeedback("revert_after_pending_feedback");
@@ -3855,6 +3864,7 @@ bool Session::Revert(commands::Command* command) {
 }
 
 bool Session::ResetContext(commands::Command* command) {
+  ForgetZenzPickForLabel();
   ConfirmPendingDirectCommitLearning(
       "reset_context_after_direct_commit_learning");
   ConfirmPendingZenzFeedback();
@@ -3904,12 +3914,18 @@ void Session::SetConfig(std::shared_ptr<const config::Config> config) {
       ClearLiveConversionState();
     }
   }
+  if (!config->use_zenz_live_correction() || config->incognito_mode()) {
+    ForgetZenzPickForLabel();
+  }
   context_->SetConfig(std::move(config));
 }
 
 void Session::SetRequest(std::shared_ptr<const commands::Request> request) {
   DCHECK(request);
   ClearUndoContext();
+  if (request->is_incognito_mode()) {
+    ForgetZenzPickForLabel();
+  }
   context_->SetRequest(std::move(request));
 }
 
@@ -5989,6 +6005,57 @@ bool Session::HasVisibleZenzLiveCorrection() const {
   return true;
 }
 
+bool Session::CanLabelZenzPick() const {
+  return !context_->GetConfig().incognito_mode() &&
+         !context_->GetRequest().is_incognito_mode();
+}
+
+void Session::RememberZenzPickForLabel(
+    absl::string_view key, absl::string_view value,
+    const std::vector<ZenzBaselineSegment>& baseline_segments) {
+  // Counted even for the same pick, so a commit earlier in the same command
+  // cannot forget a pick drawn after it.
+  ++zenz_label_serial_;
+  if (key.empty() || value.empty() || !CanLabelZenzPick()) {
+    ForgetZenzPickForLabel();
+    return;
+  }
+  // Projected once, against the Mozc segments Zenz was given. The live
+  // preedit shows whichever row is highlighted and must not decide this.
+  zenz_label_pick_ = MakeZenzAiLabelPick(baseline_segments, key, value);
+}
+
+void Session::ForgetZenzPickForLabel() {
+  zenz_label_pick_ = ZenzAiLabelPick();
+}
+
+void Session::FinishZenzPickLabel(uint64_t serial_at_start,
+                                  commands::Command* command) {
+  if (zenz_label_pick_.empty()) {
+    return;
+  }
+  // A commit forgets the pick, unless a new pick was drawn after it in the
+  // same command. So does any change of the reading (Backspace, a new key,
+  // UpdateComposition): Space, moving through rows, segment focus and size,
+  // prediction, transliteration and ConvertCancel keep the reading.
+  const bool committed = command->output().has_result() &&
+                         zenz_label_serial_ == serial_at_start;
+  if (committed || !CanLabelZenzPick() ||
+      !(context_->state() &
+        (ImeContext::COMPOSITION | ImeContext::CONVERSION)) ||
+      context_->composer().GetQueryForConversion() != zenz_label_pick_.key) {
+    ForgetZenzPickForLabel();
+    return;
+  }
+  if (!command->output().has_candidate_window()) {
+    return;
+  }
+  // Only ai_chosen changes: no row is added, removed or moved.
+  MarkZenzPickInCandidateWindow(
+      zenz_label_pick_, command->output().preedit(),
+      command->mutable_output()->mutable_candidate_window());
+}
+
 void Session::SetPendingZenzFeedbackAccepted(
     absl::string_view key,
     absl::string_view context_class,
@@ -7448,6 +7515,8 @@ bool Session::MaybeApplyZenzFeedbackLiveCorrection(
         " accepted_count=", feedback_candidate.accepted_count,
         " rejected_count=", feedback_candidate.rejected_count));
 
+    RememberZenzPickForLabel(zenz_live_key_, zenz_live_value_,
+                             adoption_input.baseline_segments);
     return OutputZenzLiveCorrection(adopted_feedback_value, command);
   }
 
@@ -7456,6 +7525,9 @@ bool Session::MaybeApplyZenzFeedbackLiveCorrection(
 
 bool Session::ForceZenzLiveCorrection(
     commands::Command* command, const bool bypass_automatic_feedback) {
+  // An earlier pick must not keep its label if this run agrees with Mozc,
+  // fails or does not run.
+  ForgetZenzPickForLabel();
   // Explicit user action. Build a regular Mozc conversion as the baseline,
   // then run the existing asynchronous Zenz validation/adoption pipeline.
   // A manual request must never convert or export a password preedit.
@@ -8476,6 +8548,8 @@ bool Session::ApplyZenzLiveCorrectionResult(
   }
   ClearDeferredZenzLivePresentation();
 
+  RememberZenzPickForLabel(zenz_live_key_, zenz_live_value_,
+                           pending_zenz_live_.baseline_segments);
   return OutputZenzLiveCorrection(zenz_value, command);
 }
 
@@ -8549,6 +8623,8 @@ bool Session::BlockVisibleZenzCorrection(commands::Command* command) {
 
   // Unlike Space, a hard block is already the final user decision.
   // Do not queue another statistical rejection for the same correction.
+  // A blocked pick is not one the owner kept: no "AI" label for it either.
+  ForgetZenzPickForLabel();
   return RevertZenzLiveCorrectionToNormalConversion(
       command, /*record_rejection=*/false);
 }
@@ -11868,6 +11944,7 @@ void Session::TransformInput(commands::Input* input) {
 }
 
 bool Session::SwitchInputFieldType(commands::Command* command) {
+  ForgetZenzPickForLabel();
   command->mutable_output()->set_consumed(true);
   context_->mutable_composer()->SetInputFieldType(
       command->input().context().input_field_type());

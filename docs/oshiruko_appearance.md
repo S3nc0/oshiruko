@@ -154,7 +154,7 @@ straight down, distance 2); the ruby window keeps its own (5, 8 %, 45 degrees,
 `CandidateWindow.Candidate.ai_chosen` (`candidate_window.proto`, field 100) marks
 a candidate the AI chose. The IME core fills it. The renderer draws a pill
 labelled "AI" on that row, and an "AI note" box in the usage panel, when
-`oshiruko_show_ai_label` is on. Nothing sets the flag yet; the preview shows the label on one sample row.
+`oshiruko_show_ai_label` is on. English next-word suggestions set it, and so does the Japanese candidate window on the row with the same text as the Zenz pick for the same reading ([design note](design/english-mode.md#candidates-and-the-ai-label)). The switch hides the label in both modes. The preview shows the label on one sample row.
 
 ## Status indicator
 
