@@ -109,6 +109,15 @@ test run until the cause is fixed.
 `tools/run_regression.sh` runs the whole test suite after the dictionary and Qt
 steps above. See [the test guide](test_oshiruko_macos.md).
 
+## Standalone Qt programs
+
+The package builds its Qt apps (settings, dictionary tool and the other dialogs)
+as app bundles with `mozc_macos_qt_application`. The `*_main` programs in
+`src/gui/` and `//gui/tool:mozc_tool` are plain binaries for development. They
+link with any `-c` mode, and `//gui:qt_binaries_link_test` checks that in the
+regression run. They are not set up to start from `src/bazel-bin`: the search
+paths Bazel writes into them do not reach the Qt frameworks.
+
 ## arm64 only
 
 `Mozc.app` and the converter contain only arm64 code, so this package does not

@@ -66,7 +66,16 @@ def mozc_cc_qt_binary(name, deps = [], **kwargs):
         deps = deps + mozc_select(
             default = ["//third_party/qt/qt6:qt_native"],
             oss_linux = ["@qt_linux//:qt_linux"],
-            oss_macos = ["@qt_mac//:qt_mac"],
+            # Oshiruko: @qt_mac//:qt_mac holds only the headers; a plain
+            # binary also needs the frameworks to link. The app bundles in the
+            # package get them from mozc_macos_qt_application instead.
+            oss_macos = [
+                "@qt_mac//:qt_mac",
+                "@qt_mac//:QtCore_mac",
+                "@qt_mac//:QtGui_mac",
+                "@qt_mac//:QtPrintSupport_mac",
+                "@qt_mac//:QtWidgets_mac",
+            ],
             oss_windows = ["@qt_win//:qt_win"],
         ),
         **kwargs
