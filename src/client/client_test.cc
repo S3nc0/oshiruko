@@ -739,6 +739,39 @@ TEST_F(ClientTest, CompareAndSetConfigRequiresExplicitAcknowledgement) {
             commands::Output::CONFIG_UPDATE_UNKNOWN);
 }
 
+TEST_F(ClientTest, CompareAndUpdateStoredConfigSendsOnlyTheFields) {
+  ASSERT_TRUE(SetupConnection(0));
+  config::Config expected;
+  expected.set_use_emoji_conversion(true);
+  config::Config fields;
+  fields.set_english_suggestions(false);
+  config::Config committed;
+  committed.set_verbose_level(42);
+  commands::Output reply;
+  reply.set_id(0);
+  *reply.mutable_config() = expected;
+  reply.mutable_config()->set_english_suggestions(false);
+  reply.set_config_update_result(commands::Output::CONFIG_UPDATE_CONFLICT);
+  SetMockOutput(reply);
+  EXPECT_EQ(client_->CompareAndUpdateStoredConfig(expected, fields, &committed),
+            commands::Output::CONFIG_UPDATE_CONFLICT);
+  EXPECT_EQ(committed.verbose_level(), 42);
+  reply.set_config_update_result(commands::Output::CONFIG_UPDATE_SUCCESS);
+  SetMockOutput(reply);
+  ASSERT_EQ(client_->CompareAndUpdateStoredConfig(expected, fields, &committed),
+            commands::Output::CONFIG_UPDATE_SUCCESS);
+  EXPECT_EQ(committed.SerializeAsString(), reply.config().SerializeAsString());
+  commands::Input generated;
+  GetGeneratedInput(&generated);
+  EXPECT_EQ(generated.type(),
+            commands::Input::COMPARE_AND_UPDATE_STORED_CONFIG);
+  EXPECT_EQ(generated.expected_config().SerializeAsString(),
+            expected.SerializeAsString());
+  EXPECT_EQ(generated.config().SerializeAsString(), fields.SerializeAsString());
+  EXPECT_EQ(client_->CompareAndUpdateStoredConfig(expected, fields, nullptr),
+            commands::Output::CONFIG_UPDATE_FAILED);
+}
+
 TEST_F(ClientTest, GetConfig) {
   const int mock_id = 0;
   EXPECT_TRUE(SetupConnection(mock_id));

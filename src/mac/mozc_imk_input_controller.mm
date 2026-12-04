@@ -53,7 +53,9 @@
 #include <utility>
 
 #import "mac/KeyCodeMap.h"
+#import "mac/english_toggle_indicator.h"
 #import "mac/renderer_receiver.h"
+#include "mac/english_toggle.h"
 #include "mac/zenz_context_acquisition.h"
 
 #include "absl/log/log.h"
@@ -71,6 +73,8 @@
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "renderer/renderer_client.h"
+#include "renderer/renderer_color_theme.h"
+#include "renderer/renderer_style_config.h"
 
 using mozc::kProductNameInEnglish;
 using mozc::MacProcess;
@@ -89,6 +93,7 @@ using SetOfString = std::set<std::string, std::less<>>;
 - (void)cancelDelayedSessionCommand;
 - (BOOL)hasEnglishNextWords;
 - (void)dropEnglishNextWords;
+- (void)showEnglishToggleMessage:(const Config &)config client:(id)sender;
 - (void)delayedInvokeSessionCommandFromTimer:(NSTimer *)timer;
 - (void)dispatchSessionCommand:(const SessionCommand *)command client:(id)sender;
 - (void)resetWritingDirection;
@@ -347,6 +352,9 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 @synthesize useEnglishModeForTest = useEnglishMode_;
 @synthesize useZenzContextAcquisitionForTest = useZenzContextAcquisition_;
 @synthesize secureEventInputStateForTest = secureEventInputStateForTest_;
+@synthesize lastEnglishToggleMessageForTest = lastEnglishToggleMessage_;
+@synthesize uiLanguageForTest = uiLanguageForTest_;
+@synthesize englishToggleIndicatorForTest = englishToggleIndicatorForTest_;
 
 - (bool)hasDelayedSessionCommandForTest {
   return delayedSessionCommandTimer_ != nil;
@@ -466,6 +474,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 // https://developer.apple.com/documentation/inputmethodkit/imkstatesetting?language=objc
 
 - (void)activateServer:(id)sender {
+  englishTogglePress_.Cancel();
   if ([self hasEnglishNextWords]) {
     // A next-word list belongs to the moment it was asked for: never show an
     // old one again.
@@ -501,6 +510,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 }
 
 - (void)deactivateServer:(id)sender {
+  englishTogglePress_.Cancel();
   if ([self hasEnglishNextWords]) {
     // Drops the list and the pending request in the session too, so neither
     // comes back when this app is active again.
@@ -565,7 +575,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     LOG(ERROR) << "Cannot obtain the current config";
     return;
   }
+  [self applyConfig:config];
+}
 
+- (void)applyConfig:(const Config &)config {
   InputMode input_mode = ASCII;
   if (config.preedit_method() == Config::KANA) {
     input_mode = KANA;
@@ -1669,6 +1682,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   // name editor does not call setValue:forTag:client: method.
   // see:
   // http://www.google.com/support/forum/p/ime/thread?tid=3aafb74ff71a1a69&hl=ja&fid=3aafb74ff71a1a690004aa3383bc9f5d
+  if ([event type] == NSEventTypeFlagsChanged) {
+    // A modifier between two 英数 presses is another key.
+    englishTogglePress_.Cancel();
+  }
   if ([event type] == NSEventTypeKeyDown) {
     NSTimeInterval currentTime = [[NSDate date] timeIntervalSince1970];
     const NSTimeInterval elapsedTime = currentTime - lastKeyDownTime_;
@@ -1676,6 +1693,18 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
         ([event keyCode] == lastKeyCode_) && (elapsedTime < kDoubleTapInterval);
     lastKeyDownTime_ = currentTime;
     lastKeyCode_ = [event keyCode];
+
+    // A plain 英数 press may be one of the two that turn English suggestions
+    // on or off: no modifier, not a key held down, not in a password field.
+    const bool englishTogglePress =
+        [event keyCode] == kVK_JIS_Eisu && ![event isARepeat] &&
+        ([event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl |
+                                  NSEventModifierFlagOption | NSEventModifierFlagCommand)) == 0 &&
+        ![self isSecureEventInputEnabledForContext];
+    const double pressTime = mozc::mac::EnglishTogglePressTime(
+        [event timestamp], [[NSProcessInfo processInfo] systemUptime]);
+    const bool englishToggle = englishTogglePress && englishTogglePress_.IsSecondPress(pressTime);
+    englishTogglePress_.Cancel();
 
     // these calling of switchMode: can be duplicated if the
     // application sends the setValue:forTag:client: and handleEvent:
@@ -1690,7 +1719,14 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
         command.set_type(SessionCommand::CONVERT_REVERSE);
         [self invokeReconvert:&command client:sender];
       }
+    } else if (englishToggle) {
+      // The first press already selected "A".
+      [self toggleEnglishSuggestions:sender];
     } else if ([event keyCode] == kVK_JIS_Eisu) {
+      // The second press of a pair that started inside a Japanese composition
+      // (which left "A" in half-width) commits the letters as typed.
+      const bool rawCommit = isDoubleTap && mode_ != mozc::commands::DIRECT &&
+                             mode_ != mozc::commands::ENGLISH;
       if (isDoubleTap) {
         SessionCommand command;
         command.set_type(SessionCommand::COMMIT_RAW_TEXT);
@@ -1702,6 +1738,15 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
       }
       [self switchMode:new_mode client:sender];
       [self switchDisplayMode];
+      // Only a press that ends in "A" starts a double press. Inside a Japanese
+      // composition the first press switches the letters to half-width, and a
+      // second one commits them as typed (COMMIT_RAW_TEXT), as before; that
+      // second press does not start one either, so a third quick press does
+      // not turn the setting on or off.
+      if (englishTogglePress && !rawCommit &&
+          (mode_ == mozc::commands::DIRECT || mode_ == mozc::commands::ENGLISH)) {
+        englishTogglePress_.Arm(pressTime);
+      }
     }
   }
 
@@ -1790,6 +1835,72 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
   [self processOutput:&output client:sender];
   return output.consumed();
+}
+
+// Pressing 英数 twice: English suggestions on or off, for every app and kept
+// after a restart. Only english_suggestions is set in the stored settings and
+// the rest of them stays as it is (CompareAndUpdateStoredConfig), and only if
+// nobody changed the settings in between, as the settings dialog checks.
+- (void)toggleEnglishSuggestions:(id)sender {
+  Config current;
+  Config committed;
+  bool stored = false;
+  for (int attempt = 0; attempt < 2 && !stored; ++attempt) {
+    if (!mozcClient_->GetConfig(&current)) {
+      break;
+    }
+    Config field;
+    field.set_english_suggestions(!current.english_suggestions());
+    const Output::ConfigUpdateResult result =
+        mozcClient_->CompareAndUpdateStoredConfig(current, field, &committed);
+    stored = result == Output::CONFIG_UPDATE_SUCCESS;
+    if (result != Output::CONFIG_UPDATE_CONFLICT) {
+      break;
+    }
+  }
+  if (!stored) {
+    LOG(ERROR) << "Cannot store the English suggestions setting";
+    return;
+  }
+
+  [self applyConfig:committed];
+  // Off: any word, list or next-word request goes at once (switchMode: sends
+  // OFF). On: English mode starts, and the next word gets its list. "A" stays
+  // the selected input source either way.
+  [self switchMode:[self directOrEnglishMode] client:sender];
+  [self showEnglishToggleMessage:committed client:sender];
+}
+
+// The message near the cursor, drawn in the look of the candidate window.
+- (void)showEnglishToggleMessage:(const Config &)config client:(id)sender {
+  NSString *language = uiLanguageForTest_;
+  if (language == nil) {
+    language = [[NSLocale preferredLanguages] firstObject];
+  }
+  const bool japanese =
+      language != nil && mozc::mac::IsJapaneseUiLanguage([language UTF8String]);
+  const std::string message =
+      mozc::mac::EnglishToggleMessage(config.english_suggestions(), japanese);
+  lastEnglishToggleMessage_ = [NSString stringWithUTF8String:message.c_str()];
+
+  EnglishToggleIndicator *indicator = englishToggleIndicatorForTest_;
+  if (indicator == nil && imkClientForTest_ == nil) {
+    indicator = [EnglishToggleIndicator sharedIndicator];
+  }
+  if (indicator == nil) {
+    return;
+  }
+  NSRect cursorRect = NSZeroRect;
+  @try {
+    // With nothing typed, index 0 is the cursor.
+    [sender attributesForCharacterIndex:0 lineHeightRectangle:&cursorRect];
+  } @catch (NSException *exception) {
+    cursorRect = NSZeroRect;
+  }
+  [indicator showMessage:lastEnglishToggleMessage_
+              cursorRect:cursorRect
+                    look:mozc::renderer::BuildCandidateWindowLook(
+                             config, mozc::renderer::GetSystemColorTheme())];
 }
 
 #pragma mark ControllerCallback

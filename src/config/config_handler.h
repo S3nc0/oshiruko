@@ -80,6 +80,20 @@ class ConfigHandler {
   static UpdateResult CompareAndSetConfig(const Config& expected, Config config,
                                           Config* committed);
 
+  // Sets only the fields present in `fields` in the stored config file and
+  // keeps everything else in that file as it is, if the current config is
+  // still `expected` (as CompareAndSetConfig). Fields the person never set
+  // stay absent, so product defaults keep following new versions; the stored
+  // metadata is not touched either. `fields` may hold singular fields only
+  // (no repeated fields, no general_config); anything else, a stored file
+  // that is there but cannot be opened or parsed, or one that does not give
+  // the config in use, fails without writing. With no file yet, the file gets
+  // just these fields. On success,
+  // committed receives the config read back from the file.
+  static UpdateResult CompareAndUpdateStoredFields(const Config& expected,
+                                                   const Config& fields,
+                                                   Config* committed);
+
   // Whether a saved config differs from the displayed request, excluding
   // generated metadata and absent vs explicit zero verbose level. This is
   // for UI refresh decisions only, never for conflict detection.

@@ -67,11 +67,11 @@
 # in the same commit. When tests are removed on purpose (for example an
 # upstream merge), lower them in that merge commit and say why in its message;
 # a drop nobody asked for is the thing this check exists to catch.
-MIN_TARGETS_FULL=279        # test targets that ran (passed or failed) with //...
-MIN_CASES_FULL=5087         # test cases that ran, from the test.xml of every shard
+MIN_TARGETS_FULL=280        # test targets that ran (passed or failed) with //...
+MIN_CASES_FULL=5103         # test cases that ran, from the test.xml of every shard
 MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
 MIN_TARGETS_QUICK=77        # same, for --quick
-MIN_CASES_QUICK=2000
+MIN_CASES_QUICK=2002
 # This target must pass with at least this many cases and none skipped.
 REQUIRED_FLOW_TARGET="//session:session_handler_input_flow_test"
 REQUIRED_FLOW_CASES=19

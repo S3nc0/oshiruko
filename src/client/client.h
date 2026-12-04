@@ -133,6 +133,9 @@ class Client : public ClientInterface {
   commands::Output::ConfigUpdateResult CompareAndSetConfig(
       const config::Config& expected, const config::Config& config,
       config::Config* committed) override;
+  commands::Output::ConfigUpdateResult CompareAndUpdateStoredConfig(
+      const config::Config& expected, const config::Config& fields,
+      config::Config* committed) override;
   bool LookupDictionaryCostEntries(
       absl::string_view reading, uint32_t max_entries_per_source,
       commands::DictionaryCostLookupResult* result);
@@ -204,6 +207,9 @@ class Client : public ClientInterface {
   bool CreateSession();
   bool DeleteSession();
   bool CallCommand(commands::Input::CommandType type);
+  commands::Output::ConfigUpdateResult CompareAndSetConfigWithType(
+      commands::Input::CommandType type, const config::Config& expected,
+      const config::Config& config, config::Config* committed);
 
   // This method automatically re-launch mozc_server and
   // re-issue session id if it is not available.

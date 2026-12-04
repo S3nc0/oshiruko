@@ -39,13 +39,20 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "absl/container/flat_hash_map.h"
 #include "absl/log/log.h"
+#include "absl/status/statusor.h"
 #include "absl/time/clock.h"
 #include "absl/time/time.h"
 #include "base/mac/mac_util.h"
+#include "base/file/temp_dir.h"
+#include "base/system_util.h"
 #include "client/client_mock.h"
+#include "config/config_handler.h"
+#include "config/stored_config_test_util.h"
+#include "mac/english_toggle.h"
 #include "protocol/candidate_window.pb.h"
 #include "renderer/renderer_interface.h"
 #include "testing/gmock.h"
@@ -201,6 +208,7 @@ namespace {
 
 using ::testing::_;
 using ::testing::DoAll;
+using ::testing::ElementsAre;
 using ::testing::InSequence;
 using ::testing::Mock;
 using ::testing::NotNull;
@@ -1397,10 +1405,25 @@ TEST_F(MozcImkInputControllerTest, QuadrupleTapKanaUndo) {
 }
 
 TEST_F(MozcImkInputControllerTest, DoubleTapEisuCommitRawText) {
+  // Inside a Japanese composition. (In "A" two presses turn English
+  // suggestions on or off instead: EisuTwice* below.)
+  controller_.mode = commands::HIRAGANA;
+  commands::Preedit preedit;
+  commands::Preedit::Segment *segment = preedit.add_segment();
+  segment->set_annotation(commands::Preedit::Segment::UNDERLINE);
+  segment->set_value("abc");
+  segment->set_value_length(3);
+  [controller_ updateComposedString:&preedit];
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::HALF_ASCII), _,
+                                                         NotNull()))
+      .WillOnce(Return(true));
   // Send Eisu-key.
   // Because of special hack for Eisu/Kana keys, it returns YES.
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Eisu, controller_, mock_client_), YES);
+  EXPECT_EQ(controller_.mode, commands::HALF_ASCII);
   Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(_)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, _)).Times(0);
 
   // Sleep less than DoubleTapInterval (sec)
   absl::SleepFor(absl::Seconds(GetDoubleTapInterval()) / 2);
@@ -2369,6 +2392,469 @@ TEST_F(MozcImkInputControllerTest, JapaneseTurnedOffByKeyStartsEnglishMode) {
       .WillOnce(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
   [controller_ processOutput:&output client:mock_client_];
   EXPECT_EQ(controller_.mode, commands::ENGLISH);
+}
+
+// Pressing 英数 twice turns English suggestions on or off.
+
+NSEvent *EisuEvent(NSTimeInterval timestamp, bool repeat = false, NSEventModifierFlags flags = 0) {
+  return [NSEvent keyEventWithType:NSEventTypeKeyDown
+                          location:NSZeroPoint
+                     modifierFlags:flags
+                         timestamp:timestamp
+                      windowNumber:0
+                           context:nil
+                        characters:@" "
+       charactersIgnoringModifiers:@" "
+                         isARepeat:repeat
+                           keyCode:kVK_JIS_Eisu];
+}
+
+// A stored profile with a few fields of its own; english_suggestions is
+// absent (on by default).
+config::Config StoredProfile() {
+  config::Config config;
+  config.set_use_emoji_conversion(false);
+  config.set_english_direct_input_apps("com.example.Terminal");
+  config.set_candidate_window_custom_corner_radius(12);
+  return config;
+}
+
+class EnglishToggleTest : public MozcImkInputControllerTest {
+ protected:
+  void SetUp() override {
+    MozcImkInputControllerTest::SetUp();
+    controller_.uiLanguageForTest = @"en-US";
+    stored_ = StoredProfile();
+    EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull()))
+        .WillRepeatedly([this](config::Config *config) {
+          *config = stored_;
+          return true;
+        });
+    EXPECT_CALL(*mock_mozc_client_, IsDirectModeCommand(_)).WillRepeatedly(Return(false));
+    // The whole config is never written.
+    EXPECT_CALL(*mock_mozc_client_, CompareAndSetConfig(_, _, _)).Times(0);
+  }
+
+  // Stores what the controller sends, as the converter would: the fields
+  // sent are set and the rest is kept.
+  void ExpectStore(int times) {
+    if (times == 0) {
+      EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, _)).Times(0);
+      return;
+    }
+    EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, NotNull()))
+        .Times(times)
+        .WillRepeatedly([this](const config::Config &expected, const config::Config &fields,
+                               config::Config *committed) {
+          if (expected.SerializeAsString() != stored_.SerializeAsString()) {
+            return commands::Output::CONFIG_UPDATE_CONFLICT;
+          }
+          sent_.push_back(fields);
+          stored_.MergeFrom(fields);
+          *committed = stored_;
+          return commands::Output::CONFIG_UPDATE_SUCCESS;
+        });
+  }
+
+  // "A" in English mode, nothing typed.
+  void StartInEnglishMode() {
+    [controller_ applyConfig:stored_];
+    controller_.mode = commands::ENGLISH;
+  }
+
+  void ExpectTurnedOff() {
+    commands::Output off;
+    off.set_consumed(true);
+    off.set_mode(commands::DIRECT);
+    EXPECT_CALL(*mock_mozc_client_,
+                SendKeyWithContext(HasSpecialKey(commands::KeyEvent::OFF), _, NotNull()))
+        .WillOnce(DoAll(SetArgPointee<2>(off), Return(true)));
+  }
+
+  config::Config stored_;
+  std::vector<config::Config> sent_;
+};
+
+TEST_F(EnglishToggleTest, EisuTwiceTurnsSuggestionsOff) {
+  StartInEnglishMode();
+  ExpectStore(1);
+  // The first press does what it always did: "A" stays selected.
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(100.0) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+  ASSERT_TRUE(sent_.empty());
+
+  ExpectTurnedOff();
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(100.25) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_FALSE(controller_.useEnglishModeForTest);
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest isEqualToString:@"Suggestions off"]);
+
+  // Only english_suggestions is sent, and only it is added.
+  ASSERT_EQ(sent_.size(), 1u);
+  EXPECT_THAT(config::ChangedStoredFields(config::Config(), sent_[0]),
+              ElementsAre("english_suggestions"));
+  EXPECT_FALSE(sent_[0].english_suggestions());
+  EXPECT_THAT(config::ChangedStoredFields(StoredProfile(), stored_),
+              ElementsAre("english_suggestions"));
+}
+
+TEST_F(EnglishToggleTest, EisuTwiceTurnsSuggestionsOnInJapanese) {
+  stored_.set_english_suggestions(false);
+  const config::Config before = stored_;
+  [controller_ applyConfig:stored_];
+  controller_.mode = commands::HIRAGANA;
+  controller_.uiLanguageForTest = @"ja-JP";
+  ExpectStore(1);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  // From Japanese mode, nothing typed: the first press selects "A" (direct
+  // input, since suggestions are off).
+  EXPECT_CALL(*mock_mozc_client_,
+              SendKeyWithContext(HasSpecialKey(commands::KeyEvent::OFF), _, NotNull()))
+      .WillOnce(Return(true));
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(5.0) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_TRUE(sent_.empty());
+
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(5.3) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest isEqualToString:@"英語の候補: オン"]);
+  ASSERT_EQ(sent_.size(), 1u);
+  EXPECT_THAT(config::ChangedStoredFields(config::Config(), sent_[0]),
+              ElementsAre("english_suggestions"));
+  EXPECT_TRUE(sent_[0].english_suggestions());
+  EXPECT_THAT(config::ChangedStoredFields(before, stored_), ElementsAre("english_suggestions"));
+  EXPECT_EQ(mock_client_.selectedMode, "com.apple.inputmethod.Roman");
+}
+
+TEST_F(EnglishToggleTest, OnAndOffAgain) {
+  StartInEnglishMode();
+  ExpectStore(2);
+  ExpectTurnedOff();
+  [controller_ handleEvent:EisuEvent(1.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(1.1) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  // A third quick press is a new first press, not a toggle back.
+  [controller_ handleEvent:EisuEvent(1.2) client:mock_client_];
+  EXPECT_EQ(sent_.size(), 1u);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  [controller_ handleEvent:EisuEvent(1.5) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  ASSERT_EQ(sent_.size(), 2u);
+  EXPECT_TRUE(sent_[1].english_suggestions());
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest isEqualToString:@"Suggestions on"]);
+}
+
+TEST_F(EnglishToggleTest, TimeWindow) {
+  StartInEnglishMode();
+  ExpectStore(1);
+  const NSTimeInterval late = 10.0 + mac::kEnglishToggleDoublePressSeconds + 0.01;
+  [controller_ handleEvent:EisuEvent(10.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(late) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+  EXPECT_TRUE(sent_.empty());
+
+  // The late press was a first press of its own.
+  ExpectTurnedOff();
+  [controller_ handleEvent:EisuEvent(late + 0.3) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_EQ(sent_.size(), 1u);
+}
+
+// Inside a Japanese composition the second press commits the letters as
+// typed and ends in "A"; a third quick press is a first press, not a toggle.
+TEST_F(EnglishToggleTest, ThirdPressAfterTheRawCommitDoesNotToggle) {
+  [controller_ applyConfig:stored_];
+  controller_.mode = commands::HIRAGANA;
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  ExpectStore(0);
+  commands::Output committed;
+  committed.set_consumed(true);
+  committed.set_mode(commands::HIRAGANA);
+  committed.mutable_result()->set_type(commands::Result::STRING);
+  committed.mutable_result()->set_value("abc");
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::COMMIT_RAW_TEXT), _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(committed), Return(true)))
+      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillRepeatedly(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  [controller_ handleEvent:EisuEvent(90.0) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::HALF_ASCII);
+  [controller_ handleEvent:EisuEvent(90.1) client:mock_client_];
+  EXPECT_TRUE([@"abc" isEqualToString:mock_client_.insertedText]);
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  [controller_ handleEvent:EisuEvent(90.2) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+// Some apps send events with timestamp 0: the clock times those presses.
+TEST_F(EnglishToggleTest, PressesWithoutATimestampAreTimedByTheClock) {
+  StartInEnglishMode();
+  ExpectStore(1);
+  [controller_ handleEvent:EisuEvent(0) client:mock_client_];
+  absl::SleepFor(absl::Seconds(mac::kEnglishToggleDoublePressSeconds + 0.1));
+  [controller_ handleEvent:EisuEvent(0) client:mock_client_];
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+  EXPECT_TRUE(sent_.empty());
+  // A quick second press still toggles.
+  ExpectTurnedOff();
+  [controller_ handleEvent:EisuEvent(0) client:mock_client_];
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest isEqualToString:@"Suggestions off"]);
+}
+
+TEST_F(EnglishToggleTest, HoldingTheKeyDoesNotToggle) {
+  StartInEnglishMode();
+  ExpectStore(0);
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  [controller_ handleEvent:EisuEvent(20.0) client:mock_client_];
+  // Key repeats while the key is held.
+  [controller_ handleEvent:EisuEvent(20.05, /*repeat=*/true) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(20.10, /*repeat=*/true) client:mock_client_];
+  // Released and pressed again in time: the hold cancelled the first press.
+  [controller_ handleEvent:EisuEvent(20.30) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+TEST_F(EnglishToggleTest, AnotherKeyInBetweenCancels) {
+  stored_.set_english_suggestions(false);
+  [controller_ applyConfig:stored_];
+  controller_.mode = commands::DIRECT;
+  ExpectStore(0);
+  [controller_ handleEvent:EisuEvent(30.0) client:mock_client_];
+  EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
+  [controller_ handleEvent:EisuEvent(30.2) client:mock_client_];
+
+  // A modifier pressed in between.
+  [controller_ handleEvent:EisuEvent(31.0) client:mock_client_];
+  NSEvent *shift = [NSEvent keyEventWithType:NSEventTypeFlagsChanged
+                                    location:NSZeroPoint
+                               modifierFlags:NSEventModifierFlagShift
+                                   timestamp:31.1
+                                windowNumber:0
+                                     context:nil
+                                  characters:@""
+                 charactersIgnoringModifiers:@""
+                                   isARepeat:NO
+                                     keyCode:kVK_Shift];
+  [controller_ handleEvent:shift client:mock_client_];
+  [controller_ handleEvent:EisuEvent(31.2) client:mock_client_];
+
+  // 英数 with a modifier is not part of a double press.
+  [controller_ handleEvent:EisuEvent(32.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(32.1, false, NSEventModifierFlagShift) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(33.0, false, NSEventModifierFlagControl) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(33.1) client:mock_client_];
+
+  // Leaving the app in between.
+  [controller_ handleEvent:EisuEvent(34.0) client:mock_client_];
+  [controller_ deactivateServer:mock_client_];
+  [controller_ activateServer:mock_client_];
+  [controller_ handleEvent:EisuEvent(34.1) client:mock_client_];
+
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+TEST_F(EnglishToggleTest, NothingInPasswordFieldsOrSecureEventInput) {
+  StartInEnglishMode();
+  ExpectStore(0);
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  controller_.secureEventInputStateForTest = 1;
+  [controller_ handleEvent:EisuEvent(40.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(40.1) client:mock_client_];
+  // Secure Event Input starting between the presses.
+  controller_.secureEventInputStateForTest = 0;
+  [controller_ handleEvent:EisuEvent(41.0) client:mock_client_];
+  controller_.secureEventInputStateForTest = 1;
+  [controller_ handleEvent:EisuEvent(41.1) client:mock_client_];
+  // And ending between them.
+  [controller_ handleEvent:EisuEvent(42.0) client:mock_client_];
+  controller_.secureEventInputStateForTest = 0;
+  [controller_ handleEvent:EisuEvent(42.1) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+TEST_F(EnglishToggleTest, TheTypedWordIsCommittedFirst) {
+  StartInEnglishMode();
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  ExpectStore(1);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::SUBMIT), _, NotNull()))
+      .WillOnce(Return(true));
+  [controller_ handleEvent:EisuEvent(50.0) client:mock_client_];
+  EXPECT_TRUE([@"abc" isEqualToString:mock_client_.insertedText]);
+  EXPECT_EQ([[controller_ composedString:nil] length], 0);
+  ExpectTurnedOff();
+  [controller_ handleEvent:EisuEvent(50.2) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 1);
+}
+
+TEST_F(EnglishToggleTest, StoreFailureChangesNothing) {
+  StartInEnglishMode();
+  EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, NotNull()))
+      .WillOnce(Return(commands::Output::CONFIG_UPDATE_FAILED));
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  [controller_ handleEvent:EisuEvent(60.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(60.1) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+TEST_F(EnglishToggleTest, ChangedInBetweenIsReadAgain) {
+  StartInEnglishMode();
+  config::Config changed = StoredProfile();
+  changed.set_use_emoji_conversion(true);
+  bool first = true;
+  EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, NotNull()))
+      .Times(2)
+      .WillRepeatedly([&](const config::Config &expected, const config::Config &fields,
+                          config::Config *committed) {
+        if (first) {
+          // The settings dialog saved in the meantime.
+          first = false;
+          stored_ = changed;
+          return commands::Output::CONFIG_UPDATE_CONFLICT;
+        }
+        EXPECT_EQ(expected.SerializeAsString(), changed.SerializeAsString());
+        sent_.push_back(fields);
+        stored_.MergeFrom(fields);
+        *committed = stored_;
+        return commands::Output::CONFIG_UPDATE_SUCCESS;
+      });
+  ExpectTurnedOff();
+  [controller_ handleEvent:EisuEvent(70.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(70.1) client:mock_client_];
+  ASSERT_EQ(sent_.size(), 1u);
+  EXPECT_FALSE(sent_[0].english_suggestions());
+  // The other change is kept.
+  EXPECT_THAT(config::ChangedStoredFields(changed, stored_), ElementsAre("english_suggestions"));
+}
+
+// Most profiles store only the fields someone changed. The converter side
+// here is the real config code over config1.db in a temporary profile; the
+// file is read back raw and compared field by field.
+class EnglishToggleStoredFileTest : public MozcImkInputControllerTest {
+ protected:
+  void SetUp() override {
+    MozcImkInputControllerTest::SetUp();
+    ASSERT_TRUE(temp_dir_.ok());
+    original_profile_ = SystemUtil::GetUserProfileDirectory();
+    SystemUtil::SetUserProfileDirectory(temp_dir_->path());
+    ASSERT_TRUE(config::WriteRawConfigFile(StoredProfile()));
+    controller_.uiLanguageForTest = @"en-US";
+    EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull()))
+        .WillRepeatedly([](config::Config *config) {
+          *config = *config::ConfigHandler::GetSharedConfig();
+          return true;
+        });
+    // The whole config is never written.
+    EXPECT_CALL(*mock_mozc_client_, CompareAndSetConfig(_, _, _)).Times(0);
+    EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, NotNull()))
+        .WillRepeatedly([](const config::Config &expected, const config::Config &fields,
+                           config::Config *committed) {
+          return ToOutputResult(
+              config::ConfigHandler::CompareAndUpdateStoredFields(expected, fields, committed));
+        });
+    EXPECT_CALL(*mock_mozc_client_, IsDirectModeCommand(_)).WillRepeatedly(Return(false));
+    EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+        .WillRepeatedly(Return(true));
+    EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+        .WillRepeatedly(Return(true));
+  }
+
+  void TearDown() override {
+    MozcImkInputControllerTest::TearDown();
+    SystemUtil::SetUserProfileDirectory(original_profile_);
+    config::ConfigHandler::Reload();
+  }
+
+  static commands::Output::ConfigUpdateResult ToOutputResult(
+      config::ConfigHandler::UpdateResult result) {
+    switch (result) {
+      case config::ConfigHandler::UpdateResult::kSuccess:
+        return commands::Output::CONFIG_UPDATE_SUCCESS;
+      case config::ConfigHandler::UpdateResult::kConflict:
+        return commands::Output::CONFIG_UPDATE_CONFLICT;
+      case config::ConfigHandler::UpdateResult::kFailure:
+        break;
+    }
+    return commands::Output::CONFIG_UPDATE_FAILED;
+  }
+
+  config::Config StoredFile() {
+    config::Config stored;
+    EXPECT_TRUE(config::ReadRawConfigFile(&stored));
+    return stored;
+  }
+
+  absl::StatusOr<TempDirectory> temp_dir_ = TempDirectory::Default().CreateTempDirectory();
+  std::string original_profile_;
+};
+
+TEST_F(EnglishToggleStoredFileTest, OnlyTheFieldIsAddedToTheFile) {
+  [controller_ applyConfig:*config::ConfigHandler::GetSharedConfig()];
+  controller_.mode = commands::ENGLISH;
+  [controller_ handleEvent:EisuEvent(100.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(100.25) client:mock_client_];
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest isEqualToString:@"Suggestions off"]);
+  config::Config stored = StoredFile();
+  EXPECT_THAT(config::ChangedStoredFields(StoredProfile(), stored),
+              ElementsAre("english_suggestions"));
+  EXPECT_FALSE(stored.english_suggestions());
+
+  [controller_ handleEvent:EisuEvent(101.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(101.25) client:mock_client_];
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest isEqualToString:@"Suggestions on"]);
+  stored = StoredFile();
+  EXPECT_THAT(config::ChangedStoredFields(StoredProfile(), stored),
+              ElementsAre("english_suggestions"));
+  EXPECT_TRUE(stored.english_suggestions());
+
+  // As after a restart.
+  config::ConfigHandler::Reload();
+  EXPECT_TRUE(config::ConfigHandler::GetSharedConfig()->english_suggestions());
+}
+
+class EnglishToggleListTest : public EnglishToggleTest,
+                              public testing::WithParamInterface<NextWordState> {};
+
+INSTANTIATE_TEST_SUITE_P(ListAndPoll, EnglishToggleListTest,
+                         testing::Values(NextWordState::kList, NextWordState::kPoll));
+
+// An open next-word list, or a pending request, goes at once.
+TEST_P(EnglishToggleListTest, TurningOffClearsTheList) {
+  [controller_ applyConfig:stored_];
+  SetUpNextWords(controller_, mock_client_, GetParam());
+  ASSERT_TRUE(controller_.hasDelayedSessionCommandForTest);
+  ExpectStore(1);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, NotNull()))
+      .WillOnce(Return(true));
+  ExpectTurnedOff();
+  [controller_ handleEvent:EisuEvent(80.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(80.3) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_FALSE(controller_.hasDelayedSessionCommandForTest);
+  EXPECT_FALSE(controller_.rendererCommand.visible());
+  EXPECT_FALSE(mock_renderer_->CalledCommand().visible());
+  // Direct input from now on: letters go straight to the app.
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
 }
 
 }  // namespace

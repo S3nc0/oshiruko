@@ -623,12 +623,27 @@ bool Client::SetConfig(const config::Config &config) {
 commands::Output::ConfigUpdateResult Client::CompareAndSetConfig(
     const config::Config& expected, const config::Config& config,
     config::Config* committed) {
+  return CompareAndSetConfigWithType(commands::Input::COMPARE_AND_SET_CONFIG,
+                                     expected, config, committed);
+}
+
+commands::Output::ConfigUpdateResult Client::CompareAndUpdateStoredConfig(
+    const config::Config& expected, const config::Config& fields,
+    config::Config* committed) {
+  return CompareAndSetConfigWithType(
+      commands::Input::COMPARE_AND_UPDATE_STORED_CONFIG, expected, fields,
+      committed);
+}
+
+commands::Output::ConfigUpdateResult Client::CompareAndSetConfigWithType(
+    commands::Input::CommandType type, const config::Config& expected,
+    const config::Config& config, config::Config* committed) {
   if (committed == nullptr) {
     return commands::Output::CONFIG_UPDATE_FAILED;
   }
   commands::Input input;
   InitInput(&input);
-  input.set_type(commands::Input::COMPARE_AND_SET_CONFIG);
+  input.set_type(type);
   *input.mutable_expected_config() = expected;
   *input.mutable_config() = config;
 

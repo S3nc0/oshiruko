@@ -40,10 +40,13 @@
 
 // For mozc::commands::CompositionMode
 #include "client/client_interface.h"
+#include "mac/english_toggle.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "protocol/renderer_command.pb.h"
 #include "renderer/renderer_interface.h"
+
+@class EnglishToggleIndicator;
 
 /** MozcImkInputController is a subclass of |IMKInputController|, which holds a connection
  * from a client application to the mozc server (Japanese IME server) on the machine.
@@ -118,6 +121,14 @@
   /** -1 uses Carbon; 0/1 are deterministic test overrides. */
   int secureEventInputStateForTest_;
 
+  /** The first of two 英数 presses that turn English suggestions on or off. */
+  mozc::mac::EnglishToggleDoublePress englishTogglePress_;
+  /** The last "Suggestions on/off" message, for tests. */
+  NSString *lastEnglishToggleMessage_;
+  /** Test overrides: the UI language and the indicator window. */
+  NSString *uiLanguageForTest_;
+  EnglishToggleIndicator *englishToggleIndicatorForTest_;
+
   /** Latest delayed callback requested by Output::Callback. */
   std::unique_ptr<mozc::commands::SessionCommand> delayedSessionCommand_;
   __weak id delayedSessionCommandClient_;
@@ -147,6 +158,9 @@
 @property(readwrite, assign) bool useZenzContextAcquisitionForTest;
 @property(readwrite, assign) int secureEventInputStateForTest;
 @property(readonly) bool hasDelayedSessionCommandForTest;
+@property(readonly) NSString *lastEnglishToggleMessageForTest;
+@property(readwrite, copy) NSString *uiLanguageForTest;
+@property(readwrite, retain) EnglishToggleIndicator *englishToggleIndicatorForTest;
 
 /** Sets the RendererReceiver used by all instances of the controller.
  * the RendererReceiver is a singleton object used as a proxy to receive messages from
@@ -273,6 +287,17 @@
 
 /** Obtains the current configuration from the server and update client-specific configurations. */
 - (void)handleConfig;
+
+/** Updates client-specific configurations from |config|. */
+- (void)applyConfig:(const mozc::config::Config &)config;
+
+/** Turns English suggestions on or off (the second of two 英数 presses), stores
+ * only that setting and shows "Suggestions on" or "Suggestions off" near the
+ * cursor.
+ *
+ * @param sender The host application.
+ */
+- (void)toggleEnglishSuggestions:(id)sender;
 
 /** Sets up the client capability */
 - (void)setupCapability;
