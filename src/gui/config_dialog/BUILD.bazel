@@ -239,6 +239,7 @@ mozc_cc_qt_library(
         "command_sequence_delegate.h",
         "command_sequence_editor_dialog.h",
         "config_dialog.h",
+        "dialog_teardown.h",
         "generic_table_editor.h",
         "keybinding_editor.h",
         "keybinding_editor_delegate.h",
@@ -300,6 +301,7 @@ mozc_cc_qt_library(
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/types:span",
+        "@com_google_protobuf//:protobuf",
     ] + mozc_select(
         macos = [
             "//base/mac:mac_util",
@@ -384,8 +386,8 @@ mozc_cc_qt_library(
     tags = ["manual"],
     deps = [
         ":config_dialog",
-        "//base:config_file_stream",
         ":oshiruko_window_preview",
+        "//base:config_file_stream",
         "//client",
         "//client:client_interface",
         "//client:client_mock",

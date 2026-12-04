@@ -127,9 +127,12 @@
 #include "config/roman_table_presets.h"
 #include "gui/base/util.h"
 #include "gui/base/external_dictionary_settings_dialog.h"
+#include "gui/config_dialog/dialog_teardown.h"
 #include "gui/config_dialog/keymap_editor.h"
 #include "gui/config_dialog/oshiruko_window_preview.h"
 #include "gui/config_dialog/roman_table_editor.h"
+#include "google/protobuf/descriptor.h"
+#include "google/protobuf/message.h"
 #include "protocol/config.pb.h"
 #include "renderer/conversion_status_indicator.h"
 #include "renderer/renderer_color_theme.h"
@@ -211,6 +214,86 @@ void ForwardWheelEventToScrollArea(QWidget *source, QWheelEvent *event) {
     QCoreApplication::sendEvent(viewport, &forwarded_event);
     if (forwarded_event.isAccepted()) {
       return;
+    }
+  }
+}
+
+// The rules |editor| shows now, serialized, to compare two states of it.
+std::string CharacterFormRulesShownBy(mozc::gui::CharacterFormEditor *editor) {
+  mozc::config::Config rules;
+  editor->Save(&rules);
+  return rules.SerializeAsString();
+}
+
+// True when |field| of |message| holds the default value of the field.
+bool HoldsDefault(const google::protobuf::Message &message,
+                  const google::protobuf::FieldDescriptor *field) {
+  using google::protobuf::FieldDescriptor;
+  const google::protobuf::Reflection *reflection = message.GetReflection();
+  switch (field->cpp_type()) {
+    case FieldDescriptor::CPPTYPE_INT32:
+      return reflection->GetInt32(message, field) ==
+             field->default_value_int32();
+    case FieldDescriptor::CPPTYPE_INT64:
+      return reflection->GetInt64(message, field) ==
+             field->default_value_int64();
+    case FieldDescriptor::CPPTYPE_UINT32:
+      return reflection->GetUInt32(message, field) ==
+             field->default_value_uint32();
+    case FieldDescriptor::CPPTYPE_UINT64:
+      return reflection->GetUInt64(message, field) ==
+             field->default_value_uint64();
+    case FieldDescriptor::CPPTYPE_DOUBLE:
+      return reflection->GetDouble(message, field) ==
+             field->default_value_double();
+    case FieldDescriptor::CPPTYPE_FLOAT:
+      return reflection->GetFloat(message, field) ==
+             field->default_value_float();
+    case FieldDescriptor::CPPTYPE_BOOL:
+      return reflection->GetBool(message, field) ==
+             field->default_value_bool();
+    case FieldDescriptor::CPPTYPE_ENUM:
+      return reflection->GetEnumValue(message, field) ==
+             field->default_value_enum()->number();
+    case FieldDescriptor::CPPTYPE_STRING:
+      return reflection->GetString(message, field) ==
+             field->default_value_string();
+    case FieldDescriptor::CPPTYPE_MESSAGE:
+      return false;
+  }
+  return false;
+}
+
+// Opening the dialog and pressing OK or Apply writes nothing the user did not
+// change, as on the Appearance page: a field that |stored| does not have shows
+// its default in its control, so it stays absent unless the dialog now gives
+// it another value. Fields |stored| has are kept as the dialog wrote them, and
+// lists are left to the code that writes them.
+void KeepUntouchedFieldsAbsent(const google::protobuf::Message &stored,
+                               google::protobuf::Message *config) {
+  const google::protobuf::Reflection *reflection = config->GetReflection();
+  const google::protobuf::Descriptor *descriptor = config->GetDescriptor();
+  for (int i = 0; i < descriptor->field_count(); ++i) {
+    const google::protobuf::FieldDescriptor *field = descriptor->field(i);
+    if (field->is_repeated() || !reflection->HasField(*config, field)) {
+      continue;
+    }
+    if (field->cpp_type() ==
+        google::protobuf::FieldDescriptor::CPPTYPE_MESSAGE) {
+      // An absent message reads as its default instance.
+      google::protobuf::Message *message =
+          reflection->MutableMessage(config, field);
+      KeepUntouchedFieldsAbsent(
+          stored.GetReflection()->GetMessage(stored, field), message);
+      if (!stored.GetReflection()->HasField(stored, field) &&
+          message->ByteSizeLong() == 0) {
+        reflection->ClearField(config, field);
+      }
+      continue;
+    }
+    if (!stored.GetReflection()->HasField(stored, field) &&
+        HoldsDefault(*config, field)) {
+      reflection->ClearField(config, field);
     }
   }
 }
@@ -914,6 +997,26 @@ commands::Output::ConfigUpdateResult ConfigDialog::SetConfig(
   }
   return client_->CompareAndSetConfig(*server_config_snapshot_, config,
                                       committed);
+}
+
+ConfigDialog::~ConfigDialog() {
+  // The child widgets are deleted after this, and an editor that still has
+  // focus (an English app name being typed, a table cell) commits its text
+  // while it goes. Nothing of this dialog may run from here on: no slot, no
+  // lambda, and no event filter on the application.
+  if (QCoreApplication *application = QCoreApplication::instance()) {
+    application->removeEventFilter(this);
+  }
+  if (incognitoModeMessage != nullptr) {
+    incognitoModeMessage->removeEventFilter(this);
+  }
+  // The style hints are not a child: their colour scheme signal reaches the
+  // previews of this dialog.
+  if (QGuiApplication::instance() != nullptr &&
+      QGuiApplication::styleHints() != nullptr) {
+    QObject::disconnect(QGuiApplication::styleHints(), nullptr, this, nullptr);
+  }
+  DisconnectChildrenFrom(this);
 }
 
 bool ConfigDialog::GetConfig(config::Config *config) {
@@ -2267,6 +2370,9 @@ std::wstring BuildRestoreDefaultImeScript() {
 void ShowZenzFeedbackManagementDialog(QWidget* parent,
                                       const config::Config& current_config) {
   QDialog dialog(parent);
+  // The lambdas below refer to local variables; none may run while the
+  // dialog deletes its children at the end of this function.
+  const DisconnectChildrenOnExit disconnect_on_exit(&dialog);
   dialog.setWindowTitle(QString::fromUtf8("Zenz フィードバック学習データの管理"));
   dialog.resize(760, 440);
 
@@ -6607,6 +6713,8 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
   body_layout->addWidget(window_tabs);
 
   // The same refresh path handles direct edits and programmatic preset loads.
+  // The dialog is the context, not |group|: the lambda reaches the dialog, so
+  // ~ConfigDialog must be able to disconnect it (DisconnectChildrenFrom).
   // Slot connections already installed during control creation execute before
   // these connections, so preview colors reflect the final button value.
   const auto refresh_previews = [this, window_previews]() {
@@ -6617,14 +6725,14 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
   };
   for (auto* combo : group->findChildren<QComboBox*>()) {
     QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-                     group, [refresh_previews](int) { refresh_previews(); });
+                     this, [refresh_previews](int) { refresh_previews(); });
   }
   for (auto* spin : group->findChildren<QSpinBox*>()) {
     QObject::connect(spin, QOverload<int>::of(&QSpinBox::valueChanged),
-                     group, [refresh_previews](int) { refresh_previews(); });
+                     this, [refresh_previews](int) { refresh_previews(); });
   }
   for (auto* button : group->findChildren<QPushButton*>()) {
-    QObject::connect(button, &QPushButton::clicked, group,
+    QObject::connect(button, &QPushButton::clicked, this,
                      [refresh_previews]() { refresh_previews(); });
   }
 
@@ -7072,6 +7180,7 @@ void ConfigDialog::ConvertFromProto(const config::Config &config) {
   SET_COMBOBOX(yenSignComboBox, YenSignCharacter, yen_sign_character);
 
   characterFormEditor->Load(config);
+  loaded_character_form_rules_ = CharacterFormRulesShownBy(characterFormEditor);
 
 #ifdef __APPLE__
   startupCheckBox->setChecked(MacUtil::CheckPrelauncherLoginItemStatus());
@@ -7323,9 +7432,6 @@ void ConfigDialog::ConvertToProto(config::Config *config) const {
                     config::Config::WINDOWS_IME_ICON_DEFAULT))));
   }
 
-  ConvertRendererAppearanceToProto(config);
-  ConvertEnglishToProto(config);
-
   GET_CHECKBOX(dimPendingRomanInputCheckBox, dim_pending_roman_input);
   config->set_pending_roman_dimness_percent(
       static_cast<uint32_t>(pendingRomanDimnessSpinBox->value()));
@@ -7429,17 +7535,6 @@ void ConfigDialog::ConvertToProto(config::Config *config) const {
   }
   config->set_direct_commit_key(direct_commit_key);
 
-  // Mutual exclusion normalization. Keep the Zenz live correction preference
-  // intact: it is only effective when live conversion itself is enabled.
-  if (config->use_auto_conversion()) {
-    config->set_use_live_conversion(false);
-    config->set_use_direct_commit(false);
-    config->set_direct_commit_key(0);
-  } else if (config->use_direct_commit()) {
-    config->set_use_auto_conversion(false);
-    config->set_auto_conversion_key(0);
-  }
-
   GET_COMBOBOX(shiftKeyModeSwitchComboBox, ShiftKeyModeSwitch,
                shift_key_mode_switch);
 
@@ -7460,6 +7555,37 @@ void ConfigDialog::ConvertToProto(config::Config *config) const {
   GET_COMBOBOX(yenSignComboBox, YenSignCharacter, yen_sign_character);
 
   characterFormEditor->Save(config);
+  // A profile without rules shows the default rules; left as they are, they
+  // are not written.
+  if (base_config_.character_form_rules_size() == 0 &&
+      CharacterFormRulesShownBy(characterFormEditor) ==
+          loaded_character_form_rules_) {
+    config->clear_character_form_rules();
+  }
+
+  KeepUntouchedFieldsAbsent(base_config_, config);
+
+  // Written after the rule above, which only knows the stored fields: these
+  // writers compare with what their controls showed, and a control can show a
+  // value that comes from another field. A legacy dark-mode flag shows Dark
+  // with no theme stored, and a legacy shared font shows that font with no
+  // per-window font stored. Choosing Auto or the system font there must store
+  // the default value, or the legacy field would win again.
+  ConvertRendererAppearanceToProto(config);
+  ConvertEnglishToProto(config);
+
+  // Mutual exclusion normalization, also kept when it writes a default: with
+  // the field absent the converter would apply its own product default again.
+  // Keep the Zenz live correction preference intact: it is only effective
+  // when live conversion itself is enabled.
+  if (config->use_auto_conversion()) {
+    config->set_use_live_conversion(false);
+    config->set_use_direct_commit(false);
+    config->set_direct_commit_key(0);
+  } else if (config->use_direct_commit()) {
+    config->set_use_auto_conversion(false);
+    config->set_auto_conversion_key(0);
+  }
 }
 
 #undef SET_COMBOBOX
@@ -9070,6 +9196,9 @@ QByteArray ExportEnglishExceptionFile(const std::vector<EnglishEntry>& rows,
 
 void ConfigDialog::EditEnglishInputExceptions() {
   QDialog dialog(this);
+  // The lambdas below refer to local variables; none may run while the
+  // dialog deletes its children at the end of this function.
+  const DisconnectChildrenOnExit disconnect_on_exit(&dialog);
   dialog.setWindowTitle(QString::fromUtf8("英字表記辞書の管理"));
   dialog.resize(880, 550);
   auto* layout = new QVBoxLayout(&dialog);

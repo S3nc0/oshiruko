@@ -57,6 +57,7 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
 
  public:
   ConfigDialog();
+  ~ConfigDialog() override;
 
   // Methods defined in the 'slots' section (Qt's extension) will be processed
   // by Qt's moc tool (moc.exe on Windows). Unfortunately, preprocessor macros
@@ -146,6 +147,9 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
       external_dictionary_sources_;
   std::unique_ptr<client::ClientInterface> client_;
   std::string custom_keymap_table_;
+  // The character form rules as the editor showed them when loaded (the
+  // default rules when the profile has none), serialized.
+  std::string loaded_character_form_rules_;
   std::string custom_roman_table_;
   std::vector<config::Config::EnglishInputException> english_input_exceptions_;
   std::string roman_table_preset_id_;

@@ -54,6 +54,7 @@
 #include "config/config_handler.h"
 #include "gui/base/util.h"
 #include "gui/config_dialog/config_dialog.h"
+#include "gui/config_dialog/dialog_teardown.h"
 #include "gui/config_dialog/generic_table_editor.h"
 #include "gui/config_dialog/oshiruko_window_preview.h"
 #include "protocol/commands.pb.h"
@@ -349,6 +350,99 @@ TEST_F(ConfigDialogAppearanceTest, AnOlderDarkModeProfileKeepsItsDarkTheme) {
   EXPECT_TRUE(renderer::BuildCandidateWindowLook(
                   server_.last_saved, renderer::SystemColorTheme::kLight)
                   .dark);
+}
+
+// The dark look of an older profile is only in the dark-mode switch. Auto is
+// the default theme, so it must still be written when it is chosen there:
+// left out, the switch (now off) would make the window Light.
+TEST_F(ConfigDialogAppearanceTest, AnOlderDarkModeProfileCanBeSwitchedToAuto) {
+  for (const char* language : {"en", "ja"}) {
+    Config old;
+    old.set_use_dark_mode_candidate_window(true);
+    Open(old, language);
+    SelectData(Combo("candidateWindowColorThemeComboBox"),
+               Config::RENDERER_WINDOW_COLOR_AUTO);
+    PressOk();
+    const Config saved = server_.last_saved;
+    EXPECT_TRUE(saved.has_candidate_window_color_theme()) << language;
+    EXPECT_EQ(Config::RENDERER_WINDOW_COLOR_AUTO,
+              saved.candidate_window_color_theme())
+        << language;
+    EXPECT_TRUE(renderer::BuildCandidateWindowLook(
+                    saved, renderer::SystemColorTheme::kDark)
+                    .dark)
+        << language;
+    EXPECT_FALSE(renderer::BuildCandidateWindowLook(
+                     saved, renderer::SystemColorTheme::kLight)
+                     .dark)
+        << language;
+    Open(saved, language);
+    EXPECT_EQ(Config::RENDERER_WINDOW_COLOR_AUTO,
+              Combo("candidateWindowColorThemeComboBox")->currentData().toInt())
+        << language;
+  }
+}
+
+// An older profile has one font for all windows. A window font that is not
+// stored shows that font, and choosing the system font (an empty name, the
+// default) must store the empty name, or the shared font would come back.
+TEST_F(ConfigDialogAppearanceTest, AnOlderSharedFontCanBeSetBackToTheSystemFont) {
+  for (const char* name :
+       {"candidateRubyFontComboBox", "rubyWindowFontNameComboBox"}) {
+    Config old;
+    old.set_candidate_ruby_font_name("Menlo");
+    Open(old);
+    QComboBox* combo = Combo(name);
+    ASSERT_NE(nullptr, combo);
+    EXPECT_EQ("Menlo", combo->currentData().toString().toStdString()) << name;
+    const int system_font = combo->findData(QString());
+    ASSERT_GE(system_font, 0) << name;
+    combo->setCurrentIndex(system_font);
+    PressOk();
+    const Config saved = server_.last_saved;
+    const bool ruby = std::string(name) == "rubyWindowFontNameComboBox";
+    if (ruby) {
+      EXPECT_TRUE(saved.has_ruby_window_font_name()) << name;
+      EXPECT_EQ("", saved.ruby_window_font_name()) << name;
+      EXPECT_FALSE(saved.has_candidate_window_font_name()) << name;
+      EXPECT_EQ("Menlo", saved.candidate_ruby_font_name()) << name;
+    } else {
+      EXPECT_TRUE(saved.has_candidate_window_font_name()) << name;
+      EXPECT_EQ("", saved.candidate_window_font_name()) << name;
+      // The shared field follows the candidate font, so it goes; the ruby
+      // window keeps the font it showed as its own.
+      EXPECT_FALSE(saved.has_candidate_ruby_font_name()) << name;
+      EXPECT_EQ("Menlo", saved.ruby_window_font_name()) << name;
+    }
+    Open(saved);
+    EXPECT_EQ("", Combo(name)->currentData().toString().toStdString()) << name;
+    EXPECT_EQ("Menlo",
+              Combo(ruby ? "candidateRubyFontComboBox"
+                         : "rubyWindowFontNameComboBox")
+                  ->currentData()
+                  .toString()
+                  .toStdString())
+        << name << ": the other window keeps its font";
+  }
+}
+
+// What ~ConfigDialog does before its children go: after it, no control of the
+// page may reach the dialog (here: its previews) any more.
+TEST_F(ConfigDialogAppearanceTest, NoAppearanceControlReachesTheDialogAfterTeardown) {
+  Open(Config());
+  QSpinBox* radius = Spin("candidateWindowCornerRadiusSpinBox");
+  ASSERT_NE(nullptr, radius);
+  radius->setValue(20);
+  ASSERT_EQ(20u, CandidateLook().corner_radius) << "the preview follows";
+  DisconnectChildrenFrom(dialog_.get());
+  radius->setValue(24);
+  EXPECT_EQ(20u, CandidateLook().corner_radius)
+      << "a control still refreshes the preview of the dialog";
+  QComboBox* seed = Combo("oshirukoThemeSeedComboBox");
+  const renderer::CandidateWindowLook before = CandidateLook();
+  SelectData(seed, Config::OSHIRUKO_SEED_ORANGE);
+  EXPECT_EQ(before.style.SerializeAsString(),
+            CandidateLook().style.SerializeAsString());
 }
 
 TEST_F(ConfigDialogAppearanceTest, TheLimitsAreThoseOfTheRenderer) {
@@ -1233,6 +1327,57 @@ TEST_F(ConfigDialogEnglishTest, ARowBeingTypedIsNotPartOfTheSetting) {
   EXPECT_FALSE(Saved().has_english_direct_input_apps());
 }
 
+// Closing the dialog while an app name is being typed: the editor commits its
+// text while the dialog deletes its children, and the list emits itemChanged.
+// The dialog's own handler must not run any more then (it did, on a dialog
+// that was half gone, and the settings crashed).
+TEST_F(ConfigDialogEnglishTest, ClosingWhileAnAppIsBeingEditedRunsNothingOfTheDialog) {
+  for (const bool new_row : {false, true}) {
+    SCOPED_TRACE(new_row ? "a new row" : "an existing row");
+    Open(Config());
+    dialog_->show();
+    dialog_->activateWindow();
+    Find<QTabWidget>("configDialogTabWidget")
+        ->setCurrentWidget(Find<QWidget>("englishTab"));
+    QCoreApplication::processEvents();
+    QListWidgetItem* item = nullptr;
+    if (new_row) {
+      Button("englishAddAppButton")->click();
+      item = AppList()->item(AppList()->count() - 1);
+    } else {
+      item = AppList()->item(1);
+      AppList()->setCurrentItem(item);
+      AppList()->editItem(item);
+    }
+    QCoreApplication::processEvents();
+    auto* editor = qobject_cast<QLineEdit*>(
+        AppList()->indexWidget(AppList()->indexFromItem(item)));
+    ASSERT_NE(nullptr, editor) << "no editor open";
+    editor->setFocus();
+    editor->setText(QStringLiteral("com.example.Typed"));
+    QCoreApplication::processEvents();
+    ASSERT_EQ(editor, QApplication::focusWidget());
+
+    // A watcher of the list that is not part of the dialog. It runs after the
+    // dialog's own handler, which marks an accepted row with its text.
+    int commits = 0;
+    bool handled_by_dialog = false;
+    QObject watcher;
+    QObject::connect(AppList(), &QListWidget::itemChanged, &watcher,
+                     [&](QListWidgetItem* changed) {
+                       ++commits;
+                       handled_by_dialog |=
+                           changed->data(Qt::UserRole).toString() ==
+                           QStringLiteral("com.example.Typed");
+                     });
+    dialog_.reset();
+    EXPECT_GT(commits, 0)
+        << "the editor did not commit while the dialog closed, so this test "
+           "shows nothing";
+    EXPECT_FALSE(handled_by_dialog);
+  }
+}
+
 TEST_F(ConfigDialogEnglishTest, RemoveTakesTheSelectedRows) {
   Open(Config());
   auto* remove = Button("englishRemoveAppButton");
@@ -1628,6 +1773,90 @@ TEST_F(ConfigDialogEnglishTest, NothingIsCutOffAtTheMinimumSize) {
   }
 }
 
+// --- nothing that was not changed is written (every page) ------------------
+
+// The fields |message| has, nested ones as "parent.child".
+std::vector<std::string> FieldsOf(const google::protobuf::Message& message,
+                                  const std::string& prefix = "") {
+  std::vector<const google::protobuf::FieldDescriptor*> fields;
+  message.GetReflection()->ListFields(message, &fields);
+  std::vector<std::string> names;
+  for (const auto* field : fields) {
+    const std::string name = prefix + std::string(field->name());
+    if (!field->is_repeated() &&
+        field->cpp_type() ==
+            google::protobuf::FieldDescriptor::CPPTYPE_MESSAGE) {
+      for (const std::string& nested : FieldsOf(
+               message.GetReflection()->GetMessage(message, field),
+               name + ".")) {
+        names.push_back(nested);
+      }
+    } else {
+      names.push_back(name);
+    }
+  }
+  return names;
+}
+
+// OK on a profile without any field writes no field: on the General page too
+// (it wrote verbose_level, incognito_mode, presentation_mode, preedit_method,
+// custom_keymap_table, punctuation_method and symbol_method, and more).
+TEST_F(ConfigDialogAppearanceTest, OkOnAnEmptyProfileWritesNothing) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    Open(Config(), language);
+    PressOk();
+    EXPECT_EQ(std::vector<std::string>(), FieldsOf(server_.last_saved));
+  }
+}
+
+// A profile as the converter gives it, and one with only the seven fields at
+// their defaults: OK stores each exactly as it was.
+TEST_F(ConfigDialogAppearanceTest, OkKeepsAProfileAsItIs) {
+  Config seven;
+  seven.set_verbose_level(0);
+  seven.set_incognito_mode(false);
+  seven.set_presentation_mode(false);
+  seven.set_preedit_method(Config::ROMAN);
+  seven.set_custom_keymap_table("");
+  seven.set_punctuation_method(Config::TOUTEN_KUTEN);
+  seven.set_symbol_method(Config::CORNER_BRACKET_MIDDLE_DOT);
+  for (const Config& profile :
+       {seven, config::ConfigHandler::GetProductDefaultConfig()}) {
+    Open(profile);
+    PressOk();
+    EXPECT_EQ(FieldsOf(profile), FieldsOf(server_.last_saved));
+    EXPECT_EQ(profile.SerializeAsString(),
+              server_.last_saved.SerializeAsString());
+  }
+}
+
+// A changed control writes only its own field; a change and its undo writes
+// nothing.
+TEST_F(ConfigDialogAppearanceTest, AChangedGeneralControlWritesOnlyItsField) {
+  Open(Config());
+  Combo("punctuationsSettingComboBox")->setCurrentIndex(1);
+  PressOk();
+  EXPECT_EQ(std::vector<std::string>({"punctuation_method"}),
+            FieldsOf(server_.last_saved));
+  EXPECT_EQ(1, server_.last_saved.punctuation_method());
+
+  Open(Config());
+  Check("incognitoModeCheckBox")->setChecked(true);
+  Check("presentationModeCheckBox")->setChecked(true);
+  PressOk();
+  EXPECT_EQ(std::vector<std::string>({"incognito_mode", "presentation_mode"}),
+            FieldsOf(server_.last_saved));
+
+  Open(Config());
+  Check("incognitoModeCheckBox")->setChecked(true);
+  Check("incognitoModeCheckBox")->setChecked(false);
+  Combo("symbolsSettingComboBox")->setCurrentIndex(2);
+  Combo("symbolsSettingComboBox")->setCurrentIndex(0);
+  PressOk();
+  EXPECT_EQ(std::vector<std::string>(), FieldsOf(server_.last_saved));
+}
+
 // --- the window shown while typing -------------------------------------------
 
 // Japanese suggestions and predictions, and every list of English mode, are
@@ -1945,6 +2174,47 @@ TEST_F(ConfigDialogAppearanceTest, TheConverterKeepsWhatThePageSaves) {
             config::ConfigHandler::GetCopiedConfig().SerializeAsString());
 
   dialog_.reset();
+  client::ClientFactory::SetClientFactory(factory_.get());
+  ASSERT_TRUE(FileClient::Write(Config()));
+  config::ConfigHandler::Reload();
+}
+
+// OK without a change, through the converter's own store, on a fresh profile
+// and on a minimal one with a field of three pages: config1.db holds exactly
+// the fields it held before (it used to get 91). The store's own metadata in
+// general_config is not counted.
+TEST_F(ConfigDialogAppearanceTest, OkWithoutAChangeAddsNoFieldToTheFile) {
+  Config minimal;
+  minimal.set_punctuation_method(Config::COMMA_PERIOD);  // General
+  minimal.set_oshiruko_theme_seed(Config::OSHIRUKO_SEED_TEAL);  // Appearance
+  minimal.set_english_suggestions(false);  // English
+  ConverterClientFactory converter_factory;
+  client::ClientFactory::SetClientFactory(&converter_factory);
+  for (const Config& profile : {Config(), minimal}) {
+    for (const char* language : {"en", "ja"}) {
+      SCOPED_TRACE(std::to_string(FieldsOf(profile).size()) + " fields, " +
+                   language);
+      ASSERT_TRUE(FileClient::Write(profile));
+      config::ConfigHandler::Reload();
+      Open(Config(), language);
+      Buttons()->button(QDialogButtonBox::Ok)->click();
+      EXPECT_FALSE(dialog_->isVisible());
+
+      Config stored = FileClient::Read();
+      if (stored.has_general_config()) {
+        config::GeneralConfig* general = stored.mutable_general_config();
+        general->clear_config_version();
+        general->clear_last_modified_time();
+        general->clear_last_modified_product_version();
+        general->clear_platform();
+        if (general->ByteSizeLong() == 0) stored.clear_general_config();
+      }
+      EXPECT_EQ(FieldsOf(profile).size(), FieldsOf(stored).size());
+      EXPECT_EQ(FieldsOf(profile), FieldsOf(stored));
+      EXPECT_EQ(profile.SerializeAsString(), stored.SerializeAsString());
+      dialog_.reset();
+    }
+  }
   client::ClientFactory::SetClientFactory(factory_.get());
   ASSERT_TRUE(FileClient::Write(Config()));
   config::ConfigHandler::Reload();

@@ -21,6 +21,7 @@ class CommandSequenceEditorDialog : public QDialog {
   CommandSequenceEditorDialog(const QStringList& raw_commands,
                               const QHash<QString, QString>& raw_to_display,
                               QWidget* parent = nullptr);
+  ~CommandSequenceEditorDialog() override;
 
   void SetCommandSequence(const QString& raw_sequence);
 

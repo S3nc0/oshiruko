@@ -60,7 +60,9 @@
 # These are the numbers of the last full run that added tests (2026-12-04,
 # the typing log undo, the settings wheel and one-look tests, the keymap
 # editor delegate tests, the log privacy fixes and the dictionary tool,
-# cost inspector, word register and about dialog tests; the quick numbers
+# cost inspector, word register and about dialog tests, and the settings
+# tests for older dark-mode and font profiles and for the teardown of the
+# appearance controls; the quick numbers
 # are from a --quick --fresh run of the same tree). The baseline on the
 # unchanged fork was 257 targets and 4711 cases. The run
 # fails if fewer targets or cases ran. When you ADD tests, raise the numbers
@@ -68,7 +70,7 @@
 # upstream merge), lower them in that merge commit and say why in its message;
 # a drop nobody asked for is the thing this check exists to catch.
 MIN_TARGETS_FULL=275        # test targets that ran (passed or failed) with //...
-MIN_CASES_FULL=5029         # test cases that ran, from the test.xml of every shard
+MIN_CASES_FULL=5037         # test cases that ran, from the test.xml of every shard
 MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
 MIN_TARGETS_QUICK=77        # same, for --quick
 MIN_CASES_QUICK=1996

@@ -85,6 +85,7 @@ class KeyBindingEditor : public QDialog, private Ui::KeyBindingEditor {
   // |trigger_parent| is the object who was the trigger of launching the editor.
   // QPushButton can be a trigger_parent.
   KeyBindingEditor(QWidget *parent, QWidget *trigger_parent);
+  ~KeyBindingEditor() override;
 
   QWidget *mutable_trigger_parent() const { return trigger_parent_; }
 
