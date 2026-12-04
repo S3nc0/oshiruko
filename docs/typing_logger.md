@@ -110,12 +110,25 @@ and with history learning on.
   romaji table lines, window titles and the reason text of app errors are not
   logged.
 - `tools/check_log_privacy.py` scans every log line in `src/` (LOG, VLOG,
-  `MOZC_VLOG`, the `ABSL_` forms, `NSLog`, `os_log` and the others) and fails
-  when one prints a key, value, candidate, segment, preedit, surrounding text, a
-  window title, a dictionary name or a whole command. Its allow-list holds only
-  lines that cannot run in the app: build tools that run while the package is
-  built, and developer and test tools that are not in it. It runs in
-  `tools/run_regression.sh`, also with `--quick`.
+  `MOZC_VLOG`, the `ABSL_` forms, `NSLog`, `os_log` and the others) in two
+  passes. First by name: it fails when a line prints a key, value, candidate,
+  segment, preedit, surrounding text, a window title, a dictionary name or a
+  whole command. Then by type: every printed value must be a literal, a
+  constant, a size, id, count or enum name, or a variable declared in the file
+  or its header with a number, bool or reviewed type. A value of a string type
+  (`std::string`, `string_view`, `char`, `NSString`, `QString` and others) fails
+  whatever it is called, and so does a value whose type the check cannot see
+  (an undeclared name, `auto`, a class, a call or a member). File paths, IPC
+  names, version numbers and the app's bundle id may be printed; any other
+  value needs an entry with its reason in `ALLOWED_OPERANDS`, which lists each
+  value read and found to hold no typed text. The check reads declarations with
+  patterns, not a compiler, so it is strict but not a proof. Its statement
+  allow-list (`ALLOWED`) holds only lines that cannot run in the app: build
+  tools that run while the package is built, and developer and test tools that
+  are not in it. It runs in `tools/run_regression.sh`, also with `--quick`.
+- Qt messages of the settings and dictionary windows are logged as their kind,
+  size and source location only, since Qt can quote text from a window. A
+  failed IPC send logs the bytes left, not the message.
 - Tests at `--v=2` look for the typed text in everything that was logged:
   `VerboseLogsHoldNoTypedText` in `//session:session_handler_input_flow_test`
   (Japanese typing, conversion, prediction, undo and history learning),

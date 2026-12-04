@@ -67,6 +67,8 @@ class Calculator {
   struct Token {
     TokenType type;
     double value;
+    // Oshiruko: false for a number typed with a fraction, such as "2.5".
+    bool exact_integer = true;
   };
 
   Calculator();
@@ -87,8 +89,9 @@ class Calculator {
   std::optional<TokenSequence> Tokenize(
       absl::string_view expression_body) const;
 
-  // Perform calculation with a given sequence of token.
-  std::optional<double> CalculateTokens(const TokenSequence& tokens) const;
+  // Perform calculation with a given sequence of token and returns the
+  // printed result (Oshiruko: was the double, printed with %.8g).
+  std::optional<std::string> CalculateTokens(const TokenSequence& tokens) const;
 
   // Mapping from operator character such as '+' or "log" to the corresponding
   // token type.

@@ -239,7 +239,14 @@ TEST(SmartSuggestionsTest, Calculate) {
   EXPECT_EQ(Calculate("-2*3"), "-6");
   EXPECT_EQ(Calculate("7%4"), "3");
   EXPECT_EQ(Calculate("1.5+1.5"), "3");
-  EXPECT_EQ(Calculate("1/3"), "0.33333333");
+  EXPECT_EQ(Calculate("1/3"), "0.333333333333333");
+  // Exact integers up to 2^53, sensible decimals (not %.8g any more).
+  EXPECT_EQ(Calculate("123456789*10"), "1234567890");
+  EXPECT_EQ(Calculate("99999*99999"), "9999800001");
+  EXPECT_EQ(Calculate("10^15+1"), "1000000000000001");
+  EXPECT_EQ(Calculate("2^64"), "1.84467440737096e+19");
+  EXPECT_EQ(Calculate("0.1+0.2"), "0.3");
+  EXPECT_EQ(Calculate("1234567890.5+1"), "1234567891.5");
 }
 
 TEST(SmartSuggestionsTest, OnlyCompleteValidExpressions) {

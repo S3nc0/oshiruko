@@ -2354,6 +2354,129 @@ TEST_F(MozcImkInputControllerTest, EnglishCalculationListPassesTheKey) {
   EXPECT_FALSE(controller_.rendererCommand.visible());
 }
 
+// Oshiruko: the converter builds the calculator's expression from keys only.
+// When the caret may have moved without a key (a click, another field or
+// app), it must forget it, or "12*3", a click elsewhere, then "=" opens a
+// stale list. RESET_CONTEXT does that; it is sent once, only after English
+// keys went to the converter.
+void SendEnglishDigit(MozcImkInputController *controller, MockClient *client) {
+  NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:0
+                                   timestamp:0
+                                windowNumber:0
+                                     context:nil
+                                  characters:@"3"
+                 charactersIgnoringModifiers:@"3"
+                                   isARepeat:NO
+                                     keyCode:kVK_ANSI_3];
+  [controller handleEvent:event client:client];
+}
+
+NSEvent *MouseDown(NSEventType type) {
+  return [NSEvent mouseEventWithType:type
+                            location:NSMakePoint(10, 10)
+                       modifierFlags:0
+                           timestamp:0
+                        windowNumber:0
+                             context:nil
+                         eventNumber:0
+                          clickCount:1
+                            pressure:1.0];
+}
+
+class EnglishCaretMoveTest : public MozcImkInputControllerTest {
+ protected:
+  void TypeDigit() {
+    controller_.mode = commands::ENGLISH;
+    commands::Output passed = EnglishOutput("");
+    passed.set_consumed(false);
+    EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+        .WillOnce(DoAll(SetArgPointee<2>(passed), Return(true)));
+    SendEnglishDigit(controller_, mock_client_);
+    Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  }
+  void ExpectResetOnce() {
+    EXPECT_CALL(*mock_mozc_client_,
+                SendCommandWithContext(Type(commands::SessionCommand::RESET_CONTEXT), _,
+                                       NotNull()))
+        .WillOnce(Return(true));
+  }
+  void ExpectNothingSent() {
+    EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  }
+};
+
+TEST_F(EnglishCaretMoveTest, RecognizesMouseDown) {
+  const NSUInteger mask = [controller_ recognizedEvents:mock_client_];
+  EXPECT_NE(mask & NSEventMaskLeftMouseDown, 0u);
+  EXPECT_NE(mask & NSEventMaskRightMouseDown, 0u);
+  EXPECT_NE(mask & NSEventMaskOtherMouseDown, 0u);
+  EXPECT_NE(mask & NSEventMaskKeyDown, 0u);
+  EXPECT_NE(mask & NSEventMaskFlagsChanged, 0u);
+}
+
+TEST_F(EnglishCaretMoveTest, ClickForgetsTheKeys) {
+  for (const NSEventType type :
+       {NSEventTypeLeftMouseDown, NSEventTypeRightMouseDown, NSEventTypeOtherMouseDown}) {
+    SCOPED_TRACE(type);
+    TypeDigit();
+    ExpectResetOnce();
+    // The click itself goes on to the application.
+    EXPECT_FALSE([controller_ handleEvent:MouseDown(type) client:mock_client_]);
+    Mock::VerifyAndClearExpectations(mock_mozc_client_);
+    // A second click has nothing more to forget.
+    ExpectNothingSent();
+    EXPECT_FALSE([controller_ handleEvent:MouseDown(type) client:mock_client_]);
+    Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  }
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 0);
+}
+
+TEST_F(EnglishCaretMoveTest, CommitCompositionForgetsTheKeys) {
+  TypeDigit();
+  ExpectResetOnce();
+  [controller_ commitComposition:mock_client_];
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  ExpectNothingSent();
+  [controller_ commitComposition:mock_client_];
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+}
+
+TEST_F(EnglishCaretMoveTest, DeactivateForgetsTheKeys) {
+  TypeDigit();
+  ExpectResetOnce();
+  [controller_ deactivateServer:mock_client_];
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  ExpectNothingSent();
+  [controller_ activateServer:mock_client_];
+}
+
+TEST_F(EnglishCaretMoveTest, ActivateForgetsTheKeys) {
+  TypeDigit();
+  ExpectResetOnce();
+  [controller_ activateServer:mock_client_];
+}
+
+TEST_F(EnglishCaretMoveTest, NothingToForgetSendsNothing) {
+  controller_.mode = commands::ENGLISH;
+  ExpectNothingSent();
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+  [controller_ commitComposition:mock_client_];
+  [controller_ deactivateServer:mock_client_];
+  [controller_ activateServer:mock_client_];
+}
+
+TEST_F(EnglishCaretMoveTest, JapaneseModeClickChangesNothing) {
+  controller_.mode = commands::HIRAGANA;
+  ExpectNothingSent();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+}
+
 // A converter that does not answer must not lose the typed word.
 TEST_F(MozcImkInputControllerTest, EnglishWordIsKeptWhenTurningOffFails) {
   controller_.mode = commands::ENGLISH;

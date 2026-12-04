@@ -29,6 +29,7 @@
 
 #include "rewriter/calculator/calculator.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -40,6 +41,7 @@
 #include "absl/log/check.h"
 #include "absl/log/log.h"
 #include "absl/strings/ascii.h"
+#include "absl/strings/numbers.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/string_view.h"
 #include "absl/strings/strip.h"
@@ -65,6 +67,9 @@ struct ParserContext {
   const std::vector<Token>& tokens;
   size_t pos = 0;
   int operation_count = 0;
+  // Oshiruko: true while every number and every step is an integer below 2^53
+  // and no function other than abs was used (see FormatResult).
+  bool exact_integer = true;
 };
 
 // Detailed Grammar & Association Rules:
@@ -101,9 +106,90 @@ struct ParserContext {
 //      (kMaxOperations) to prevent stack overflow.
 // -----------------------------------------------------------------------------
 
-std::optional<double> ParseExpression(ParserContext& ctx);
+// Oshiruko: every step carries an estimate of its absolute rounding error
+// (Num::error), so the result is printed without the noise digits (at least 8
+// significant digits, at most 15), and ParserContext::exact_integer tells when
+// it is an exact integer, printed in full. Upstream
+// printed every result with %.8g, which turned 123456789*10 into
+// 1.2345679e+09. Which expressions are accepted did not change.
+struct Num {
+  double value = 0.0;
+  double error = 0.0;
+};
 
-std::optional<double> ParsePrimary(ParserContext& ctx) {
+// 2^53. Below it a double holds every integer, and the sum, difference,
+// product, quotient and remainder of two such integers is exact when it is an
+// integer below it too.
+constexpr double kExactIntegerLimit = 9007199254740992.0;
+// Relative rounding error of one double operation (2^-53).
+constexpr double kUnitRoundoff = 1.1102230246251565e-16;
+// A double keeps 15 significant decimal digits of any input.
+constexpr int kMaxSignificantDigits = 15;
+// Upstream printed 8 (%.8g); a result never shows fewer.
+constexpr int kMinSignificantDigits = 8;
+
+void NoteValue(ParserContext& ctx, const double value) {
+  if (!(std::fabs(value) < kExactIntegerLimit) ||
+      value != std::trunc(value)) {
+    ctx.exact_integer = false;
+  }
+}
+
+// |spread| (the error carried in from the operands) plus the rounding of the
+// operation that gave |value|.
+Num Rounded(const double value, const double spread) {
+  return Num{value, spread + std::fabs(value) * kUnitRoundoff};
+}
+
+std::string FormatResult(const Num& result, const bool exact_integer) {
+  const double value = result.value;
+  if (!std::isfinite(value)) {
+    return absl::StrFormat("%.8g", value);  // As upstream, e.g. log(0).
+  }
+  if (value == 0.0) {
+    return "0";  // Also for -0.
+  }
+  if (exact_integer) {
+    return absl::StrFormat("%.0f", value);
+  }
+  const double magnitude = std::fabs(value);
+  int digits = kMaxSignificantDigits;
+  if (result.error > 0.0) {
+    // Only the digits above the rounding error, but never fewer than the 8
+    // that upstream printed: 7472.4-7465.6 gives 6.8, not 6.79999999999927.
+    digits = std::clamp(
+        static_cast<int>(std::floor(std::log10(magnitude / result.error))),
+        kMinSignificantDigits, kMaxSignificantDigits);
+  }
+  if (magnitude < 1e-6 || magnitude >= 1e15) {
+    return absl::StrFormat("%.*g", digits, value);
+  }
+  // Round to the digits first, then print in fixed notation without trailing
+  // zeros.
+  double rounded = value;
+  if (!absl::SimpleAtod(absl::StrFormat("%.*e", digits - 1, value),
+                        &rounded) ||
+      rounded == 0.0) {
+    return absl::StrFormat("%.*g", digits, value);
+  }
+  const int exponent =
+      static_cast<int>(std::floor(std::log10(std::fabs(rounded))));
+  std::string out =
+      absl::StrFormat("%.*f", std::max(0, digits - 1 - exponent), rounded);
+  if (out.find('.') != std::string::npos) {
+    while (out.back() == '0') {
+      out.pop_back();
+    }
+    if (out.back() == '.') {
+      out.pop_back();
+    }
+  }
+  return out;
+}
+
+std::optional<Num> ParseExpression(ParserContext& ctx);
+
+std::optional<Num> ParsePrimary(ParserContext& ctx) {
   if (++ctx.operation_count > kMaxOperations) {
     return std::nullopt;
   }
@@ -111,13 +197,19 @@ std::optional<double> ParsePrimary(ParserContext& ctx) {
     return std::nullopt;
   }
   if (ctx.tokens[ctx.pos].type == TokenType::INTEGER) {
-    double val = ctx.tokens[ctx.pos].value;
+    const Token& token = ctx.tokens[ctx.pos];
     ++ctx.pos;
-    return val;
+    const bool was_exact = ctx.exact_integer;
+    ctx.exact_integer = token.exact_integer;
+    NoteValue(ctx, token.value);
+    const bool exact = ctx.exact_integer;
+    ctx.exact_integer = was_exact && exact;
+    // A decimal such as 0.1 or a long integer has no exact double.
+    return Num{token.value, exact ? 0.0 : std::fabs(token.value) * kUnitRoundoff};
   }
   if (ctx.tokens[ctx.pos].type == TokenType::LP) {
     ++ctx.pos;
-    std::optional<double> val = ParseExpression(ctx);
+    std::optional<Num> val = ParseExpression(ctx);
     if (!val.has_value()) {
       return std::nullopt;
     }
@@ -131,11 +223,15 @@ std::optional<double> ParsePrimary(ParserContext& ctx) {
 
   if (ctx.tokens[ctx.pos].type == TokenType::FUNC_SQRT) {
     ++ctx.pos;
-    std::optional<double> arg = ParsePrimary(ctx);
-    if (!arg.has_value() || *arg < 0.0) {
+    std::optional<Num> arg = ParsePrimary(ctx);
+    if (!arg.has_value() || arg->value < 0.0) {
       return std::nullopt;
     }
-    return std::sqrt(*arg);
+    ctx.exact_integer = false;
+    const double result = std::sqrt(arg->value);
+    // d sqrt(a) = da / (2 sqrt(a)).
+    return Rounded(result, result > 0.0 ? arg->error / (2.0 * result)
+                                        : std::sqrt(arg->error));
   }
 
   // Handle mathematical functions (e.g. log, sin, cos)
@@ -151,7 +247,7 @@ std::optional<double> ParsePrimary(ParserContext& ctx) {
       return std::nullopt;
     }
     ++ctx.pos;
-    std::optional<double> arg = ParseExpression(ctx);
+    std::optional<Num> arg = ParseExpression(ctx);
     if (!arg.has_value()) {
       return std::nullopt;
     }
@@ -162,20 +258,27 @@ std::optional<double> ParsePrimary(ParserContext& ctx) {
     }
     ++ctx.pos;
 
+    const double a = arg->value;
+    const double da = arg->error;
+    if (type != TokenType::FUNC_ABS) {
+      ctx.exact_integer = false;
+    }
     if (type == TokenType::FUNC_LOG) {
-      return std::log10(*arg);
+      return Rounded(std::log10(a), da / (std::fabs(a) * std::numbers::ln10));
     } else if (type == TokenType::FUNC_LN) {
-      return std::log(*arg);
+      return Rounded(std::log(a), da / std::fabs(a));
     } else if (type == TokenType::FUNC_EXP) {
-      return std::exp(*arg);
+      const double result = std::exp(a);
+      return Rounded(result, result * da);
     } else if (type == TokenType::FUNC_SIN) {
-      return std::sin(*arg);
+      return Rounded(std::sin(a), da);
     } else if (type == TokenType::FUNC_COS) {
-      return std::cos(*arg);
+      return Rounded(std::cos(a), da);
     } else if (type == TokenType::FUNC_TAN) {
-      return std::tan(*arg);
+      const double result = std::tan(a);
+      return Rounded(result, da * (1.0 + result * result));
     } else if (type == TokenType::FUNC_ABS) {
-      return std::abs(*arg);
+      return Num{std::abs(a), da};
     } else {
       DCHECK(false) << "Unreachable function type in ParsePrimary";
       return std::nullopt;
@@ -185,36 +288,49 @@ std::optional<double> ParsePrimary(ParserContext& ctx) {
   return std::nullopt;
 }
 
-std::optional<double> ParseUnary(ParserContext& ctx);
+std::optional<Num> ParseUnary(ParserContext& ctx);
 
 // factor := primary ('^' unary)?
 // POW binds tighter than a unary sign on its left, e.g. -3^2 = -(3^2), but
 // its right operand may carry a sign, e.g. 2^-2. POW is right-associative.
-std::optional<double> ParseFactor(ParserContext& ctx) {
+std::optional<Num> ParseFactor(ParserContext& ctx) {
   if (++ctx.operation_count > kMaxOperations) {
     return std::nullopt;
   }
-  std::optional<double> val = ParsePrimary(ctx);
+  std::optional<Num> val = ParsePrimary(ctx);
   if (!val.has_value()) {
     return std::nullopt;
   }
   if (ctx.pos < ctx.tokens.size() &&
       ctx.tokens[ctx.pos].type == TokenType::POW) {
     ++ctx.pos;
-    std::optional<double> rhs = ParseUnary(ctx);
+    std::optional<Num> rhs = ParseUnary(ctx);
     if (!rhs.has_value()) {
       return std::nullopt;
     }
-    *val = std::pow(*val, *rhs);
-    if (!std::isfinite(*val)) {
+    const double a = val->value;
+    const double b = rhs->value;
+    const double result = std::pow(a, b);
+    if (!std::isfinite(result)) {
       return std::nullopt;
     }
+    NoteValue(ctx, result);
+    // d(a^b) = a^b (b da / a + ln|a| db).
+    double spread = 0.0;
+    if (a != 0.0) {
+      spread = std::fabs(result) * (std::fabs(b) * val->error / std::fabs(a) +
+                                    std::fabs(std::log(std::fabs(a))) *
+                                        rhs->error);
+    } else if (b > 0.0) {
+      spread = std::pow(val->error, b);
+    }
+    *val = Rounded(result, spread);
   }
   return val;
 }
 
 // unary := ('+' | '-') unary | factor
-std::optional<double> ParseUnary(ParserContext& ctx) {
+std::optional<Num> ParseUnary(ParserContext& ctx) {
   if (++ctx.operation_count > kMaxOperations) {
     return std::nullopt;
   }
@@ -228,20 +344,20 @@ std::optional<double> ParseUnary(ParserContext& ctx) {
   }
   if (op == TokenType::MINUS) {
     ++ctx.pos;
-    std::optional<double> rhs = ParseUnary(ctx);
+    std::optional<Num> rhs = ParseUnary(ctx);
     if (!rhs.has_value()) {
       return std::nullopt;
     }
-    return -(*rhs);
+    return Num{-rhs->value, rhs->error};
   }
   return ParseFactor(ctx);
 }
 
-std::optional<double> ParseTerm(ParserContext& ctx) {
+std::optional<Num> ParseTerm(ParserContext& ctx) {
   if (++ctx.operation_count > kMaxOperations) {
     return std::nullopt;
   }
-  std::optional<double> val = ParseUnary(ctx);
+  std::optional<Num> val = ParseUnary(ctx);
   if (!val.has_value()) {
     return std::nullopt;
   }
@@ -252,38 +368,47 @@ std::optional<double> ParseTerm(ParserContext& ctx) {
       break;
     }
     ++ctx.pos;
-    std::optional<double> rhs = ParseUnary(ctx);
+    std::optional<Num> rhs = ParseUnary(ctx);
     if (!rhs.has_value()) {
       return std::nullopt;
     }
+    const double a = val->value;
+    const double b = rhs->value;
+    const double da = val->error;
+    const double db = rhs->error;
     if (op == TokenType::TIMES) {
-      *val *= *rhs;
+      const double result = a * b;
+      *val = Rounded(result,
+                     std::fabs(a) * db + std::fabs(b) * da + da * db);
     } else if (op == TokenType::DIVIDE) {
-      if (*rhs == 0.0) {
+      if (b == 0.0) {
         return std::nullopt;
       }
-      *val /= *rhs;
+      const double result = a / b;
+      *val = Rounded(result, (da + std::fabs(result) * db) / std::fabs(b));
     } else if (op == TokenType::MOD) {
-      if (*rhs == 0.0) {
+      if (b == 0.0) {
         return std::nullopt;
       }
-      *val = std::fmod(*val, *rhs);
+      // fmod itself is exact.
+      *val = Num{std::fmod(a, b), da + db * std::fabs(std::trunc(a / b))};
     } else {
       DCHECK(false) << "Unreachable operator in ParseTerm";
       return std::nullopt;
     }
-    if (!std::isfinite(*val)) {
+    if (!std::isfinite(val->value)) {
       return std::nullopt;
     }
+    NoteValue(ctx, val->value);
   }
   return val;
 }
 
-std::optional<double> ParseExpression(ParserContext& ctx) {
+std::optional<Num> ParseExpression(ParserContext& ctx) {
   if (++ctx.operation_count > kMaxOperations) {
     return std::nullopt;
   }
-  std::optional<double> val = ParseTerm(ctx);
+  std::optional<Num> val = ParseTerm(ctx);
   if (!val.has_value()) {
     return std::nullopt;
   }
@@ -293,21 +418,22 @@ std::optional<double> ParseExpression(ParserContext& ctx) {
       break;
     }
     ++ctx.pos;
-    std::optional<double> rhs = ParseTerm(ctx);
+    std::optional<Num> rhs = ParseTerm(ctx);
     if (!rhs.has_value()) {
       return std::nullopt;
     }
     if (op == TokenType::PLUS) {
-      *val += *rhs;
+      *val = Rounded(val->value + rhs->value, val->error + rhs->error);
     } else if (op == TokenType::MINUS) {
-      *val -= *rhs;
+      *val = Rounded(val->value - rhs->value, val->error + rhs->error);
     } else {
       DCHECK(false) << "Unreachable operator in ParseExpression";
       return std::nullopt;
     }
-    if (!std::isfinite(*val)) {
+    if (!std::isfinite(val->value)) {
       return std::nullopt;
     }
+    NoteValue(ctx, val->value);
   }
   return val;
 }
@@ -367,13 +493,9 @@ std::optional<std::string> Calculator::CalculateString(
     return std::nullopt;
   }
 
-  std::optional<double> result_value = CalculateTokens(*tokens);
-  if (!result_value.has_value()) {
-    // Calculation is failed. Syntax error or arithmetic error such as
-    // overflow, divide-by-zero, etc.
-    return std::nullopt;
-  }
-  return absl::StrFormat("%.8g", *result_value);
+  // Calculation fails (nullopt) on a syntax error or an arithmetic error such
+  // as overflow, divide-by-zero, etc.
+  return CalculateTokens(*tokens);
 }
 
 std::optional<Calculator::TokenSequence> Calculator::Tokenize(
@@ -411,7 +533,14 @@ std::optional<Calculator::TokenSequence> Calculator::Tokenize(
       if (!NumberUtil::SafeStrToDouble(number_token, &value)) {
         return std::nullopt;
       }
-      tokens.push_back({TokenType::INTEGER, value});
+      // Oshiruko: "2.5" or "4503599627370496.5" is not an exact integer,
+      // even when the double it rounds to is one. "12.0" is.
+      const size_t point = number_token.find('.');
+      const bool has_fraction =
+          point != absl::string_view::npos &&
+          number_token.find_first_of("123456789", point) !=
+              absl::string_view::npos;
+      tokens.push_back({TokenType::INTEGER, value, !has_fraction});
       ++num_value;
       rest.remove_prefix(value_len);
       continue;
@@ -477,17 +606,18 @@ std::optional<Calculator::TokenSequence> Calculator::Tokenize(
   return tokens;
 }
 
-std::optional<double> Calculator::CalculateTokens(
+std::optional<std::string> Calculator::CalculateTokens(
     const TokenSequence& tokens) const {
   ParserContext ctx{tokens, 0};
-  std::optional<double> result = ParseExpression(ctx);
+  std::optional<Num> result = ParseExpression(ctx);
   if (!result.has_value()) {
     return std::nullopt;
   }
   if (ctx.pos != ctx.tokens.size()) {
     return std::nullopt;
   }
-  return result;
+  // Oshiruko: printed here, from what the parse noted (see FormatResult).
+  return FormatResult(*result, ctx.exact_integer);
 }
 
 }  // namespace mozc

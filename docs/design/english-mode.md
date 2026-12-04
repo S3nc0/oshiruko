@@ -497,12 +497,27 @@ key (digits, `. + - * / % ^ ( )`, the space and the numpad keys; Backspace takes
 back; any other key, a word or a commit starts again; at most 64). When "=" follows a
 complete expression with an operator between two operands, "=" still goes to the app,
 and a list without a typed word opens with the result, as the Japanese calculator
-(`rewriter/calculator`) writes it ("36", "1.25"). It is the next-word list without the
+(`rewriter/calculator`) writes it ("36", "1.25"). Both modes print an exact integer in
+full up to 2^53 ("123456789*10=" gives 1234567890, "10^15+1=" gives 1000000000000001)
+and other results with up to 15 significant digits, without the floating-point noise
+the steps add ("0.1+0.2=" gives 0.3, "7472.4-7465.6=" gives 6.8) and never with fewer
+than 8; only results of 10^15 or more, or under 10^-6, use an exponent ("2^64=" gives
+1.84467440737096e+19). Before, every result was rounded to 8 digits (`%.8g`). It is the next-word list without the
 AI label (`NextWord::ai` false, generation `EnglishHandler::kCalculationGeneration` = 0,
 which the next-word service never hands out): Tab or ↓ enters it, Enter, a number or a
 click inserts the result after the "=", every other key closes it and works as without
 it, and an unused list closes after 5 s. The Mac side treats it like a next-word list:
 a click elsewhere, leaving the app, a mode change and Secure Event Input close it.
+The expression is built from keys only, so it goes stale when the caret moves without a
+key. The Mac side therefore sends `RESET_CONTEXT`, which forgets it (and the other key
+history, such as the key before a word), when the caret may have moved: a mouse click in
+the app (the input method now receives mouse-down events and always passes them on),
+`commitComposition` with nothing typed (a click or a focus change), and switching
+fields or apps (`activateServer`, `deactivateServer`). It is sent once, only after
+English keys went to the converter, so most clicks send nothing. A mouse move without a
+click does not move the caret. Still not seen: a caret that the app itself moves
+(for example a spreadsheet moving to the next cell on its own), and Backspace over the
+"=" (the expression is gone, so "2+3=", Backspace, "*4=" gives nothing).
 "12=", "12*", "(2+3", "-3", "1/0" and anything with letters give no list.
 
 Making digits start a preedit would have put the expression in the typed word's list,
@@ -574,7 +589,10 @@ English mode writes no log. If logging is wanted, as its own task:
 ## Keeping Japanese mode safe, and merge cost
 
 Japanese mode changes only if a hook has a bug. With the setting off, the controller
-never selects `ENGLISH` and the handler is never created.
+never selects `ENGLISH` and the handler is never created. Since the stale-expression fix
+(2026-12-04) the controller also receives mouse-down events in every mode; it always
+passes them on, and outside English mode, or with a word typed, it does nothing with
+them.
 
 | Upstream file | Change as built (lines added/removed) | Upstream commits since 2026-09-01 |
 | --- | --- | --- |
