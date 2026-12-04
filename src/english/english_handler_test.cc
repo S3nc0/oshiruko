@@ -138,7 +138,7 @@ class EnglishHandlerTest : public ::testing::Test {
   void EnterList() {
     StartWord();
     Special(Key::TAB);
-    ASSERT_EQ(Focus(), 1);
+    ASSERT_EQ(Focus(), 0);
   }
 
   EnglishEngine engine_;
@@ -210,7 +210,7 @@ TEST_F(EnglishHandlerTest, KeysWhileTyping) {
   EXPECT_EQ(Preedit(), "the4");
   StartWord();
   Special(Key::DOWN);
-  EXPECT_EQ(Focus(), 1);
+  EXPECT_EQ(Focus(), 0);
   EXPECT_EQ(Preedit(), "the");
   StartWord();
   Type(" ");
@@ -251,11 +251,13 @@ TEST_F(EnglishHandlerTest, KeysInTheList) {
             "2");
   EXPECT_EQ(Preedit(), "the");
   Special(Key::TAB);
+  EXPECT_EQ(Focus(), 1);
+  Special(Key::TAB);
   EXPECT_EQ(Focus(), 2);
   Special(Key::TAB);
-  EXPECT_EQ(Focus(), 0);
+  EXPECT_EQ(Focus(), 0);  // Round.
   Special(Key::TAB, {Key::SHIFT});
-  EXPECT_EQ(Focus(), 2);
+  EXPECT_EQ(Focus(), 2);  // Round.
   Special(Key::UP);
   EXPECT_EQ(Focus(), 1);
   Special(Key::DOWN);
@@ -278,10 +280,14 @@ TEST_F(EnglishHandlerTest, KeysInTheList) {
     Type(no_row);
     EXPECT_EQ(Effect(), "");
     EXPECT_EQ(Preedit(), "the");
-    EXPECT_EQ(Focus(), 1);
+    EXPECT_EQ(Focus(), 0);
   }
 
   EnterList();
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "the");
+  EnterList();
+  Special(Key::TAB);
   Special(Key::ENTER);
   EXPECT_EQ(Effect(), "there");
   EnterList();
@@ -297,6 +303,89 @@ TEST_F(EnglishHandlerTest, KeysInTheList) {
   EnterList();
   Special(Key::LEFT);
   EXPECT_EQ(Effect(), "the+");
+}
+
+// The owner's report: the first ↓ skipped the top row of the window. ↓ and
+// Tab enter the list at the top row (the typed word), each later ↓, ↑, Tab or
+// Shift+Tab moves one row, and Enter and the numbers commit the row as shown.
+TEST_F(EnglishHandlerTest, DownAndTabEnterTheListAtTheTopRow) {
+  StartWord();
+  Special(Key::DOWN);
+  EXPECT_EQ(Focus(), 0);
+  EXPECT_EQ(output_.candidate_window().candidate(0).value(), "the");
+  EXPECT_EQ(output_.candidate_window().candidate(0).annotation().shortcut(),
+            "1");
+  EXPECT_EQ(output_.candidate_window().category(), commands::PREDICTION);
+  Special(Key::DOWN);
+  EXPECT_EQ(Focus(), 1);
+  Special(Key::DOWN);
+  EXPECT_EQ(Focus(), 2);
+  Special(Key::DOWN);
+  EXPECT_EQ(Focus(), 0);  // Round.
+  Special(Key::UP);
+  EXPECT_EQ(Focus(), 2);  // Round.
+  Special(Key::UP);
+  EXPECT_EQ(Focus(), 1);
+  EXPECT_THAT(Rows(), ElementsAre("the", "there", "then"));
+  EXPECT_EQ(Preedit(), "the");
+
+  // Enter commits the highlighted row, with no newline.
+  StartWord();
+  Special(Key::DOWN);
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "the");
+  StartWord();
+  Special(Key::DOWN);
+  Special(Key::DOWN);
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "there");
+  // Numbers choose the row they are shown on.
+  StartWord();
+  Special(Key::DOWN);
+  Type("3");
+  EXPECT_EQ(Effect(), "then");
+
+  // Tab works like ↓.
+  StartWord();
+  Special(Key::TAB);
+  EXPECT_EQ(Focus(), 0);
+  EXPECT_EQ(output_.candidate_window().candidate(0).value(), "the");
+  EXPECT_EQ(output_.candidate_window().category(), commands::PREDICTION);
+  Special(Key::TAB);
+  EXPECT_EQ(Focus(), 1);
+  Special(Key::DOWN);
+  EXPECT_EQ(Focus(), 2);
+  StartWord();
+  Special(Key::TAB);
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "the");
+  StartWord();
+  Special(Key::TAB);
+  Type("2");
+  EXPECT_EQ(Effect(), "there");
+
+  // With nothing highlighted, Shift+Tab and ↑ commit the typed word and go to
+  // the application, as before.
+  StartWord();
+  Special(Key::TAB, {Key::SHIFT});
+  EXPECT_EQ(Effect(), "the+");
+  StartWord();
+  Special(Key::UP);
+  EXPECT_EQ(Effect(), "the+");
+
+  // The next-word list: ↓ and Tab enter at the top row.
+  for (const Key::SpecialKey enter : {Key::DOWN, Key::TAB}) {
+    handler_.Clear();
+    handler_.ShowNextWords(7, {{"much", "much"}, {"well", "well"}});
+    Special(enter);
+    EXPECT_EQ(Focus(), 0) << enter;
+    Special(Key::DOWN);
+    EXPECT_EQ(Focus(), 1) << enter;
+    Special(Key::UP);
+    EXPECT_EQ(Focus(), 0) << enter;
+    Special(Key::ENTER);
+    EXPECT_EQ(Effect(), "much") << enter;
+  }
 }
 
 TEST_F(EnglishHandlerTest, Escape) {
@@ -357,7 +446,7 @@ TEST_F(EnglishHandlerTest, ModifierAloneChangesNothing) {
   output_.Clear();
   handler_.FillOutput(&output_);
   EXPECT_EQ(Preedit(), "the");
-  EXPECT_EQ(Focus(), 1);
+  EXPECT_EQ(Focus(), 0);
 }
 
 TEST_F(EnglishHandlerTest, BackspaceToEmpty) {
@@ -426,6 +515,7 @@ TEST_F(EnglishHandlerTest, SpellingFix) {
   EXPECT_EQ(Effect(), "recieve ");
   Type("recieve");
   Special(Key::TAB);
+  Special(Key::TAB);
   Special(Key::ENTER);
   EXPECT_EQ(Effect(), "receive");
 }
@@ -457,6 +547,8 @@ TEST_F(EnglishHandlerTest, Mouse) {
 
 TEST_F(EnglishHandlerTest, CommitTypedIgnoresHighlight) {
   EnterList();
+  Special(Key::TAB);
+  ASSERT_EQ(Focus(), 1);
   commands::Output output;
   handler_.CommitTyped(&output);
   EXPECT_EQ(output.result().value(), "the");
@@ -526,6 +618,7 @@ TEST_F(EnglishHandlerTest, CommittedWord) {
   }
   Special(Key::ENTER);
   Type("th");
+  Special(Key::TAB);
   Special(Key::TAB);
   Special(Key::ENTER);
   EXPECT_EQ(handler_.TakeCommittedWord(), "the");
@@ -809,8 +902,11 @@ TEST_F(EnglishHandlerSmartTest, KeysAsForWordCompletions) {
   Type("date");
   Special(Key::ENTER);
   EXPECT_EQ(Effect(), "date+");
-  // Tab or Down enters the list at the first smart row; Enter takes it.
+  // Tab or Down enters the list at the typed word; the next press reaches the
+  // first smart row and Enter takes it.
   Type("date");
+  Special(Key::TAB);
+  EXPECT_EQ(Focus(), 0);
   Special(Key::TAB);
   EXPECT_EQ(Focus(), 1);
   EXPECT_EQ(Preedit(), "date");
@@ -819,6 +915,7 @@ TEST_F(EnglishHandlerSmartTest, KeysAsForWordCompletions) {
   // Smart rows are never learned.
   EXPECT_EQ(handler_.TakeCommittedWord(), "");
   Type("date");
+  Special(Key::DOWN);
   Special(Key::DOWN);
   Special(Key::DOWN);
   EXPECT_EQ(Focus(), 2);

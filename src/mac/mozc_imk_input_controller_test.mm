@@ -1988,6 +1988,40 @@ TEST_F(MozcImkInputControllerTest, EnglishListIsShownWithLiveConversionOn) {
   EXPECT_FALSE(controller_.rendererCommand.visible());
 }
 
+// One ↓ is one key for the converter: no test call first, no second key, and
+// the highlight it returns reaches the window as it is.
+TEST_F(MozcImkInputControllerTest, EnglishDownIsSentOnce) {
+  controller_.mode = commands::ENGLISH;
+  [controller_ updateComposedString:&EnglishOutput("th").preedit()];
+  mock_client_.expectedCursor = NSMakeRect(50, 50, 1, 10);
+  mock_client_.expectedAttributes =
+      @{@"IMKBaseline" : [NSValue valueWithPoint:NSMakePoint(50, 718)]};
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  for (const uint32_t focused : {0, 1}) {
+    SCOPED_TRACE(focused);
+    commands::Output output = EnglishOutput("th");
+    commands::CandidateWindow *window = output.mutable_candidate_window();
+    window->set_category(commands::PREDICTION);
+    window->set_size(3);
+    window->set_position(0);
+    for (const char *value : {"th", "the", "there"}) {
+      window->add_candidate()->set_value(value);
+    }
+    window->set_focused_index(focused);
+    EXPECT_CALL(*mock_mozc_client_,
+                SendKeyWithContext(HasSpecialKey(commands::KeyEvent::DOWN), _, NotNull()))
+        .WillOnce(DoAll(SetArgPointee<2>(output), Return(true)));
+    EXPECT_TRUE(SendKeyEvent(kVK_DownArrow, controller_, mock_client_));
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    EXPECT_TRUE(controller_.rendererCommand.visible());
+    EXPECT_EQ(controller_.rendererCommand.output().candidate_window().focused_index(), focused);
+    testing::Mock::VerifyAndClearExpectations(mock_mozc_client_);
+    EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, _)).Times(0);
+    EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  }
+}
+
 // Next-word suggestions: Space reads the text before the typed word, as much
 // as the converter asks for, and nothing else.
 TEST_F(MozcImkInputControllerTest, EnglishSpaceReadsTheTextBeforeTheWord) {

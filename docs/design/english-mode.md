@@ -141,8 +141,8 @@ call to it fails, the key still goes to the app (existing behaviour).
 | --- | --- | --- | --- |
 | Letter, apostrophe, hyphen inside a word | Add to preedit | Add to preedit, leave the list | Start a word |
 | Digit | Add to preedit | Choose that row (decision 2) | Typed text; chooses a row once the list is entered |
-| Tab | Enter the list at the first suggestion | Next row | Enter the list |
-| ↓ / ↑ | ↓ enters the list | Move | ↓ enters the list; ↑ goes to the app |
+| Tab | Enter the list at its top row, the typed word | Next row | Enter the list at its top row |
+| ↓ / ↑ | ↓ enters the list at its top row, the typed word | Move one row | ↓ enters the list at its top row; ↑ goes to the app |
 | Space | Commit typed word plus a space | Same (decision 4) | Close, pass Space |
 | Enter | Commit typed word, pass Enter (decision 3) | Commit the row, no newline | Goes to the app until the list is entered |
 | Punctuation | Commit typed word plus the mark | Same | Close, pass the key |
@@ -166,6 +166,12 @@ call to it fails, the key still goes to the app (existing behaviour).
 **As built** (`src/english/english_handler.cc`), where the table was silent:
 
 - With no suggestions there is no window, and Tab and ↓ commit the word and go to the app.
+- Tab and ↓ both highlight the top row of the window first (the typed word, number 1),
+  so Tab then Enter commits the word as typed and the first completion is one more Tab
+  or ↓ away. Changed 2026-12-04: both used to start at number 2, so the first press
+  seemed to skip a row (owner's decision).
+- With nothing highlighted, Shift+Tab and ↑ do not enter the list: they commit the typed
+  word and go to the app, like the other shortcuts and arrows.
 - In the list, a digit without a row is ignored. Tab, ↓ and ↑ go round at the ends;
   Shift+Tab goes back.
 - After Esc closed the window, the next letter opens it again.
@@ -403,7 +409,8 @@ before the completions and fixes of the same word, which fill the places left (9
 in all, so "date" keeps 3 completions). A completion with the same text as a smart row
 is left out. Smart rows are `Suggestion::kSmart`. Everything else is as for completions:
 the list is not entered at first (no highlight, no numbers, no AI label), Space commits
-exactly what was typed, Tab or ↓ enters the list at the first smart row, Enter, a
+exactly what was typed, Tab or ↓ enters the list at the typed word and the next press
+reaches the first smart row, Enter, a
 number or a click commits a row, Esc leaves the list and then closes it. They need no
 word list, so they also appear while it loads. Words joined to an address, a path or
 code, or with a digit, get none, like completions.
