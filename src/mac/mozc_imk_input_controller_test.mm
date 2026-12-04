@@ -2477,6 +2477,55 @@ TEST_F(EnglishCaretMoveTest, JapaneseModeClickChangesNothing) {
                                  client:mock_client_]);
 }
 
+// With a word typed, a click keeps it: nothing is sent and nothing is
+// committed (IMK commits it with commitComposition when the caret moves).
+TEST_F(EnglishCaretMoveTest, ClickWithAWordTypedKeepsIt) {
+  TypeDigit();
+  [controller_ updateComposedString:&EnglishOutput("hel").preedit()];
+  ExpectNothingSent();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  for (const NSEventType type :
+       {NSEventTypeLeftMouseDown, NSEventTypeRightMouseDown, NSEventTypeOtherMouseDown}) {
+    SCOPED_TRACE(type);
+    EXPECT_FALSE([controller_ handleEvent:MouseDown(type) client:mock_client_]);
+  }
+  EXPECT_TRUE([@"hel" isEqualToString:[[controller_ composedString:nil] string]]);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+}
+
+// Leaving the app with a word typed sends no RESET_CONTEXT, which would drop
+// the word in the converter.
+TEST_F(EnglishCaretMoveTest, DeactivateWithAWordTypedSendsNoReset) {
+  TypeDigit();
+  [controller_ updateComposedString:&EnglishOutput("hel").preedit()];
+  ExpectNothingSent();
+  [controller_ deactivateServer:mock_client_];
+  EXPECT_TRUE([@"hel" isEqualToString:[[controller_ composedString:nil] string]]);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+}
+
+// Japanese mode sends nothing on a click, with or without a composition,
+// even after English keys went to the converter.
+TEST_F(EnglishCaretMoveTest, JapaneseModeClickSendsNothing) {
+  TypeDigit();
+  controller_.mode = commands::HIRAGANA;
+  ExpectNothingSent();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  TypeDigit();
+  controller_.mode = commands::HIRAGANA;
+  [controller_ updateComposedString:&EnglishOutput("abc").preedit()];
+  ExpectNothingSent();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+  EXPECT_TRUE([@"abc" isEqualToString:[[controller_ composedString:nil] string]]);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+}
+
 // A converter that does not answer must not lose the typed word.
 TEST_F(MozcImkInputControllerTest, EnglishWordIsKeptWhenTurningOffFails) {
   controller_.mode = commands::ENGLISH;
@@ -2620,6 +2669,60 @@ TEST_F(EnglishToggleTest, EisuTwiceTurnsSuggestionsOff) {
   EXPECT_FALSE(sent_[0].english_suggestions());
   EXPECT_THAT(config::ChangedStoredFields(StoredProfile(), stored_),
               ElementsAre("english_suggestions"));
+}
+
+// 英数 twice right after a digit. The first press commits the (empty)
+// composition, which forgets the expression: exactly one RESET_CONTEXT. None
+// follows: neither a click in direct input nor a click after turning
+// suggestions on again (no English key was sent since). Suggestions turn off
+// and on, one stored field each time.
+TEST_F(EnglishToggleTest, EisuTwiceAfterADigitResetsOnce) {
+  StartInEnglishMode();
+  commands::Output passed = EnglishOutput("");
+  passed.set_consumed(false);
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(passed), Return(true)));
+  SendEnglishDigit(controller_, mock_client_);
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull()))
+      .WillRepeatedly([this](config::Config *config) {
+        *config = stored_;
+        return true;
+      });
+  EXPECT_CALL(*mock_mozc_client_, IsDirectModeCommand(_)).WillRepeatedly(Return(false));
+  EXPECT_CALL(*mock_mozc_client_, CompareAndSetConfig(_, _, _)).Times(0);
+
+  ExpectStore(2);
+  ExpectTurnedOff();
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  // A second press of 英数 always sends COMMIT_RAW_TEXT (nothing typed here).
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::COMMIT_RAW_TEXT), _, _))
+      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::RESET_CONTEXT), _, NotNull()))
+      .WillOnce(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(200.0) client:mock_client_]);
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(200.25) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  EXPECT_FALSE(controller_.useEnglishModeForTest);
+  ASSERT_EQ(sent_.size(), 1u);
+  EXPECT_FALSE(sent_[0].english_suggestions());
+  EXPECT_THAT(config::ChangedStoredFields(StoredProfile(), stored_),
+              ElementsAre("english_suggestions"));
+
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(300.0) client:mock_client_]);
+  EXPECT_TRUE([controller_ handleEvent:EisuEvent(300.25) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::ENGLISH);
+  ASSERT_EQ(sent_.size(), 2u);
+  EXPECT_TRUE(sent_[1].english_suggestions());
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
 }
 
 TEST_F(EnglishToggleTest, EisuTwiceTurnsSuggestionsOnInJapanese) {

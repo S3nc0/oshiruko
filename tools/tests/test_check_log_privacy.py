@@ -92,6 +92,91 @@ class CheckLogPrivacyTest(unittest.TestCase):
                 self.assertEqual(len(problems), 1, problems)
                 self.assertTrue(problems[0].startswith("src/a/x.cc:3:"), problems)
 
+    def test_path_names_are_whole_words_after_the_type(self) -> None:
+        # Review of 2026-12-05: names that only end in "file" or "address"
+        # were taken for paths before the type was looked at.
+        for decl, value in (
+            ("std::string profile;", "profile"),
+            ("const std::string &zenz_profile = Get();", "zenz_profile"),
+            ("std::string email_address;", "email_address"),
+            ("absl::string_view userfile;", "userfile"),
+            ("", "profile"),
+            ("", "email_address"),
+            ("", "config.zenz_profile()"),
+            # A path name of a class type is not a string the OS chose.
+            ("Foo path;", "path"),
+        ):
+            with self.subTest(decl=decl, value=value):
+                code = f"void F() {{\n  {decl}\n  LOG(INFO) << \"x: \" << {value};\n}}\n"
+                problems = self.scan({"a/x.cc": code})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("src/a/x.cc:3:"), problems)
+        code = "\n".join((
+            "void F(const std::string &user_profile_dir, std::string lock_name) {",
+            "  std::string source_file = Get();",
+            "  QString file_path;",
+            "  LOG(INFO) << user_profile_dir << lock_name << source_file << file_path;",
+            "  LOG(INFO) << request.file_path() << tmp_file->path() << version;",
+            "  LOG(INFO) << ipc_info_.protocol_version() << server_product_version_;",
+            "}",
+        ))
+        self.assertEqual(self.scan({"a/x.cc": code}), [])
+
+    def test_class_pointers_and_id_are_not_numbers(self) -> None:
+        for code in (
+            "void F(Config *config) {\n  int n = 0;\n  LOG(INFO) << *config;\n}\n",
+            "void F() {\n  const Foo* p = Get();\n  LOG(INFO) << \"x\" << *p;\n}\n",
+            "void F() {\n  auto it = v.begin();\n  LOG(INFO) << \"x\" << *it;\n}\n",
+            "void F(id sender) {\n  int n = 0;\n  NSLog(@\"%@\", sender);\n}\n",
+            "void F(NSObject *obj) {\n  int n = 0;\n  NSLog(@\"%@\", obj);\n}\n",
+            "void F(id sender) {\n  int n = 0;\n  LOG(INFO) << sender;\n}\n",
+        ):
+            with self.subTest(code=code):
+                problems = self.scan({"a/x.mm": code})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("src/a/x.mm:3:"), problems)
+        # Path-named string pointers may be printed in NSLog too.
+        code = "\n".join((
+            "void F(NSString *path, const char *file_path, NSString *title) {",
+            "  NSLog(@\"%@ %s\", path, file_path);",
+            "}",
+        ))
+        self.assertEqual(self.scan({"a/x.mm": code}), [])
+        problems = self.scan({"a/x.mm": "void F(NSString *title) {\n  int n;\n"
+                                         "  NSLog(@\"%@\", title);\n}\n"})
+        self.assertEqual(len(problems), 1, problems)
+        # A pointer itself prints as an address, and *p of a number pointer
+        # is a number.
+        code = "\n".join((
+            "void F(Config *config, const int *count, size_t *n) {",
+            "  LOG(INFO) << config << *count << *n;",
+            "  NSLog(@\"%d\", *count);",
+            "}",
+        ))
+        self.assertEqual(self.scan({"a/x.mm": code}), [])
+
+    def test_byte_pointers_are_text(self) -> None:
+        # Review of 2026-12-05: << prints a pointer to bytes as a C string.
+        for decl in ("const uint8_t *data = Get();", "uint8_t* data;",
+                     "const std::uint8_t *data = Get();", "int8_t *data;",
+                     "const UInt8 *data = Get();", "char8_t *data;",
+                     "const unsigned char *data = Get();"):
+            with self.subTest(decl=decl):
+                code = f"void F() {{\n  {decl}\n  LOG(INFO) << data;\n}}\n"
+                problems = self.scan({"a/x.cc": code})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("src/a/x.cc:3:"), problems)
+        # A byte prints as a character, and its code is the text too.
+        for value in ("b", "static_cast<int>(b)"):
+            with self.subTest(value=value):
+                problems = self.scan({"a/x.cc": "void F(uint8_t b) {\n  int n;\n"
+                                                 f"  LOG(INFO) << {value};\n}}\n"})
+                self.assertEqual(len(problems), 1, problems)
+        # Other number pointers stay numbers.
+        code = ("void F(const uint16_t *wide, const int32_t *p) {\n"
+                "  LOG(INFO) << wide << *p << p;\n}\n")
+        self.assertEqual(self.scan({"a/x.cc": code}), [])
+
     def test_flags_string_members_from_the_header(self) -> None:
         problems = self.scan({
             "a/x.h": "class X {\n  std::string label_;\n  int count_;\n};\n",

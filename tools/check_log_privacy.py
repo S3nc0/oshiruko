@@ -15,21 +15,35 @@ MOZC_VLOG, MOZC_DVLOG, the ABSL_ forms, NSLog and os_log; any severity, any
    (REVIEWED_TYPES). A value of a string-like type (std::string, string_view,
    char, NSString, QString and similar) fails whatever its name, and so does a
    value whose type the check cannot see (an undeclared name, auto, a class,
-   a call or member). File paths, IPC names and bundle ids (PATH_NAME) are the
-   one kind of string that may be printed: the program or the OS chooses
-   them. Everything else needs an entry in ALLOWED_OPERANDS with the reason.
+   a call or member). The declared type is tested first. File paths, IPC
+   names, versions and the bundle id (PATH_NAME) are the one kind of string
+   that may be printed, since the program or the OS chooses them, and only
+   when the whole name is such a word or ends in "_" and one (`path`,
+   `user_profile_dir`, `lock_name`; not `profile` or `email_address`). `*p`
+   is the pointed-to type, so `*config` of a `Config*` is not a number, and
+   in NSLog and os_log no object pointer (nor `id`) is, because %@ prints its
+   description; a string pointer there (`NSString *`, `const char *`) is a
+   string, so a path name may be printed. Bytes (`uint8_t`, `UInt8` and the
+   like) are text: << prints a byte as a character and a pointer to bytes as
+   a C string (a cast to a number does not help: the code is the text).
+   Everything else needs an entry in ALLOWED_OPERANDS with the reason.
 
-Not scanned: third-party code, tests, and the directories in SKIPPED_DIRS,
-which are not built for macOS. ALLOWED lists, with the reason, the few lines
-that print such text but cannot run in a shipped binary: build tools that only
-run while the package is built, and developer and test tools that are not in
-it. An ALLOWED entry must match exactly one log line (or the number in
-ALLOWED_MATCHES); a stale entry makes the check fail, so the list stays
-current.
+Not scanned: third-party code, tests, the directories in SKIPPED_DIRS,
+which are not built for macOS, and the CHECK family. CHECK, CHECK_EQ (and the
+other CHECK_xx forms), CHECK_OK and QCHECK print their operands and streamed
+text when they fail, in release builds too (into the crash log); the DCHECK
+forms do so in debug builds. Never pass typed text to them.
+
+ALLOWED lists, with the reason, the few lines that print such text but cannot
+run in a shipped binary: build tools that only run while the package is built,
+and developer and test tools that are not in it. An ALLOWED entry must match
+exactly one log line (or the number in ALLOWED_MATCHES); a stale entry makes
+the check fail, so the list stays current.
 
 This is a pattern check, not a proof: it reads declarations with regular
 expressions, not a compiler, so a string that hides behind a numeric-looking
-declaration or a status built from typed text can slip past it. Runtime tests at --v=2 cover the main paths: the input flow test
+declaration or a status built from typed text can slip past it. Runtime tests
+at --v=2 cover the main paths: the input flow test
 (VerboseLogsHoldNoTypedText), session_english_test, renderer_server_test and
 user_dictionary_importer_test.
 """
@@ -118,6 +132,8 @@ ALLOWED_OPERANDS: dict[tuple[str, str], str] = {
     ("src/ipc/mach_ipc.cc", "name"): "Mach port name",
     ("src/ipc/mach_ipc.cc", "name_"): "Mach port name",
     ("src/ipc/named_event.cc", "name"): "named event name",
+    ("src/ipc/unix_ipc.cc", "server_address"):
+        "socket path the program builds from the IPC key",
     ("src/ipc/ipc_path_manager.cc", "name[i]"): "one character of the IPC key, hex",
     ("src/base/process_mutex.cc", "message"): "lock file text the program writes (IPC key, window info)",
     ("src/client/client.cc", "mode"): "tool name chosen by the program, such as config_dialog",
@@ -146,6 +162,9 @@ ALLOWED_OPERANDS: dict[tuple[str, str], str] = {
     ("src/mac/Uninstaller/Uninstaller.mm", "kRemovePaths[i]"): "fixed path",
     ("src/gui/config_dialog/keymap_editor.cc", "i18n_status"): "keymap state name from the built-in keymap",
     # Numbers, ids and enums the check cannot see through.
+    ("src/mac/mozc_imk_input_controller.mm", "sender"):
+        "an id streamed with << prints its address, not its description "
+        "(DLOG, debug builds only)",
     ("src/engine/engine_converter.cc", "index"): "size_t index",
     ("src/ipc/process_watch_dog.cc", "pid_"): "process id",
     ("src/ipc/process_watch_dog.cc", "tid_"): "thread id",
@@ -243,9 +262,13 @@ STRING_TYPE = re.compile(
     r"|StringPiece|char|wchar_t|char8_t|char16_t|char32_t|NSString"
     r"|NSMutableString|NSAttributedString|NSMutableAttributedString|NSData"
     r"|CFStringRef|CFMutableStringRef|CFDataRef|QString|QStringList|QByteArray"
-    r"|QChar|QVariant)\b")
-# Types that hold a number or a truth value (and pointers, printed as an
-# address).
+    r"|QChar|QVariant)\b"
+    # Bytes: << prints a uint8_t as a character and a uint8_t* (and the
+    # like) as C text.
+    r"|\b(?:std::)?(?:u?int8_t|UInt8|SInt8|u_char|BYTE|guchar|gchar)\b")
+# Types that hold a number or a truth value (and pointers, which << prints as
+# an address). Not Objective-C's `id`: NSLog's %@ prints the object's
+# description, and so it does for any object pointer (see unsafe_value).
 NUMBER_TYPE = re.compile(
     r"(?:std::)?(?:(?:unsigned|signed)\s+)?(?:int|long|long long|short"
     r"|unsigned|size_t|ssize_t|ptrdiff_t|u?int(?:8|16|32|64)(?:_t)?|bool"
@@ -253,7 +276,7 @@ NUMBER_TYPE = re.compile(
     r"|LONG|UINT|BOOL|HRESULT|LSTATUS|OSStatus|OSErr|kern_return_t"
     r"|mach_port_t|mach_msg_return_t|NSInteger|NSUInteger|CGFloat|NSRange"
     r"|NSPoint|NSRect|NSSize|NSTimeInterval|NSEventType|(?:absl::)?Duration"
-    r"|absl::Time|std::atomic<u?int(?:8|16|32|64)_t>|id)"
+    r"|absl::Time|std::atomic<u?int(?:8|16|32|64)_t>)"
     r"|(?:[\w:]+)\*")
 # Reviewed types that print no text, with the reason.
 REVIEWED_TYPES: dict[str, str] = {
@@ -271,11 +294,12 @@ REVIEWED_TYPES: dict[str, str] = {
 }
 REVIEWED_TYPE = re.compile("|".join(f"(?:{t})" for t in REVIEWED_TYPES))
 # Strings the program or the OS chooses: file and folder paths, IPC port,
-# pipe and lock names, socket addresses, version numbers and the app's bundle
-# id. Not typed.
+# pipe and lock names, version numbers and the app's bundle id. Not typed.
+# Whole words only: the name is one of these words or ends in "_" and one of
+# them, so `profile`, `zenz_profile` or `email_address` are not path names.
 PATH_NAME = re.compile(
-    r"(?:\w+(?:\.|->))*(?:\w*(?:file|filename|file_name|path|dir|dirname"
-    r"|directory|port_name|lock_name|ipc_name|address|version)_?"
+    r"(?:\w+(?:\.|->))*(?:(?:\w+_)?(?:file|filename|file_name|path|dir"
+    r"|dirname|directory|version|port_name|lock_name|ipc_name)_?"
     r"|clientBundle_)(?:\(\))?")
 # Declarations: "type name" followed by = ; , ) [ { or (. Good enough for
 # locals, parameters and members, written one per line in Mozc's style.
@@ -347,8 +371,11 @@ def printed_values(stmt: str) -> list[str]:
     return split_top_level(stmt[pos + 2 :].rstrip(";"), "<<")
 
 
-def unsafe_value(value: str, types: dict[str, set[str]]) -> str | None:
-    """Why `value` may print text, or None if it is safe (see the docstring)."""
+def unsafe_value(value: str, types: dict[str, set[str]],
+                 printf_style: bool = False) -> str | None:
+    """Why `value` may print text, or None if it is safe (see the docstring).
+
+    `printf_style` is true for NSLog and os_log values."""
     value = " ".join(value.split())
     while value.startswith("(") and value.endswith(")") and len(
             split_top_level(value[1:-1], ")")) == 1:
@@ -360,23 +387,36 @@ def unsafe_value(value: str, types: dict[str, set[str]]) -> str | None:
     branches = split_top_level(value, "?")
     if len(branches) == 2:
         # cond ? a : b prints a or b.
-        whys = [unsafe_value(v, types) for v in split_top_level(branches[1], ":")]
+        whys = [unsafe_value(v, types, printf_style)
+                for v in split_top_level(branches[1], ":")]
         return next((w for w in whys if w), None)
     if m := CAST.fullmatch(value):
-        return unsafe_value(m.group(1), types)
+        return unsafe_value(m.group(1), types, printf_style)
     if m := UTF8_STRING.fullmatch(value):
         value = m.group(1)
-    if PATH_NAME.fullmatch(value):
-        return None
+    # The declared type first, then the path-name exemption.
     m = IDENTIFIER.fullmatch(value)
-    if not m:
-        return f"a value of unknown type '{value}'"
-    declared = types.get(m.group(1), set())
-    if any(STRING_TYPE.search(t) for t in declared):
-        return f"string '{value}'"
-    if declared and all(NUMBER_TYPE.fullmatch(t) or REVIEWED_TYPE.fullmatch(t)
-                        for t in declared):
+    declared = types.get(m.group(1), set()) if m else set()
+    if m and value.startswith("*"):
+        # *p is the pointed-to value: Config* gives Config, which can print
+        # text; a type that is not a pointer gives something unknown.
+        declared = {t[:-1] if t.endswith("*") else "?" for t in declared}
+    if printf_style:
+        # %@ prints an object's description, so an object pointer is not a
+        # number there. String pointers stay strings (a path may be printed).
+        declared = {"?" if t.endswith("*") and not STRING_TYPE.search(t)
+                    else t for t in declared}
+    is_string = any(STRING_TYPE.search(t) for t in declared)
+    if not is_string and declared and all(
+            NUMBER_TYPE.fullmatch(t) or REVIEWED_TYPE.fullmatch(t)
+            for t in declared):
         return None
+    if (is_string or not declared) and PATH_NAME.fullmatch(value):
+        # A path name of a string type, or a call or member whose type the
+        # check cannot see, such as request.file_path().
+        return None
+    if is_string:
+        return f"string '{value}'"
     return f"a value of unknown type '{value}'"
 
 
@@ -482,8 +522,9 @@ def scan(root: Path) -> tuple[list[str], set[tuple[str, str]]]:
             if why is None:
                 if types is None:
                     types = file_types(path, strip_comments_and_strings(text))
+                printf_style = bool(PRINTF_STYLE.match(stmt))
                 for value in printed_values(stmt):
-                    reason = unsafe_value(value, types)
+                    reason = unsafe_value(value, types, printf_style)
                     if reason is None:
                         continue
                     key = (rel, " ".join(value.split()))

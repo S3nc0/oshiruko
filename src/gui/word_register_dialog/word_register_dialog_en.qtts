@@ -76,5 +76,25 @@
         <source>Another window is using the user dictionary. The word is not saved yet: close that window, then press OK again.</source>
         <translation>Another window is using the user dictionary. The word is not saved yet: close that window, then press OK again.</translation>
     </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The dictionary &quot;%1&quot; was deleted or renamed in another window. The word is not saved yet: choose a dictionary, then press OK again.</source>
+        <translation>The dictionary &quot;%1&quot; was deleted or renamed in another window. The word is not saved yet: choose a dictionary, then press OK again.</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary could not be read, so the word is not saved yet and the file is left as it is. Check the dictionary with &quot;Edit user dictionary&quot;, then press OK again.</source>
+        <translation>The user dictionary could not be read, so the word is not saved yet and the file is left as it is. Check the dictionary with &quot;Edit user dictionary&quot;, then press OK again.</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The word is saved, but the user dictionary is now larger than 256 MB. Remove words you no longer need with &quot;Edit user dictionary&quot;.</source>
+        <translation>The word is saved, but the user dictionary is now larger than 256 MB. Remove words you no longer need with &quot;Edit user dictionary&quot;.</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary can be read again. The word is not saved yet: choose a dictionary, then press OK again.</source>
+        <translation>The user dictionary can be read again. The word is not saved yet: choose a dictionary, then press OK again.</translation>
+    </message>
 </context>
 </TS>

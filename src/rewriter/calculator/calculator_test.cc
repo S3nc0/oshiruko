@@ -299,6 +299,13 @@ TEST(CalculatorTest, ExactIntegersAndSensibleDecimals) {
   VerifyCalculationInString(calculator, "4503599627370496.5*2=",
                             "9.00719925474099e+15");
   VerifyCalculationInString(calculator, "12.0*3=", "36");
+
+  // An error estimate that overflows to infinity (exp of an inexact argument
+  // near its limit, the result itself finite) prints upstream's 8 digits.
+  VerifyCalculationInString(calculator, "exp(10^20-10^20+709)=",
+                            "8.2184075e+307");
+  VerifyCalculationInString(calculator, "-exp(10^20-10^20+709)=",
+                            "-8.2184075e+307");
 }
 
 // Test large number of queries.  Test data is located at
