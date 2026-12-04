@@ -12,6 +12,10 @@ struct LlamaBackendOptions {
   int port = 0;
   std::string api_key;
   int n_predict = 64;
+  // English next-word mode (see LlamaHttpCompletionRequest::next_token_count):
+  // the number of next tokens to return, and text put before every prompt.
+  int next_token_count = 0;
+  std::string prompt_prefix;
 };
 
 // Creates the POSIX scorer backend that forwards one ZNZ1 request to the

@@ -306,6 +306,60 @@ TEST(LlamaHttpClientTest, RejectsOversizedResponseBeforeReadingBody) {
   EXPECT_EQ(response.debug, "http_response_too_large");
 }
 
+TEST(LlamaHttpClientTest, NextTokensReturnsTheTopTokensInOrder) {
+  FakeHttpServer server;
+  ASSERT_TRUE(server.Start([](int fd, const std::string& request) {
+    const bool request_ok =
+        request.find("\"n_predict\":1,") != std::string::npos &&
+        request.find("\"n_probs\":4,") != std::string::npos &&
+        request.find("\"stop\"") == std::string::npos;
+    // The shape llama-server sends: keys in alphabetical order, the sampled
+    // token first, then its alternatives. Brackets inside strings and a
+    // control character token must not confuse the reader.
+    const std::string body =
+        "{\"completion_probabilities\":[{\"bytes\":[32],\"id\":1,"
+        "\"logprob\":-0.1,\"token\":\" much\",\"top_logprobs\":["
+        "{\"bytes\":[32],\"id\":1,\"logprob\":-0.1,\"token\":\" much\"},"
+        "{\"bytes\":[10],\"id\":2,\"logprob\":-2.0,\"token\":\"\\n\"},"
+        "{\"bytes\":[93],\"id\":3,\"logprob\":-2.5,\"token\":\"]}\"},"
+        "{\"bytes\":[32],\"id\":4,\"logprob\":-3.0,\"token\":\" well\"},"
+        "{\"bytes\":[32],\"id\":5,\"logprob\":-4.0,\"token\":\" kindly\"}"
+        "]}],\"content\":\" much\",\"tokens\":[],\"token\":\"no\"}";
+    const std::string response =
+        "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body.size()) +
+        "\r\nConnection: close\r\n\r\n" + body;
+    return request_ok && SendAll(fd, response, false);
+  }));
+
+  LlamaHttpCompletionRequest request = MakeRequest(server.port());
+  request.next_token_count = 4;
+  const LlamaHttpCompletionResponse response = PostLlamaHttpCompletion(request);
+  server.Join();
+
+  EXPECT_TRUE(server.ok());
+  EXPECT_EQ(response.status, LlamaHttpCompletionStatus::kOk);
+  EXPECT_EQ(response.value, " much\n]}\n well\n kindly");
+}
+
+TEST(LlamaHttpClientTest, NextTokensWithoutProbabilitiesIsAnError) {
+  FakeHttpServer server;
+  ASSERT_TRUE(server.Start([](int fd, const std::string&) {
+    const std::string body = "{\"content\":\" much\"}";
+    const std::string response =
+        "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body.size()) +
+        "\r\nConnection: close\r\n\r\n" + body;
+    return SendAll(fd, response, false);
+  }));
+
+  LlamaHttpCompletionRequest request = MakeRequest(server.port());
+  request.next_token_count = 4;
+  const LlamaHttpCompletionResponse response = PostLlamaHttpCompletion(request);
+  server.Join();
+
+  EXPECT_EQ(response.status, LlamaHttpCompletionStatus::kError);
+  EXPECT_EQ(response.debug, "top_tokens_not_found");
+}
+
 TEST(LlamaHttpClientTest, RejectsHeaderInjectionInApiKey) {
   LlamaHttpCompletionRequest request = MakeRequest(12345);
   request.api_key = "bad\r\nInjected: yes";

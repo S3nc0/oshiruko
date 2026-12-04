@@ -10,7 +10,8 @@ ZenzRuntime/
 ├── llama-server
 ├── BUILD-CONTRACT.txt
 ├── models/
-│   └── zenz-v3.2-small-Q5_K_M.gguf
+│   ├── zenz-v3.2-small-Q5_K_M.gguf
+│   └── smollm2-135m-Q8_0.gguf
 └── licenses/
 ```
 
@@ -25,6 +26,7 @@ are intentionally excluded from Git:
 llama-server
 BUILD-CONTRACT.txt
 models/zenz-v3.2-small-Q5_K_M.gguf
+models/smollm2-135m-Q8_0.gguf
 ```
 
 ## Source contract
@@ -77,6 +79,46 @@ zenz-v3.2-small-Q5_K_M.gguf
 SHA-256:
 29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673
 ```
+
+## English next-word model
+
+English next-word suggestions use SmolLM2-135M (Apache License 2.0) on the
+same `llama-server`, through `mozc_zenz_scorer --english-next-word` on its own
+socket (`next_word.sock` next to `scorer.sock`). The model is not committed and
+not downloaded by the runtime builder; build it with:
+
+```sh
+LLAMA_CPP_DIR=/path/to/llama.cpp-v0.7.0 PYTHON=/path/to/python \
+  tools/english/prepare_next_word_model.sh /path/to/work-dir
+```
+
+The script downloads the pinned revision without an account or token, checks
+every downloaded file by SHA-256, converts it with `convert_hf_to_gguf.py`
+(Hugging Face offline mode, telemetry off), quantizes it to Q8_0 and writes
+`models/smollm2-135m-Q8_0.gguf` here only when the result matches the pinned
+hash. The package build checks the hash again
+(`checked:english_model_checked`) and `verify_release_package.zsh` checks it in
+the final package.
+
+```text
+Repository:
+HuggingFaceTB/SmolLM2-135M
+
+Revision:
+93efa2f097d58c2a74874c7e644dbc9b0cee75a2
+
+Packaged filename:
+smollm2-135m-Q8_0.gguf
+
+Size:
+144,810,592 bytes
+
+SHA-256:
+698cd0168a9b28c2b899215a9184d1d4d993e90a4157ae488ac3cc514d3df5f9
+```
+
+When the model file is missing from an installed app, the English scorer is
+not started and no suggestions appear; nothing else changes.
 
 ## Formal Universal runtime builder
 

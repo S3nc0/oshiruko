@@ -15,6 +15,9 @@ struct PosixScorerRuntimeOptions {
   std::string socket_path;
   LlamaServerProcessOptions llama_server;
   int n_predict = 64;
+  // English next-word mode; see LlamaBackendOptions.
+  int next_token_count = 0;
+  std::string prompt_prefix;
 };
 
 // Owns the complete macOS scorer runtime: the private Unix-domain socket

@@ -8,6 +8,9 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #if TARGET_OS_OSX
+#include <limits.h>
+#include <mach-o/dyld.h>
+#include <stdlib.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 
@@ -16,6 +19,8 @@
 #include <thread>
 
 #include "absl/log/log.h"
+#include "absl/strings/match.h"
+#include "absl/strings/string_view.h"
 #include "base/file_util.h"
 #include "base/process.h"
 #include "base/system_util.h"
@@ -59,6 +64,16 @@ void ReapScorerAsync(pid_t pid) {
   }
 }
 
+bool IsInsideDirectory(absl::string_view path, absl::string_view directory) {
+  while (directory.size() > 1 && directory.back() == '/') {
+    directory.remove_suffix(1);
+  }
+  if (directory.empty() || !absl::StartsWith(path, directory)) {
+    return false;
+  }
+  return path.size() == directory.size() || path[directory.size()] == '/';
+}
+
 }  // namespace internal
 #endif  // __APPLE__ && TARGET_OS_OSX
 
@@ -70,17 +85,19 @@ constexpr char kZenzRuntimeDirectory[] = "ZenzRuntime";
 constexpr char kZenzScorerExecutable[] = "mozc_zenz_scorer";
 constexpr auto kScorerLaunchThrottle = std::chrono::seconds(2);
 
-bool LaunchMacZenzScorer() {
+struct ScorerLaunchState {
+  std::mutex mutex;
+  std::chrono::steady_clock::time_point last_launch;
+  bool has_launched = false;
+};
+
+bool LaunchMacScorer(ScorerLaunchState& state, absl::string_view argument) {
   // MozcConverter is normally a singleton, but several Zenz worker requests
   // can observe the same cold start. Serialize the short spawn operation and
   // treat a recent successful launch as one already in progress.
-  static std::mutex launch_mutex;
-  static std::chrono::steady_clock::time_point last_launch;
-  static bool has_launched = false;
-
-  const std::lock_guard<std::mutex> lock(launch_mutex);
+  const std::lock_guard<std::mutex> lock(state.mutex);
   const auto now = std::chrono::steady_clock::now();
-  if (has_launched && now - last_launch < kScorerLaunchThrottle) {
+  if (state.has_launched && now - state.last_launch < kScorerLaunchThrottle) {
     return true;
   }
 
@@ -94,7 +111,7 @@ bool LaunchMacZenzScorer() {
   // The converter may concurrently create IPC descriptors and set CLOEXEC
   // afterwards. Do not let the scorer inherit those transient descriptors.
   if (!Process::SpawnProcessWithFileDescriptorPolicy(
-          scorer_path, "", &pid,
+          scorer_path, argument, &pid,
           Process::FileDescriptorPolicy::kStandardStreamsOnly)) {
     LOG(ERROR) << "Failed to launch the bundled Zenz scorer";
     return false;
@@ -103,9 +120,51 @@ bool LaunchMacZenzScorer() {
     internal::ReapScorerAsync(static_cast<pid_t>(pid));
   }
 
-  has_launched = true;
-  last_launch = now;
+  state.has_launched = true;
+  state.last_launch = now;
   return true;
+}
+
+bool LaunchMacZenzScorer() {
+  static ScorerLaunchState* const state = new ScorerLaunchState();
+  return LaunchMacScorer(*state, "");
+}
+
+constexpr char kEnglishNextWordFlag[] = "--english-next-word";
+constexpr char kEnglishModelFile[] = "smollm2-135m-Q8_0.gguf";
+
+// Whether this process is the installed converter, under the app's server
+// directory. Tests and tools built elsewhere must never connect to the
+// installed English scorer's socket or start it.
+bool IsInstalledServerProcess() {
+  uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::string executable(size, '\0');
+  if (size == 0 || _NSGetExecutablePath(executable.data(), &size) != 0) {
+    return false;
+  }
+  char resolved_executable[PATH_MAX];
+  char resolved_directory[PATH_MAX];
+  const std::string directory = SystemUtil::GetServerDirectory();
+  if (::realpath(executable.c_str(), resolved_executable) == nullptr ||
+      ::realpath(directory.c_str(), resolved_directory) == nullptr) {
+    return false;
+  }
+  return internal::IsInsideDirectory(resolved_executable, resolved_directory);
+}
+
+bool LaunchMacEnglishNextWordScorer() {
+  // A build without the model must not start a scorer that cannot load it.
+  if (!FileUtil::FileExists(FileUtil::JoinPath({
+                                SystemUtil::GetServerDirectory(),
+                                kZenzRuntimeDirectory, "models",
+                                kEnglishModelFile,
+                            }))
+           .ok()) {
+    return false;
+  }
+  static ScorerLaunchState* const state = new ScorerLaunchState();
+  return LaunchMacScorer(*state, kEnglishNextWordFlag);
 }
 
 #endif  // __APPLE__ && TARGET_OS_OSX
@@ -171,6 +230,23 @@ std::unique_ptr<ZenzClient> CreateZenzClient() {
   return MakeLinuxZenzClient(socket_path, manager);
 #else
   return std::make_unique<ZenzNamedPipeClient>();
+#endif  // __APPLE__ && TARGET_OS_OSX
+}
+
+std::unique_ptr<ZenzClient> CreateEnglishNextWordClient() {
+#if defined(__APPLE__) && TARGET_OS_OSX
+  static const bool installed = IsInstalledServerProcess();
+  if (!installed) {
+    // Not the installed converter (a test or a development build): a client
+    // that is never available, so nothing connects or launches.
+    return std::make_unique<ZenzUnixSocketClient>(std::string());
+  }
+  return std::make_unique<ZenzUnixSocketClient>(
+      ::mozc::zenz::GetEnglishNextWordUnixSocketPath(),
+      &LaunchMacEnglishNextWordScorer);
+#else
+  // English mode exists on macOS only.
+  return std::make_unique<ZenzUnixSocketClient>(std::string());
 #endif  // __APPLE__ && TARGET_OS_OSX
 }
 

@@ -61,6 +61,7 @@ constexpr int kGuardShutdownTimeoutMsec = 4500;
 constexpr char kReadinessPrompt[] =
     "\xEE\xB8\x82\xEE\xB8\x80\xE3\x83\x86\xE3\x82\xB9\xE3\x83\x88"
     "\xEE\xB8\x81";
+constexpr char kEnglishReadinessPrompt[] = "<|endoftext|>Thank you very";
 
 
 bool SetCloseOnExec(int fd) {
@@ -752,6 +753,10 @@ bool LlamaServerProcess::WaitUntilReady(std::string* error) {
         options_.readiness_probe_timeout_msec, remaining_msec));
     request.max_output_chars = 4;
     request.prompt = kReadinessPrompt;
+    if (options_.readiness_next_token_count > 0) {
+      request.prompt = kEnglishReadinessPrompt;
+      request.next_token_count = options_.readiness_next_token_count;
+    }
 
     const LlamaHttpCompletionResponse response =
         PostLlamaHttpCompletion(request);

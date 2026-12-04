@@ -43,6 +43,7 @@
 #include "absl/strings/string_view.h"
 #include "english/english_engine.h"
 #include "english/learned_words.h"
+#include "english/next_word.h"
 #include "protocol/commands.pb.h"
 
 namespace mozc {
@@ -76,8 +77,9 @@ class EnglishHandler {
   // Commits the typed word, whatever is highlighted. Does nothing without one.
   void CommitTyped(commands::Output* output);
 
-  // Mouse: highlights or commits the row with this candidate id. Returns false
-  // if there is no such row.
+  // Mouse: highlights or commits the row with this candidate id, of the typed
+  // word's list or of the next-word list. Returns false if there is no such
+  // row.
   bool HighlightRow(int32_t id, commands::Output* output);
   bool CommitRow(int32_t id, commands::Output* output);
 
@@ -89,6 +91,42 @@ class EnglishHandler {
 
   bool is_composing() const { return !typed_.empty(); }
 
+  // Next-word suggestions (docs/design/english-mode.md). The session asks the
+  // model after a key that put a space or punctuation behind a word, and shows
+  // the answer here while nothing is typed. Any key closes the list; only
+  // Enter or a number after Tab or Down, or a click, commits a row.
+
+  // The text the last SendKey put before the cursor if it may be followed by
+  // a next word ("word " or "word," when a typed word was committed, " " or
+  // "," when the key went to the application), once. nullopt otherwise.
+  std::optional<std::string> TakeNextWordTrigger();
+
+  // A request is waiting for the model. Cleared by every key, by Clear() and
+  // by ShowNextWords().
+  void SetNextWordPending(uint32_t generation, bool after_space,
+                          int64_t issued_at_msec);
+  bool IsNextWordPending(uint32_t generation) const {
+    return next_word_pending_ && next_word_generation_ == generation;
+  }
+  // The pending request, or 0.
+  uint32_t pending_next_word_generation() const {
+    return next_word_pending_ ? next_word_generation_ : 0;
+  }
+  bool next_word_after_space() const { return next_word_after_space_; }
+  int64_t next_word_issued_at_msec() const { return next_word_issued_at_msec_; }
+  void ClearNextWordPending() { next_word_pending_ = false; }
+
+  // Shows `words` (with the generation of their request) as the next-word
+  // list. Does nothing while a word is typed or if `words` is empty.
+  void ShowNextWords(uint32_t generation, std::vector<NextWord> words);
+  // The list of `generation` is open and the user has not entered it.
+  bool ShowsIdleNextWords(uint32_t generation) const {
+    return !next_words_.empty() && next_word_generation_ == generation &&
+           !focused_row_.has_value();
+  }
+  bool shows_next_words() const { return !next_words_.empty(); }
+  void CloseNextWords();
+
   // The word of the last commit, once. Empty if there was none or if it was
   // part of an address, a path or code.
   std::string TakeCommittedWord();
@@ -97,11 +135,20 @@ class EnglishHandler {
   void SendKeyWhileComposing(const commands::KeyEvent& key,
                              const Environment& environment,
                              commands::Output* output);
+  // Whether the typed word may be followed by next-word suggestions.
+  bool MayAskNextWordAfterTyped() const;
   void UpdateRows(const Environment& environment);
   // Commits `word` and the characters typed behind it.
   void Commit(std::string word, absl::string_view suffix,
               commands::Output* output);
   void MoveFocus(int step);
+  // Keys while the next-word list is open and nothing is typed. Returns false
+  // if the key starts a word, which SendKey then handles as usual.
+  bool SendKeyToNextWords(const commands::KeyEvent& key,
+                          const Environment& environment,
+                          commands::Output* output);
+  bool CommitNextWord(int32_t row, commands::Output* output);
+  void FillNextWords(commands::Output* output) const;
 
   std::string typed_;
   // Suggestions. Row 0 of the window is always the typed word, row i is
@@ -115,6 +162,14 @@ class EnglishHandler {
   // The current word began after such a key (address, path, code).
   bool word_is_joined_ = false;
   std::string committed_word_;
+
+  std::optional<std::string> next_word_trigger_;
+  // The open next-word list; focused_row_ is its highlight.
+  std::vector<NextWord> next_words_;
+  uint32_t next_word_generation_ = 0;
+  bool next_word_pending_ = false;
+  bool next_word_after_space_ = false;
+  int64_t next_word_issued_at_msec_ = 0;
 };
 
 }  // namespace english

@@ -2203,6 +2203,7 @@ bool Session::SendCommand(commands::Command* command) {
     case commands::SessionCommand::APPLY_LIVE_CONVERSION:
     case commands::SessionCommand::APPLY_ZENZ_LIVE_CORRECTION:
     case commands::SessionCommand::RESUME_COMMAND_SEQUENCE:
+    case commands::SessionCommand::APPLY_ENGLISH_NEXT_WORD:
       break;
     case commands::SessionCommand::CONVERT_REVERSE:
       if (command_sequence_waits_for_reconversion_) break;
@@ -2357,6 +2358,11 @@ bool Session::SendCommand(commands::Command* command) {
       }
       break;
     }
+    case commands::SessionCommand::APPLY_ENGLISH_NEXT_WORD:
+      // A late timer of English mode, which is off now. Clients ignore an
+      // unconsumed output.
+      command->mutable_output()->set_consumed(false);
+      return true;
     default:
       LOG(WARNING) << "Unknown command" << *command;
       result = DoNothing(command);

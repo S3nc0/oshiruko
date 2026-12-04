@@ -21,6 +21,10 @@ std::string GetZenzUnixSocketDirectory();
 // the generated path cannot fit in sockaddr_un::sun_path.
 std::string GetZenzUnixSocketPath();
 
+// Same directory, second endpoint: the scorer that runs the English next-word
+// model (mozc_zenz_scorer --english-next-word). Empty where the Zenz path is.
+std::string GetEnglishNextWordUnixSocketPath();
+
 // Returns true when |socket_path| can be represented by the native Unix-domain
 // socket address structure without truncation.
 bool IsValidZenzUnixSocketPath(absl::string_view socket_path);

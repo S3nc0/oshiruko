@@ -98,6 +98,22 @@ TEST(ZenzUnixSocketPathTest, ReturnsPlatformEndpoint) {
 #endif  // _WIN32
 }
 
+TEST(ZenzUnixSocketPathTest, EnglishNextWordEndpointSharesTheDirectory) {
+#if defined(__linux__)
+  ScopedTestRuntimeRoot root;
+  ASSERT_FALSE(root.path().empty());
+  ScopedXdgRuntimeDir environment(root.path().c_str());
+#endif  // __linux__
+  const std::string socket_path = GetEnglishNextWordUnixSocketPath();
+#if defined(_WIN32)
+  EXPECT_TRUE(socket_path.empty());
+#else
+  EXPECT_EQ(socket_path, GetZenzUnixSocketDirectory() + "/next_word.sock");
+  EXPECT_NE(socket_path, GetZenzUnixSocketPath());
+  EXPECT_TRUE(IsValidZenzUnixSocketPath(socket_path));
+#endif  // _WIN32
+}
+
 #if defined(__linux__)
 TEST(ZenzUnixSocketPathTest, LinuxRejectsAbsentOrRelativeRuntimeRoot) {
   {

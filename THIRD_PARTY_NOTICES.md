@@ -10,7 +10,11 @@ Platform-specific notices for bundled Zenz runtime and model files are maintaine
 - Windows: `src/win32/installer/zenz_runtime/licenses/THIRD_PARTY_NOTICES.md`
 - macOS: `src/mac/installer/zenz_runtime/licenses/THIRD_PARTY_NOTICES.md`
 
-These notices cover the bundled Zenz GGUF model, llama.cpp / ggml runtime
+These notices cover the bundled Zenz GGUF model, the SmolLM2-135M GGUF model
+used for English next-word suggestions on macOS (Apache License 2.0, from
+HuggingFaceTB/SmolLM2-135M at revision
+93efa2f097d58c2a74874c7e644dbc9b0cee75a2, rebuilt by
+`tools/english/prepare_next_word_model.sh`), llama.cpp / ggml runtime
 components, and the local inference privacy note.
 
 ## Generated dictionary data

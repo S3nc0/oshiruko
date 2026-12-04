@@ -47,7 +47,8 @@ PosixZenzBackend CreateLlamaHttpBackend(LlamaBackendOptions options) {
     completion_request.n_predict = options.n_predict;
     completion_request.timeout_msec = request.timeout_msec;
     completion_request.max_output_chars = request.max_output_chars;
-    completion_request.prompt = request.prompt;
+    completion_request.prompt = options.prompt_prefix + request.prompt;
+    completion_request.next_token_count = options.next_token_count;
     completion_request.cancellation_fd = request.peer_fd;
     return ConvertResponse(
         PostLlamaHttpCompletion(completion_request));

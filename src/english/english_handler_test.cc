@@ -31,6 +31,7 @@
 
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -539,6 +540,119 @@ TEST_F(EnglishHandlerTest, LearnedWordsComeFirst) {
   environment_.learned_words = &words;
   Type("th");
   EXPECT_THAT(Rows(), ElementsAre("th", "then", "the", "there"));
+}
+
+TEST_F(EnglishHandlerTest, NextWordTriggers) {
+  const auto trigger = [this](absl::string_view keys) {
+    handler_.Clear();
+    Type(keys);
+    return handler_.TakeNextWordTrigger().value_or("(none)");
+  };
+  EXPECT_EQ(trigger("hello "), "hello ");
+  EXPECT_EQ(trigger("hello,"), "hello,");
+  EXPECT_EQ(trigger("hello."), "hello.");
+  EXPECT_EQ(trigger("hello?"), "hello?");
+  // Nothing typed: the key goes to the application and is the text.
+  EXPECT_EQ(trigger(" "), " ");
+  EXPECT_EQ(trigger(";"), ";");
+  // Taken once.
+  EXPECT_FALSE(handler_.TakeNextWordTrigger().has_value());
+  // Not after other keys, and not behind an address, a path or code.
+  EXPECT_EQ(trigger("hello"), "(none)");
+  EXPECT_EQ(trigger("hello-"), "(none)");
+  EXPECT_EQ(trigger("a@b "), "(none)");
+  EXPECT_EQ(trigger("a/b,"), "(none)");
+  EXPECT_EQ(trigger("3rd "), "(none)");
+  Special(Key::ENTER);
+  EXPECT_FALSE(handler_.TakeNextWordTrigger().has_value());
+}
+
+TEST_F(EnglishHandlerTest, NextWordListKeys) {
+  const auto show = [this] {
+    handler_.Clear();
+    handler_.ShowNextWords(7, {{"much", "much"}, {"well", "well"}});
+    output_.Clear();
+    handler_.FillOutput(&output_);
+    ASSERT_THAT(Rows(), ElementsAre("much", "well"));
+    ASSERT_TRUE(handler_.ShowsIdleNextWords(7));
+    ASSERT_FALSE(handler_.ShowsIdleNextWords(8));
+  };
+  show();
+  EXPECT_TRUE(output_.candidate_window().candidate(0).ai_chosen());
+  // Not shown while a word is typed.
+  Type("t");
+  handler_.ShowNextWords(8, {{"much", "much"}});
+  EXPECT_FALSE(handler_.shows_next_words());
+
+  show();
+  Special(Key::TAB);
+  EXPECT_EQ(Focus(), 0);
+  EXPECT_FALSE(handler_.ShowsIdleNextWords(7));
+  Special(Key::TAB);
+  Special(Key::TAB);
+  EXPECT_EQ(Focus(), 0);  // Round.
+  Special(Key::TAB, {Key::SHIFT});
+  EXPECT_EQ(Focus(), 1);
+  Special(Key::ENTER);
+  EXPECT_EQ(Effect(), "well");
+  EXPECT_EQ(handler_.TakeCommittedWord(), "well");
+  EXPECT_FALSE(handler_.shows_next_words());
+
+  show();
+  Special(Key::DOWN);
+  Type("1");
+  EXPECT_EQ(Effect(), "much");
+
+  show();
+  Type("1");  // Not entered: a digit is text.
+  EXPECT_EQ(Effect(), "+");
+
+  show();
+  Special(Key::ESCAPE);
+  EXPECT_EQ(Effect(), "+");
+  EXPECT_FALSE(handler_.shows_next_words());
+
+  show();
+  Special(Key::DOWN);
+  Special(Key::ESCAPE);
+  EXPECT_EQ(Effect(), "");
+  EXPECT_FALSE(handler_.shows_next_words());
+
+  show();
+  Type("w");
+  EXPECT_EQ(Preedit(), "w");
+  EXPECT_FALSE(output_.has_result());
+
+  // A letter that cannot start a word still closes the list.
+  show();
+  environment_.behind_letter = true;
+  Type("w");
+  EXPECT_EQ(Effect(), "+");
+  EXPECT_FALSE(output_.has_candidate_window());
+  environment_.behind_letter = false;
+
+  show();
+  EXPECT_TRUE(handler_.CommitRow(1, &output_));
+  EXPECT_EQ(output_.result().value(), "well");
+  show();
+  output_.Clear();
+  EXPECT_TRUE(handler_.HighlightRow(1, &output_));
+  EXPECT_EQ(Focus(), 1);
+  EXPECT_FALSE(handler_.HighlightRow(2, &output_));
+}
+
+TEST_F(EnglishHandlerTest, EveryKeyEndsAPendingRequest) {
+  handler_.SetNextWordPending(5, true, 0);
+  EXPECT_TRUE(handler_.IsNextWordPending(5));
+  Key shift;
+  shift.add_modifier_keys(Key::SHIFT);
+  Send(shift);
+  EXPECT_TRUE(handler_.IsNextWordPending(5));
+  Type("a");
+  EXPECT_FALSE(handler_.IsNextWordPending(5));
+  handler_.SetNextWordPending(6, true, 0);
+  handler_.Clear();
+  EXPECT_FALSE(handler_.IsNextWordPending(6));
 }
 
 }  // namespace

@@ -21,3 +21,25 @@ genrule(
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//mac/installer/zenz_runtime:__pkg__"],
 )
+
+# The English next-word model must be exactly the one that
+# tools/english/prepare_next_word_model.sh builds from the pinned SmolLM2-135M
+# revision. Fail the package build for any other file.
+ENGLISH_MODEL_SHA256 = "698cd0168a9b28c2b899215a9184d1d4d993e90a4157ae488ac3cc514d3df5f9"
+
+genrule(
+    name = "english_model_checked",
+    srcs = ["//mac/installer/zenz_runtime:models/smollm2-135m-Q8_0.gguf"],
+    outs = ["models/smollm2-135m-Q8_0.gguf"],
+    cmd = " ".join([
+        "sha=$$(/usr/bin/shasum -a 256 $< | /usr/bin/cut -d' ' -f1);",
+        "if [ \"$$sha\" != \"%s\" ];" % ENGLISH_MODEL_SHA256,
+        "then echo \"ERROR: $< has SHA-256 $$sha, expected %s;\"" % ENGLISH_MODEL_SHA256,
+        "'rebuild it with tools/english/prepare_next_word_model.sh' >&2;",
+        "exit 1; fi;",
+        "/bin/cp $< $@ && /bin/chmod 0644 $@",
+    ]),
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//mac/installer/zenz_runtime:__pkg__"],
+)

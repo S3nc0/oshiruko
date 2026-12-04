@@ -20,6 +20,12 @@ struct LlamaHttpCompletionRequest {
   uint32_t timeout_msec = 0;
   uint32_t max_output_chars = 0;
   std::string prompt;
+  // When positive, asks for one token only and returns the most likely next
+  // tokens instead of generated text: up to this many, most likely first, one
+  // per line, each exactly as the model spells it (with a leading space if it
+  // has one). Tokens with control characters are left out. Used by the
+  // English next-word scorer.
+  int next_token_count = 0;
   // Optional peer socket watched for closure; owned by the scorer caller.
   // The file descriptor is not closed by the HTTP client.
   int cancellation_fd = -1;

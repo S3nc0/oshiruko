@@ -49,6 +49,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #import "mac/KeyCodeMap.h"
@@ -86,6 +87,8 @@ using SetOfString = std::set<std::string, std::less<>>;
 
 @interface MozcImkInputController ()
 - (void)cancelDelayedSessionCommand;
+- (BOOL)hasEnglishNextWords;
+- (void)dropEnglishNextWords;
 - (void)delayedInvokeSessionCommandFromTimer:(NSTimer *)timer;
 - (void)dispatchSessionCommand:(const SessionCommand *)command client:(id)sender;
 - (void)resetWritingDirection;
@@ -344,6 +347,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 @synthesize useEnglishModeForTest = useEnglishMode_;
 @synthesize useZenzContextAcquisitionForTest = useZenzContextAcquisition_;
 @synthesize secureEventInputStateForTest = secureEventInputStateForTest_;
+
+- (bool)hasDelayedSessionCommandForTest {
+  return delayedSessionCommandTimer_ != nil;
+}
 - (mozc::client::ClientInterface *)mozcClient {
   return mozcClient_.get();
 }
@@ -459,14 +466,19 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 // https://developer.apple.com/documentation/inputmethodkit/imkstatesetting?language=objc
 
 - (void)activateServer:(id)sender {
+  if ([self hasEnglishNextWords]) {
+    // A next-word list belongs to the moment it was asked for: never show an
+    // old one again.
+    [self dropEnglishNextWords];
+  }
+  if (rendererCommand_.visible() && mozcRenderer_) {
+    mozcRenderer_->ExecCommand(rendererCommand_);
+  }
   if (imkClientForTest_) {
     return;
   }
   [super activateServer:sender];
   [self setupClientBundle:sender];
-  if (rendererCommand_.visible() && mozcRenderer_) {
-    mozcRenderer_->ExecCommand(rendererCommand_);
-  }
   [self handleConfig];
   if (mode_ == mozc::commands::ENGLISH && !useEnglishMode_) {
     // English suggestions were turned off in the meantime.
@@ -488,11 +500,15 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 }
 
 - (void)deactivateServer:(id)sender {
+  if ([self hasEnglishNextWords]) {
+    // Drops the list and the pending request in the session too, so neither
+    // comes back when this app is active again.
+    [self dropEnglishNextWords];
+  }
+  [self cancelDelayedSessionCommand];
   if (imkClientForTest_) {
     return;
   }
-
-  [self cancelDelayedSessionCommand];
 
   RendererCommand clearCommand;
   clearCommand.set_type(RendererCommand::UPDATE);
@@ -636,6 +652,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
 // Mode changes to direct and clean up the status.
 - (void)switchModeToDirect:(id)sender {
+  const bool was_english = mode_ == mozc::commands::ENGLISH;
   mode_ = mozc::commands::DIRECT;
   DLOG(INFO) << "Mode switch: HIRAGANA, KATAKANA, etc. -> DIRECT";
   KeyEvent keyEvent;
@@ -647,6 +664,11 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   }
   if ([composedString_ length] > 0) {
     [self updateComposedString:nullptr];
+    [self clearCandidates];
+  } else if (was_english) {
+    // OFF ended English mode in the converter; a next-word list or its poll
+    // has no preedit to go with.
+    [self cancelDelayedSessionCommand];
     [self clearCandidates];
   }
 }
@@ -681,6 +703,11 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     }
     if ([composedString_ length] > 0) {
       [self updateComposedString:nullptr];
+      [self clearCandidates];
+    } else if (mode_ == mozc::commands::ENGLISH) {
+      // OFF ended English mode in the converter (and with it any next words);
+      // the list and its poll or close timer must not stay.
+      [self cancelDelayedSessionCommand];
       [self clearCandidates];
     }
     mode_ = mozc::commands::DIRECT;
@@ -1027,6 +1054,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 - (void)commitComposition:(id)sender {
   if ([composedString_ length] == 0) {
     DLOG(INFO) << "Nothing is committed.";
+    if ([self hasEnglishNextWords]) {
+      // A click or focus change: the next-word list must go.
+      [self dropEnglishNextWords];
+    }
     return;
   }
   [self commitText:[[composedString_ string] UTF8String] client:sender];
@@ -1043,6 +1074,22 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   return composedString_;
 }
 
+
+- (BOOL)hasEnglishNextWords {
+  // Next words have no preedit: only a window or a poll or close timer.
+  return mode_ == mozc::commands::ENGLISH && [composedString_ length] == 0 &&
+         (rendererCommand_.visible() || delayedSessionCommandTimer_ != nil);
+}
+
+- (void)dropEnglishNextWords {
+  [self cancelDelayedSessionCommand];
+  [self clearCandidates];
+  // REVERT ends the pending request and closes the list in the converter.
+  SessionCommand command;
+  command.set_type(SessionCommand::REVERT);
+  Output output;
+  mozcClient_->SendCommand(command, &output);
+}
 
 - (void)clearCandidates {
   hasLiveConversionAnchorLeft_ = false;
@@ -1489,10 +1536,54 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   }
 }
 
-// English mode. Sends no surrounding text to the converter, and in a password
-// field not even the key.
+// English mode, for next-word suggestions only: up to |length| characters
+// before the typed word (or before the cursor if no word is typed). Never the
+// word itself, the selection or anything after it.
+- (void)fillEnglishPrecedingText:(mozc::commands::Context *)context
+                          client:(id<IMKTextInput>)client
+                          length:(uint32_t)length {
+  @try {
+    const NSInteger totalLength = [client length];
+    // Behind the word only if the app says where the word is.
+    const NSRange anchor =
+        [composedString_ length] > 0 ? [client markedRange] : [client selectedRange];
+    if (totalLength == NSNotFound || totalLength < 0 || anchor.location == NSNotFound) {
+      return;
+    }
+    const std::optional<mozc::mac::ZenzContextNativeRanges> ranges =
+        mozc::mac::GetZenzContextNativeRanges(static_cast<size_t>(totalLength),
+                                              static_cast<size_t>(anchor.location), 0, length, 0);
+    if (!ranges.has_value() || !ranges->preceding.has_value()) {
+      return;
+    }
+    const mozc::mac::ZenzContextNativeRange range = *ranges->preceding;
+    if (range.length == 0) {
+      context->set_zenz_preceding_text("");
+      return;
+    }
+    NSString *text = [[client
+        attributedSubstringFromRange:NSMakeRange(static_cast<NSUInteger>(range.location),
+                                                 static_cast<NSUInteger>(range.length))] string];
+    text = TrimIncompleteZenzSurrogateEdges(text);
+    const char *utf8 = text == nil ? nullptr : [text UTF8String];
+    if (utf8 != nullptr) {
+      context->set_zenz_preceding_text(mozc::mac::TakeTrailingZenzContextCharacters(utf8, length));
+    }
+  } @catch (NSException *exception) {
+    LOG(ERROR) << "Exception while reading the text before the cursor: "
+               << [[exception name] UTF8String];
+  }
+}
+
+// English mode. Sends no surrounding text to the converter, except the text
+// before the cursor that the converter asks for with a Space or punctuation
+// key, for next-word suggestions. In a password field not even the key.
 - (BOOL)handleEnglishKeyEvent:(KeyEvent *)keyEvent event:(NSEvent *)event client:(id)sender {
   if ([self isSecureEventInputEnabledForContext]) {
+    if ([self hasEnglishNextWords]) {
+      // No next-word list or poll may show up over a password field.
+      [self dropEnglishNextWords];
+    }
     if ([composedString_ length] > 0) {
       // REVERT, not SUBMIT: the converter must not count this as a typed word.
       [self commitText:[[composedString_ string] UTF8String] client:sender];
@@ -1522,6 +1613,29 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   if ([composedString_ length] == 0 && keyEvent->has_key_code() && isalpha(keyEvent->key_code()) &&
       keyEvent->modifier_keys_size() == 0) {
     context.set_cursor_behind_letter([self isCursorBehindLetter:sender]);
+  }
+
+  // Space or punctuation: the converter says whether the next-word model may
+  // read the text before the cursor (not in password fields, incognito or
+  // private input, nor with the setting off) and how much of it.
+  const bool nextWordKey =
+      (keyEvent->special_key() == KeyEvent::SPACE ||
+       (keyEvent->has_key_code() && keyEvent->key_code() < 0x80 &&
+        std::string_view(",.!?;:").find(static_cast<char>(keyEvent->key_code())) !=
+            std::string_view::npos)) &&
+      std::all_of(keyEvent->modifier_keys().begin(), keyEvent->modifier_keys().end(),
+                  [](int modifier) {
+                    return modifier == KeyEvent::SHIFT || modifier == KeyEvent::LEFT_SHIFT ||
+                           modifier == KeyEvent::RIGHT_SHIFT;
+                  });
+  if (nextWordKey && CanSelectedRange(clientBundle_) && CanSurroundingText(clientBundle_)) {
+    Output testOutput;
+    if (mozcClient_->TestSendKeyWithContext(*keyEvent, context, &testOutput) &&
+        testOutput.zenz_preceding_text_request_length() > 0) {
+      [self fillEnglishPrecedingText:&context
+                              client:sender
+                              length:testOutput.zenz_preceding_text_request_length()];
+    }
   }
 
   Output output;

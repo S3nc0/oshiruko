@@ -32,6 +32,9 @@ struct LlamaServerProcessOptions {
   int readiness_timeout_msec = 180000;
   int readiness_probe_interval_msec = 250;
   int readiness_probe_timeout_msec = 30000;
+  // When positive, readiness asks for this many next tokens of an English
+  // text instead of a Zenz conversion (the English next-word model).
+  int readiness_next_token_count = 0;
 
   // Appended after the normal llama-server arguments.  Production callers
   // should normally leave this empty.  It exists so process behavior can be

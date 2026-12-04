@@ -13,7 +13,10 @@ config_setting(
 )
 
 exports_files(
-    ["llama-server"],
+    [
+        "llama-server",
+        "models/smollm2-135m-Q8_0.gguf",
+    ],
     visibility = ["//mac/installer/zenz_runtime/checked:__pkg__"],
 )
 
@@ -35,6 +38,23 @@ filegroup(
     name = "model",
     srcs = select({
         ":macos_with_runtime": ["models/zenz-v3.2-small-Q5_K_M.gguf"],
+        "//conditions:default": [],
+    }),
+    target_compatible_with = [
+        "@platforms//os:macos",
+    ],
+    visibility = ["//mac:__pkg__"],
+)
+
+# SmolLM2-135M for English next-word suggestions. Built by
+# tools/english/prepare_next_word_model.sh; the package build checks its
+# SHA-256 (checked/BUILD.bazel).
+filegroup(
+    name = "english_model",
+    srcs = select({
+        ":macos_with_runtime": [
+            "//mac/installer/zenz_runtime/checked:english_model_checked",
+        ],
         "//conditions:default": [],
     }),
     target_compatible_with = [
@@ -127,5 +147,11 @@ filegroup(
 filegroup(
     name = "zenz_model_notice",
     srcs = ["licenses/zenz-v3.2-small-gguf.txt"],
+    visibility = ["//mac:__pkg__"],
+)
+
+filegroup(
+    name = "english_model_notice",
+    srcs = ["licenses/smollm2-135m.txt"],
     visibility = ["//mac:__pkg__"],
 )

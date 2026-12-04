@@ -47,8 +47,10 @@
 #include "protocol/candidate_window.pb.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
+#include "session/english_next_word_service.h"
 #include "session/ime_context.h"
 #include "session/session.h"
+#include "session/zenz_live_corrector.h"
 #include "testing/gmock.h"
 #include "testing/gunit.h"
 #include "testing/mozctest.h"
@@ -61,6 +63,15 @@ using ::testing::ElementsAre;
 using ::testing::IsEmpty;
 using Key = commands::KeyEvent;
 using Cmd = commands::SessionCommand;
+
+// Stands in for the English next-word scorer, so that no test starts one.
+class NoModel final : public ZenzClient {
+ public:
+  bool IsAvailable() const override { return false; }
+  ZenzLiveResponse Convert(const ZenzLiveRequest& request) override {
+    return ZenzLiveResponse();
+  }
+};
 
 class SessionEnglishTest : public testing::TestWithTempUserProfile {
  protected:
@@ -76,6 +87,7 @@ class SessionEnglishTest : public testing::TestWithTempUserProfile {
         "the 100\nthere 90\nthen 80\n"));
     english::EnglishEngineLoader::SetForTesting(&loader_);
     english::LearnedWords::SetForTesting(&learned_);
+    EnglishNextWordService::SetClientForTesting(std::make_unique<NoModel>());
     engine_ = MockDataEngineFactory::Create().value();
     session_ = std::make_unique<Session>(*engine_);
     config::ConfigHandler::GetDefaultConfig(&config_);
@@ -87,6 +99,7 @@ class SessionEnglishTest : public testing::TestWithTempUserProfile {
   }
   void TearDown() override {
     session_.reset();
+    EnglishNextWordService::SetClientForTesting(std::make_unique<NoModel>());
     english::EnglishEngineLoader::SetForTesting(nullptr);
     english::LearnedWords::SetForTesting(nullptr);
   }

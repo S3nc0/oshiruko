@@ -122,6 +122,22 @@ bool IsEnter(const KeyEvent& key) {
          key.special_key() == KeyEvent::SEPARATOR;
 }
 
+// Punctuation after which a next word may follow.
+bool IsSentenceMark(char c) {
+  return c == ',' || c == '.' || c == '!' || c == '?' || c == ';' || c == ':';
+}
+
+// Space (also with Shift) or one of the marks above: the text such a key puts
+// before the cursor. Empty for other keys.
+std::string NextWordTriggerText(const KeyEvent& key) {
+  if (key.special_key() == KeyEvent::SPACE &&
+      (!IsShortcut(key) || IsOnlyShifted(key))) {
+    return " ";
+  }
+  const char c = TypedCharacter(key);
+  return IsSentenceMark(c) ? std::string(1, c) : std::string();
+}
+
 }  // namespace
 
 bool EnglishHandler::WouldConsume(const KeyEvent& key,
@@ -129,7 +145,8 @@ bool EnglishHandler::WouldConsume(const KeyEvent& key,
   if (IsModifierOnly(key)) {
     return false;
   }
-  return is_composing() ||
+  // With the next-word list open every key closes it, which needs an output.
+  return is_composing() || !next_words_.empty() ||
          (absl::ascii_isalpha(TypedCharacter(key)) &&
           !environment.password_field && !environment.behind_letter);
 }
@@ -142,18 +159,96 @@ void EnglishHandler::SendKey(const KeyEvent& key,
   if (IsModifierOnly(key)) {
     return;
   }
+  // Every other key changes the text: an answer still on its way is stale.
+  next_word_trigger_.reset();
+  next_word_pending_ = false;
   if (is_composing()) {
     SendKeyWhileComposing(key, environment, output);
     return;
   }
+  if (!next_words_.empty() && SendKeyToNextWords(key, environment, output)) {
+    return;
+  }
   const char c = TypedCharacter(key);
-  if (consumed) {
+  if (WouldConsume(key, environment)) {
     word_is_joined_ = after_joiner_;
     typed_ = std::string(1, c);
     UpdateRows(environment);
     FillOutput(output);
+  } else if (std::string trigger = NextWordTriggerText(key); !trigger.empty()) {
+    // The key goes to the application.
+    next_word_trigger_ = std::move(trigger);
   }
   after_joiner_ = IsJoiner(c);
+}
+
+bool EnglishHandler::SendKeyToNextWords(const KeyEvent& key,
+                                        const Environment& environment,
+                                        commands::Output* output) {
+  const char c = TypedCharacter(key);
+  const bool shortcut = IsShortcut(key);
+  const int rows = static_cast<int>(next_words_.size());
+  const auto move = [&](int step) {
+    focused_row_ = focused_row_.has_value()
+                       ? (*focused_row_ + step + rows) % rows
+                       : 0;
+    FillNextWords(output);
+  };
+  if (focused_row_.has_value()) {
+    if (absl::ascii_isdigit(c)) {
+      if (const int row = c - '1'; row >= 0 && row < rows) {
+        CommitNextWord(row, output);
+      } else {
+        // No such row. Ignore the key instead of guessing.
+        FillNextWords(output);
+      }
+      return true;
+    }
+    if (IsEnter(key) && !shortcut) {
+      CommitNextWord(*focused_row_, output);
+      return true;
+    }
+    switch (key.special_key()) {
+      case KeyEvent::TAB:
+        if (!shortcut || IsOnlyShifted(key)) {
+          move(shortcut ? -1 : 1);
+          return true;
+        }
+        break;
+      case KeyEvent::DOWN:
+      case KeyEvent::UP:
+        if (!shortcut) {
+          move(key.special_key() == KeyEvent::DOWN ? 1 : -1);
+          return true;
+        }
+        break;
+      case KeyEvent::ESCAPE:
+        // Leaves the list; the application does not get this Esc.
+        CloseNextWords();
+        return true;
+      default:
+        break;
+    }
+  } else if ((key.special_key() == KeyEvent::TAB ||
+              key.special_key() == KeyEvent::DOWN) &&
+             !shortcut) {
+    move(1);
+    return true;
+  }
+
+  // Every other key closes the list and does what it does without one.
+  CloseNextWords();
+  if (WouldConsume(key, environment)) {
+    // A letter starts a word.
+    return false;
+  }
+  output->set_consumed(true);
+  output->set_pass_key_to_application(true);
+  if (std::string trigger = NextWordTriggerText(key); !trigger.empty()) {
+    next_word_trigger_ = std::move(trigger);
+  }
+  after_joiner_ = IsJoiner(c);
+  return true;
 }
 
 void EnglishHandler::SendKeyWhileComposing(const KeyEvent& key,
@@ -196,7 +291,12 @@ void EnglishHandler::SendKeyWhileComposing(const KeyEvent& key,
     }
     // "name@" and "folder/" begin an address or a path. "word." ends a sentence.
     word_is_joined_ = word_is_joined_ || (IsJoiner(c) && c != '.');
+    const bool trigger = IsSentenceMark(c) && MayAskNextWordAfterTyped();
+    std::string text = absl::StrCat(typed_, std::string(1, c));
     Commit(typed_, std::string(1, c), output);
+    if (trigger) {
+      next_word_trigger_ = std::move(text);
+    }
     after_joiner_ = IsJoiner(c);
     return;
   }
@@ -205,7 +305,12 @@ void EnglishHandler::SendKeyWhileComposing(const KeyEvent& key,
   const bool shortcut = IsShortcut(key);
   const bool only_shifted = IsOnlyShifted(key);
   if (key.special_key() == KeyEvent::SPACE && (!shortcut || only_shifted)) {
+    const bool trigger = MayAskNextWordAfterTyped();
+    std::string text = absl::StrCat(typed_, " ");
     Commit(typed_, " ", output);
+    if (trigger) {
+      next_word_trigger_ = std::move(text);
+    }
     return;
   }
   if (key.special_key() == KeyEvent::TAB && !suggestions_.empty() &&
@@ -278,6 +383,13 @@ void EnglishHandler::MoveFocus(int step) {
       focused_row_.has_value() ? (*focused_row_ + step + rows) % rows : 1;
 }
 
+bool EnglishHandler::MayAskNextWordAfterTyped() const {
+  // The same words that get no rows: joined to an address, a path or code, or
+  // with a digit ("3rd", "abc1", parts of ids and keys).
+  return !word_is_joined_ &&
+         !absl::c_any_of(typed_, [](char c) { return absl::ascii_isdigit(c); });
+}
+
 void EnglishHandler::UpdateRows(const Environment& environment) {
   focused_row_.reset();
   suggestions_.clear();
@@ -297,6 +409,55 @@ void EnglishHandler::Clear() {
   focused_row_.reset();
   word_is_joined_ = false;
   after_joiner_ = false;
+  next_words_.clear();
+  next_word_pending_ = false;
+  next_word_trigger_.reset();
+}
+
+std::optional<std::string> EnglishHandler::TakeNextWordTrigger() {
+  return std::exchange(next_word_trigger_, std::nullopt);
+}
+
+void EnglishHandler::SetNextWordPending(uint32_t generation, bool after_space,
+                                        int64_t issued_at_msec) {
+  next_word_pending_ = true;
+  next_word_generation_ = generation;
+  next_word_after_space_ = after_space;
+  next_word_issued_at_msec_ = issued_at_msec;
+}
+
+void EnglishHandler::ShowNextWords(uint32_t generation,
+                                   std::vector<NextWord> words) {
+  next_word_pending_ = false;
+  if (is_composing() || words.empty()) {
+    return;
+  }
+  next_words_ = std::move(words);
+  next_word_generation_ = generation;
+  focused_row_.reset();
+}
+
+void EnglishHandler::CloseNextWords() {
+  next_words_.clear();
+  focused_row_.reset();
+}
+
+bool EnglishHandler::CommitNextWord(int32_t row, commands::Output* output) {
+  if (is_composing() || row < 0 ||
+      row >= static_cast<int32_t>(next_words_.size())) {
+    return false;
+  }
+  commands::Result* result = output->mutable_result();
+  result->set_type(commands::Result::STRING);
+  result->set_value(next_words_[row].insert);
+  // Chosen like a completion: counted if learning is on.
+  committed_word_ = next_words_[row].text;
+  CloseNextWords();
+  after_joiner_ = false;
+  output->set_consumed(true);
+  output->clear_preedit();
+  output->clear_candidate_window();
+  return true;
 }
 
 std::string EnglishHandler::TakeCommittedWord() {
@@ -321,7 +482,10 @@ void EnglishHandler::CommitTyped(commands::Output* output) {
 }
 
 bool EnglishHandler::CommitRow(int32_t id, commands::Output* output) {
-  if (!is_composing() || id < 0 ||
+  if (!is_composing()) {
+    return CommitNextWord(id, output);
+  }
+  if (id < 0 ||
       id > static_cast<int32_t>(suggestions_.size())) {
     return false;
   }
@@ -330,6 +494,14 @@ bool EnglishHandler::CommitRow(int32_t id, commands::Output* output) {
 }
 
 bool EnglishHandler::HighlightRow(int32_t id, commands::Output* output) {
+  if (!is_composing() && !next_words_.empty()) {
+    if (id < 0 || id >= static_cast<int32_t>(next_words_.size())) {
+      return false;
+    }
+    focused_row_ = id;
+    FillNextWords(output);
+    return true;
+  }
   if (suggestions_.empty() || id < 0 ||
       id > static_cast<int32_t>(suggestions_.size())) {
     return false;
@@ -341,6 +513,7 @@ bool EnglishHandler::HighlightRow(int32_t id, commands::Output* output) {
 
 void EnglishHandler::FillOutput(commands::Output* output) const {
   if (!is_composing()) {
+    FillNextWords(output);
     return;
   }
   const uint32_t length = static_cast<uint32_t>(Util::CharsLen(typed_));
@@ -366,6 +539,34 @@ void EnglishHandler::FillOutput(commands::Output* output) const {
     candidate->set_id(static_cast<int32_t>(i));
     candidate->set_value(i == 0 ? typed_ : suggestions_[i - 1].text);
     // Numbers are shown only while the number keys choose a row.
+    if (focused_row_.has_value()) {
+      candidate->mutable_annotation()->set_shortcut(absl::StrCat(i + 1));
+    }
+  }
+  if (focused_row_.has_value()) {
+    window->set_category(commands::PREDICTION);
+    window->set_focused_index(static_cast<uint32_t>(*focused_row_));
+    window->mutable_footer()->set_index_visible(true);
+  } else {
+    window->set_category(commands::SUGGESTION);
+    window->mutable_footer()->set_label("Tabキーで選択");
+  }
+}
+
+void EnglishHandler::FillNextWords(commands::Output* output) const {
+  if (next_words_.empty()) {
+    return;
+  }
+  commands::CandidateWindow* window = output->mutable_candidate_window();
+  window->set_size(static_cast<uint32_t>(next_words_.size()));
+  window->set_position(0);
+  window->set_display_type(commands::MAIN);
+  for (size_t i = 0; i < next_words_.size(); ++i) {
+    commands::CandidateWindow::Candidate* candidate = window->add_candidate();
+    candidate->set_index(static_cast<uint32_t>(i));
+    candidate->set_id(static_cast<int32_t>(i));
+    candidate->set_value(next_words_[i].text);
+    candidate->set_ai_chosen(true);
     if (focused_row_.has_value()) {
       candidate->mutable_annotation()->set_shortcut(absl::StrCat(i + 1));
     }

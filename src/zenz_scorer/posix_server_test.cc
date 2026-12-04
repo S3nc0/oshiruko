@@ -44,6 +44,8 @@ std::string MakeTestDirectory() {
 void Cleanup(const std::string& directory) {
   ::unlink((directory + "/scorer.sock").c_str());
   ::unlink((directory + "/scorer.lock").c_str());
+  ::unlink((directory + "/next_word.sock").c_str());
+  ::unlink((directory + "/next_word.lock").c_str());
   ::rmdir(directory.c_str());
 }
 
@@ -216,6 +218,31 @@ TEST(PosixZenzScorerServerTest, RejectsSecondServerForSameUserEndpoint) {
     ASSERT_TRUE(first.Start(&error)) << error;
 
     PosixZenzScorerServer second(socket_path, {});
+    EXPECT_FALSE(second.Start(&error));
+    EXPECT_EQ(error, "lock_busy");
+  }
+  Cleanup(directory);
+}
+
+// The Zenz and the English next-word scorers share the folder; each endpoint
+// has its own lock, so both run, and each still allows only one server.
+TEST(PosixZenzScorerServerTest, EachEndpointHasItsOwnLock) {
+  const std::string directory = MakeTestDirectory();
+  Cleanup(directory);
+  {
+    PosixZenzScorerServer zenz(directory + "/scorer.sock", {});
+    std::string error;
+    ASSERT_TRUE(zenz.Start(&error)) << error;
+    PosixZenzScorerServer next_word(directory + "/next_word.sock", {});
+    ASSERT_TRUE(next_word.Start(&error)) << error;
+
+    struct stat status = {};
+    EXPECT_EQ(::lstat((directory + "/scorer.lock").c_str(), &status), 0);
+    ASSERT_EQ(::lstat((directory + "/next_word.lock").c_str(), &status), 0);
+    EXPECT_TRUE(S_ISREG(status.st_mode));
+    EXPECT_EQ(status.st_mode & 0777, 0600);
+
+    PosixZenzScorerServer second(directory + "/next_word.sock", {});
     EXPECT_FALSE(second.Start(&error));
     EXPECT_EQ(error, "lock_busy");
   }

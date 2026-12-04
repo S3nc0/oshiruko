@@ -338,7 +338,14 @@ bool PosixZenzScorerServer::Start(std::string* error) {
     return false;
   }
   directory_path_ = socket_path_.substr(0, slash);
-  lock_path_ = directory_path_ + "/scorer.lock";
+  // One lock per endpoint, so the Zenz and the English next-word scorers can
+  // run side by side. The Zenz scorer keeps its historical name.
+  std::string stem = socket_path_.substr(slash + 1);
+  if (const size_t dot = stem.rfind(".sock");
+      dot != std::string::npos && dot + 5 == stem.size()) {
+    stem.resize(dot);
+  }
+  lock_path_ = directory_path_ + "/" + stem + ".lock";
 
   if (!EnsurePrivateDirectory(directory_path_, error)) {
     return false;

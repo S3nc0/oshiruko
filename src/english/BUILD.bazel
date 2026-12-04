@@ -109,6 +109,7 @@ mozc_cc_library(
     deps = [
         ":english_engine",
         ":learned_words",
+        ":next_word",
         "//base:util",
         "//protocol:candidate_window_cc_proto",
         "//protocol:commands_cc_proto",
@@ -132,6 +133,32 @@ mozc_cc_test(
         "//protocol:commands_cc_proto",
         "//testing:gunit_main",
         "//testing:mozctest",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_library(
+    name = "next_word",
+    srcs = ["next_word.cc"],
+    hdrs = ["next_word.h"],
+    visibility = ["//session:__pkg__"],
+    deps = [
+        ":english_engine",
+        "//base:util",
+        "@com_google_absl//absl/algorithm:container",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_test(
+    name = "next_word_test",
+    size = "small",
+    srcs = ["next_word_test.cc"],
+    deps = [
+        ":english_engine",
+        ":next_word",
+        ":word_index",
+        "//testing:gunit_main",
         "@com_google_absl//absl/strings",
     ],
 )
