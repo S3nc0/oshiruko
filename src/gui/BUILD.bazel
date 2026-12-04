@@ -27,6 +27,7 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//:build_defs.bzl", "mozc_infoplist")
 
 package(default_visibility = ["//gui:__subpackages__"])
@@ -40,4 +41,22 @@ mozc_infoplist(
 filegroup(
     name = "qt_conf",
     srcs = ["qt.conf"],
+)
+
+# Oshiruko: the standalone Qt binaries link on macOS also with plain -c opt
+# (bazel/qt.bzl adds the Qt frameworks to mozc_cc_qt_binary). The package
+# builds its own app bundles with mozc_macos_qt_application instead.
+build_test(
+    name = "qt_binaries_link_test",
+    target_compatible_with = ["@platforms//os:macos"],
+    targets = [
+        "//gui/about_dialog:about_dialog_main",
+        "//gui/administration_dialog:administration_dialog_main",
+        "//gui/config_dialog:config_dialog_main",
+        "//gui/dictionary_tool:dictionary_tool_main",
+        "//gui/error_message_dialog:error_message_dialog_main",
+        "//gui/post_install_dialog:post_install_dialog_main",
+        "//gui/tool:mozc_tool",
+        "//gui/word_register_dialog:word_register_dialog_main",
+    ],
 )
