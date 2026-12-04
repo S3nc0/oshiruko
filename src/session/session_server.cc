@@ -44,6 +44,7 @@
 #include "ipc/ipc.h"
 #include "ipc/named_event.h"
 #include "protocol/commands.pb.h"
+#include "session/command_log.h"
 #include "session/session_handler.h"
 
 #if defined(__APPLE__) && TARGET_OS_OSX
@@ -163,13 +164,9 @@ bool SessionServer::Process(absl::string_view request, std::string* response) {
     return true;
   }
 
-  // Config requests and responses can contain private paths and custom tables.
-  if (command.input().has_config() || command.input().has_expected_config() ||
-      command.output().has_config()) {
-    MOZC_VLOG(2) << "Config command: " << command.input().type();
-  } else {
-    MOZC_VLOG(2) << command;
-  }
+  // Types and flags only: commands carry typed keys and text, and config
+  // commands private paths and custom tables.
+  MOZC_VLOG(2) << DescribeCommandForLog(command);
 
   return true;
 }

@@ -51,6 +51,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_replace.h"
+#include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
 #include "base/file_stream.h"
 #include "base/file_util.h"
@@ -64,6 +65,7 @@
 #include "protocol/config.pb.h"
 #include "session/session_handler_test_util.h"
 #include "session/session_handler_tool.h"
+#include "testing/gmock.h"
 #include "testing/gunit.h"
 #include "testing/mozctest.h"
 
@@ -296,6 +298,14 @@ class TypingLogFlowTest : public InputFlowBase {
     ASSERT_TRUE(client_->SetConfig(config, &output));
   }
 
+  // The "keep learning after undo" setting.
+  void SetKeepLearningAfterUndo(bool keep) {
+    config::Config config = config::ConfigHandler::GetCopiedConfig();
+    config.set_preserve_learning_on_commit_undo(keep);
+    commands::Output output;
+    ASSERT_TRUE(client_->SetConfig(config, &output));
+  }
+
   void SendSpecialKey(commands::KeyEvent::SpecialKey special,
                       const commands::Input& option = {}) {
     commands::KeyEvent key;
@@ -330,6 +340,49 @@ class TypingLogFlowTest : public InputFlowBase {
     return log;
   }
 
+  // Ids of the logged entries and of the revert records, in log order.
+  void LoggedIds(std::vector<std::string>* entries,
+                 std::vector<std::string>* reverts) const {
+    for (absl::string_view line : absl::StrSplit(Log(), '\n')) {
+      for (const auto& [prefix, ids] :
+           {std::pair{absl::string_view("\"id\":"), entries},
+            std::pair{absl::string_view("{\"revert\":"), reverts}}) {
+        const size_t pos = line.find(prefix);
+        if (pos == absl::string_view::npos) {
+          continue;
+        }
+        absl::string_view rest = line.substr(pos + prefix.size());
+        ids->emplace_back(rest.substr(0, rest.find_first_not_of("0123456789")));
+      }
+    }
+  }
+
+  enum class TakeBack { kUndo, kBackspace };
+
+  // Commits, takes the commit back and checks that the log has the entry and
+  // exactly one revert record for it.
+  void ExpectUndoIsLogged(TakeBack take_back) {
+    TypeKisha();
+    std::vector<std::string> entries, reverts;
+    LoggedIds(&entries, &reverts);
+    ASSERT_EQ(entries.size(), 1) << Log();
+    EXPECT_TRUE(reverts.empty()) << Log();
+
+    if (take_back == TakeBack::kUndo) {
+      Undo();
+    } else {
+      Backspace();
+    }
+    entries.clear();
+    LoggedIds(&entries, &reverts);
+    ASSERT_EQ(entries.size(), 1) << Log();
+    EXPECT_THAT(reverts, ::testing::ElementsAre(entries[0])) << Log();
+  }
+
+  void Undo() { ASSERT_TRUE(client_->UndoOrRewind(&output_)); }
+  // Backspace right after a commit is the Revert command in every keymap.
+  void Backspace() { SendSpecialKey(commands::KeyEvent::BACKSPACE); }
+
   std::unique_ptr<session::SessionHandlerTool> client_;
   commands::Output output_;
   std::string dir_;
@@ -354,6 +407,74 @@ TEST_F(TypingLogFlowTest, LogsCommitUndoAndClear) {
 
   ASSERT_TRUE(client_->ClearUserHistory());
   EXPECT_EQ(Log(), "");
+}
+
+TEST_F(TypingLogFlowTest, UndoIsLoggedWithoutKeptLearning) {
+  Enable();
+  SetKeepLearningAfterUndo(false);
+  ExpectUndoIsLogged(TakeBack::kUndo);
+}
+
+TEST_F(TypingLogFlowTest, UndoIsLoggedWithKeptLearning) {
+  Enable();
+  SetKeepLearningAfterUndo(true);
+  ExpectUndoIsLogged(TakeBack::kUndo);
+}
+
+TEST_F(TypingLogFlowTest, RevertIsLoggedWithoutKeptLearning) {
+  Enable();
+  SetKeepLearningAfterUndo(false);
+  ExpectUndoIsLogged(TakeBack::kBackspace);
+}
+
+TEST_F(TypingLogFlowTest, RevertIsLoggedWithKeptLearning) {
+  Enable();
+  SetKeepLearningAfterUndo(true);
+  ExpectUndoIsLogged(TakeBack::kBackspace);
+}
+
+// With "keep learning after undo" on, an undo in a private mode or with the
+// log off adds nothing either.
+TEST_F(TypingLogFlowTest, PrivateModesWriteNothingWhenKeepingLearning) {
+  SetKeepLearningAfterUndo(true);
+  TypeKisha();
+  Undo();
+  TypeKisha();
+  Backspace();
+  EXPECT_FALSE(FileUtil::FileExists(dir_).ok());  // Off: not even the folder.
+
+  Enable();
+  SetLearning(config::Config::DEFAULT_HISTORY, /*incognito=*/true);
+  TypeKisha();
+  Undo();
+  TypeKisha();
+  Backspace();
+  EXPECT_EQ(Log(), "");
+
+  SetLearning(config::Config::DEFAULT_HISTORY, /*incognito=*/false);
+  for (const auto& set_private : {
+           +[](commands::Context* c) {
+             c->set_input_field_type(commands::Context::PASSWORD);
+           },
+           +[](commands::Context* c) { c->set_is_private_input(true); },
+       }) {
+    ASSERT_TRUE(client_->ResetContext());
+    commands::Context context;
+    set_private(&context);
+    commands::Input option;
+    *option.mutable_context() = context;
+    TypeKisha(context);
+    ASSERT_TRUE(client_->UndoOrRewind(&output_));
+    TypeKisha(context);
+    commands::KeyEvent backspace;
+    backspace.set_special_key(commands::KeyEvent::BACKSPACE);
+    ASSERT_TRUE(client_->SendKeyWithOption(backspace, option, &output_));
+    EXPECT_EQ(Log(), "");
+  }
+
+  ASSERT_TRUE(client_->ResetContext());
+  TypeKisha();
+  EXPECT_NE(Log(), "");  // The steps above would have been logged.
 }
 
 TEST_F(TypingLogFlowTest, PrivateModesWriteNothing) {

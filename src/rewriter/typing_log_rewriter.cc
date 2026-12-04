@@ -475,16 +475,26 @@ std::string TypingLogRewriter::GetContext(const Segments& segments) const {
 }
 
 void TypingLogRewriter::Revert(const Segments& segments) {
+  LogRevert(segments.revert_id());
+}
+
+void TypingLogRewriter::NotifyUndone(const Segments& segments) {
+  LogRevert(segments.revert_id());
+}
+
+void TypingLogRewriter::LogRevert(uint64_t revert_id) {
   // The undone text must not come back as context.
   logged_text_.clear();
   const auto it =
-      std::find(logged_ids_.begin(), logged_ids_.end(), segments.revert_id());
+      std::find(logged_ids_.begin(), logged_ids_.end(), revert_id);
   if (it == logged_ids_.end()) {
-    return;  // Never logged, for example typed in incognito mode.
+    // Never logged (for example typed in incognito mode, a password field or
+    // with the log off), or its revert record is already written.
+    return;
   }
-  // The training script drops entries whose id was reverted.
-  // AppendLine checks that logging is on.
-  if (AppendLine(absl::StrCat("{\"revert\":", segments.revert_id(), "}"))) {
+  // The training script drops entries whose id was reverted. The record holds
+  // the id only. AppendLine checks that logging is on.
+  if (AppendLine(absl::StrCat("{\"revert\":", revert_id, "}"))) {
     logged_ids_.erase(it);
   }
 }

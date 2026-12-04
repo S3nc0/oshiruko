@@ -46,9 +46,14 @@ One line per confirmed conversion, in `typing-YYYY-MM.jsonl` (one file a month):
 `context` is only text from the logger's own previous entries, committed just
 before (at most 40 characters). The text that the app reports around the cursor
 is never saved, because it may be pasted, typed in incognito mode or written by
-someone else. If you undo a conversion, a `{"revert":101}` line is added and the
-script drops that entry. One-character conversions such as 。 get no line, but can
-be part of the next context.
+someone else. If you take a conversion back, with Undo or with Backspace right
+after it, a `{"revert":101}` line is added and the script drops that entry. This
+also happens when the setting that keeps learning after an undo is on: the IME
+keeps what it learned, but the log still drops the text. The line holds only the
+id, and it is written only for an entry that is in the log, so an undo with the
+logger off, in incognito mode, in a password field or in private input adds
+nothing. One-character conversions such as 。 get no line, but can be part of
+the next context.
 
 The context is left empty after an undo, and when the IME rebuilt the text
 before the cursor from the app (after you move the cursor or switch fields),
@@ -93,10 +98,10 @@ touch the log.
   typed and converted together with Japanese text. A long number typed in several
   short conversions is saved in pieces. Numbers written with 十, 百 or 千, or
   spelled out in kana, are not recognised as numbers.
-- With the setting that keeps learning after an undo (off by default), undo
-  writes no `revert` line: **the undone text stays in the log** and becomes
-  training data.
 - If you turn the logger off between a conversion and its undo, the entry stays.
+- Only the newest conversion can be marked as taken back: after several
+  conversions and several Undos, only the last one gets a revert line, and the
+  earlier ones stay in the log.
 - Text that is committed without the converter is not seen by the logger: a
   visible Zenz live correction, and live conversion text committed before its
   result arrived. A Zenz correction is saved only if it is also learned as Mozc

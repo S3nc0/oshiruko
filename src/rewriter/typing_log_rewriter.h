@@ -75,6 +75,10 @@ class TypingLogRewriter : public RewriterInterface {
   // Called when the user undoes the last confirmation.
   void Revert(const Segments& segments) override;
 
+  // Called instead of Revert() when the confirmation is undone but its
+  // learning is kept ("keep learning after undo"). Writes the same record.
+  void NotifyUndone(const Segments& segments) override;
+
   // Called on "clear user history": deletes every log file.
   void Clear() override;
 
@@ -96,6 +100,8 @@ class TypingLogRewriter : public RewriterInterface {
   // Returns false if the committed text must not appear in the log.
   bool MaybeLog(const ConversionRequest& request, const Segments& segments);
   std::string GetContext(const Segments& segments) const;
+  // Writes {"revert":id} if `revert_id` was logged and can still be undone.
+  void LogRevert(uint64_t revert_id);
 
   const std::string log_dir_;
   // End of the text logged since the last commit that was kept out of the log.

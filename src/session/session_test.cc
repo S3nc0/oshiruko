@@ -1915,6 +1915,17 @@ class RecordingExternalLearningConverter : public MockConverter {
     }
   }
 
+  void DiscardConversionRevertState(Segments* segments) const override {
+    if (segments != nullptr) {
+      confirmed_ids.push_back(segments->revert_id());
+      segments->set_revert_id(0);
+    }
+  }
+
+  void NotifyConversionUndone(const Segments& segments) const override {
+    undone_ids.push_back(segments.revert_id());
+  }
+
   bool ResolveExternalConversionSegments(
       const ConversionRequest& request, absl::string_view key,
       absl::string_view value,
@@ -1970,6 +1981,8 @@ class RecordingExternalLearningConverter : public MockConverter {
   mutable int revert_call_count = 0;
   mutable uint64_t next_revert_id = 1001;
   mutable std::vector<uint64_t> reverted_ids;
+  mutable std::vector<uint64_t> confirmed_ids;
+  mutable std::vector<uint64_t> undone_ids;
   mutable ConversionRequest::RequestType last_request_type =
       ConversionRequest::CONVERSION;
   mutable ConversionRequest::RequestType last_resolve_request_type =
@@ -2277,6 +2290,61 @@ TEST_F(SessionTest, ZenzBypassFailedReconversionKeepsExternalLearningRevert) {
       << "MOZKEY_FAILED_RECONVERSION_LOST_REVERT_HANDLE";
   if (!converter->reverted_ids.empty()) {
     EXPECT_EQ(converter->reverted_ids.front(), revert_id);
+  }
+#else
+  GTEST_SKIP() << "Zenz feedback store persists only on Windows/macOS.";
+#endif
+}
+
+// "Keep learning after undo" keeps the Mozc history learned from an accepted
+// Zenz result, but the rewriters (the typing log) still hear about the undo,
+// once per handle and before the handle is confirmed.
+TEST_F(SessionTest, KeptZenzLearningStillNotifiesUndo) {
+#if defined(_WIN32) || defined(__APPLE__)
+  for (const bool keep : {false, true}) {
+    SCOPED_TRACE(keep);
+    ScopedUserProfileForZenzFeedbackSessionTest profile;
+    ASSERT_TRUE(profile.ok());
+    MockEngine engine;
+    std::shared_ptr<RecordingExternalLearningConverter> converter =
+        CreateRecordingExternalLearningConverter(&engine);
+    Session session(engine);
+    InitSessionToPrecomposition(&session);
+
+    config::Config config;
+    config::ConfigHandler::GetDefaultConfig(&config);
+    config.set_use_zenz_feedback_recording(true);
+    config.set_use_zenz_mozc_history_learning(true);
+    config.set_preserve_learning_on_commit_undo(keep);
+    session.SetConfig(config);
+    SessionTestPeer peer(session);
+
+    peer.SetPendingZenzFeedbackAccepted("かれはてんきです", "empty",
+                                        "彼は天気です");
+    peer.ApplyPendingZenzAcceptedMozcHistoryLearning();
+    ASSERT_EQ(peer.pending_zenz_feedback_().mozc_history_revert_ids.size(), 1);
+    const uint64_t revert_id =
+        peer.pending_zenz_feedback_().mozc_history_revert_ids.front();
+
+    peer.DiscardPendingZenzFeedback("test_undo");
+    EXPECT_FALSE(peer.pending_zenz_feedback_().pending);
+    if (keep) {
+      EXPECT_THAT(converter->undone_ids, ::testing::ElementsAre(revert_id));
+      EXPECT_THAT(converter->confirmed_ids, ::testing::ElementsAre(revert_id));
+      EXPECT_TRUE(converter->reverted_ids.empty());
+    } else {
+      // Revert alone tells the rewriters.
+      EXPECT_TRUE(converter->undone_ids.empty());
+      EXPECT_THAT(converter->reverted_ids, ::testing::ElementsAre(revert_id));
+    }
+
+    // A normal confirm is not an undo.
+    converter->undone_ids.clear();
+    peer.SetPendingZenzFeedbackAccepted("かれはてんきです", "empty",
+                                        "彼は天気です");
+    peer.ApplyPendingZenzAcceptedMozcHistoryLearning();
+    peer.ConfirmPendingZenzFeedback();
+    EXPECT_TRUE(converter->undone_ids.empty());
   }
 #else
   GTEST_SKIP() << "Zenz feedback store persists only on Windows/macOS.";
@@ -12839,6 +12907,8 @@ TEST_F(SessionTest, StandardBackspaceRevertsPendingDirectCommitWhenOff) {
   ASSERT_TRUE(peer.pending_direct_commit_learning_().pending);
 
   EXPECT_CALL(*converter, RevertConversion(_)).Times(AtLeast(1));
+  // Revert() tells the rewriters; no second notice.
+  EXPECT_CALL(*converter, NotifyConversionUndone(_)).Times(0);
   commands::Command command;
   ASSERT_TRUE(SendKey("Backspace", &session, &command));
   EXPECT_FALSE(command.output().consumed());
@@ -12872,6 +12942,76 @@ TEST_F(SessionTest, StandardBackspacePreservesPendingDirectCommitWhenOn) {
   ASSERT_TRUE(SendKey("Backspace", &session, &command));
   EXPECT_FALSE(command.output().consumed());
   EXPECT_FALSE(peer.pending_direct_commit_learning_().pending);
+}
+
+// With "keep learning after undo" on, taking back a commit still reaches the
+// rewriters (the typing log), before the learning is confirmed.
+TEST_F(SessionTest, KeptDirectCommitLearningStillNotifiesUndo) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SessionTestPeer peer(session);
+  InitSessionToPrecomposition(&session);
+
+  config::Config config;
+  config::ConfigHandler::GetDefaultConfig(&config);
+  config.set_preserve_learning_on_commit_undo(true);
+  session.SetConfig(config);
+
+  commands::Command committed;
+  committed.mutable_output()->mutable_result()->set_key("あめ");
+  committed.mutable_output()->mutable_result()->set_value("雨");
+  ASSERT_TRUE(peer.SetPendingDirectCommitLearningFromCommittedResult(
+      committed, "test_kept_direct_commit"));
+  {
+    ::testing::InSequence order;
+    EXPECT_CALL(*converter, NotifyConversionUndone(_)).Times(1);
+    EXPECT_CALL(*converter, DiscardConversionRevertState(_)).Times(1);
+  }
+  EXPECT_CALL(*converter, RevertConversion(_)).Times(0);
+  peer.DiscardPendingDirectCommitLearning("test_undo", false);
+  EXPECT_FALSE(peer.pending_direct_commit_learning_().pending);
+  Mock::VerifyAndClearExpectations(converter.get());
+
+  // A normal confirm is not an undo.
+  ASSERT_TRUE(peer.SetPendingDirectCommitLearningFromCommittedResult(
+      committed, "test_kept_direct_commit"));
+  EXPECT_CALL(*converter, NotifyConversionUndone(_)).Times(0);
+  peer.ConfirmPendingDirectCommitLearning("test_confirm");
+}
+
+// Revert (Backspace right after a commit) with and without "keep learning
+// after undo": the rewriters hear about it exactly once either way.
+TEST_F(SessionTest, RevertNotifiesUndoWithAndWithoutKeptLearning) {
+  for (const bool keep : {false, true}) {
+    SCOPED_TRACE(keep);
+    MockEngine engine;
+    std::shared_ptr<MockConverter> converter =
+        CreateEngineConverterMock(&engine);
+    Session session(engine);
+    InitSessionToPrecomposition(&session);
+
+    config::Config config;
+    config::ConfigHandler::GetDefaultConfig(&config);
+    config.set_session_keymap(config::Config::MSIME);
+    config.set_preserve_learning_on_commit_undo(keep);
+    session.SetConfig(config);
+    session.SetKeyMapManager(
+        std::make_shared<keymap::KeyMapManager>(config));
+
+    if (keep) {
+      ::testing::InSequence order;
+      EXPECT_CALL(*converter, NotifyConversionUndone(_)).Times(1);
+      EXPECT_CALL(*converter, DiscardConversionRevertState(_)).Times(1);
+      EXPECT_CALL(*converter, RevertConversion(_)).Times(0);
+    } else {
+      EXPECT_CALL(*converter, RevertConversion(_)).Times(1);
+      EXPECT_CALL(*converter, NotifyConversionUndone(_)).Times(0);
+    }
+    commands::Command command;
+    ASSERT_TRUE(SendKey("Backspace", &session, &command));
+    Mock::VerifyAndClearExpectations(converter.get());
+  }
 }
 
 TEST_F(SessionTest, ExplicitLearningCancelRollsBackPendingDirectCommit) {

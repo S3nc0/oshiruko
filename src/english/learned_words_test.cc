@@ -118,22 +118,34 @@ TEST_F(LearnedWordsTest, FileIsEncryptedAndReadAgain) {
 }
 
 #ifndef _WIN32
+// Mode 0600 whatever the umask the test (or the server) runs with, for a new
+// file and for an older file that others could read.
 TEST_F(LearnedWordsTest, FileIsOwnerOnly) {
-  // An older file readable by others is replaced, too.
-  ASSERT_OK(FileUtil::SetContents(path_, std::string(100, 'x')));
-  ASSERT_EQ(::chmod(path_.c_str(), 0644), 0);
+  for (const mode_t mask : {mode_t{077}, mode_t{022}, mode_t{0}}) {
+    for (const bool old_file : {false, true}) {
+      SCOPED_TRACE(absl::StrCat("umask ", absl::Hex(mask), " old file ",
+                                old_file));
+      (void)FileUtil::Unlink(path_);
+      if (old_file) {
+        ASSERT_OK(FileUtil::SetContents(path_, std::string(100, 'x')));
+        ASSERT_EQ(::chmod(path_.c_str(), 0644), 0);
+      }
 
-  const mode_t umask = ::umask(022);
-  LearnedWords words(path_);
-  words.Learn("element", true);
-  words.SaveAndWait();
-  ::umask(umask);
+      const mode_t saved = ::umask(mask);
+      {
+        LearnedWords words(path_);
+        words.Learn("element", true);
+        words.SaveAndWait();
+      }
+      ::umask(saved);
 
-  struct stat st;
-  ASSERT_EQ(::stat(path_.c_str(), &st), 0);
-  EXPECT_EQ(st.st_mode & 0777, 0600);
-  EXPECT_FALSE(FileUtil::FileExists(path_ + ".tmp").ok());
-  EXPECT_THAT(LearnedWords(path_).Complete("e"), ElementsAre("element"));
+      struct stat st;
+      ASSERT_EQ(::stat(path_.c_str(), &st), 0);
+      EXPECT_EQ(st.st_mode & 0777, 0600);
+      EXPECT_FALSE(FileUtil::FileExists(path_ + ".tmp").ok());
+      EXPECT_THAT(LearnedWords(path_).Complete("e"), ElementsAre("element"));
+    }
+  }
 }
 #endif  // _WIN32
 

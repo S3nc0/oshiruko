@@ -118,6 +118,7 @@ mozc_cc_library(
         "//protocol:commands_cc_proto",
         "//protocol:config_cc_proto",
         "//protocol:dictionary_cost_limits",
+        "//session:command_log",
         "//session:key_info_util",
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/log:check",

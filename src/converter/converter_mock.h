@@ -71,6 +71,8 @@ class StrictMockConverter : public ConverterInterface {
   MOCK_METHOD(void, RevertConversion, (Segments * segments), (const, override));
   MOCK_METHOD(void, DiscardConversionRevertState, (Segments * segments),
               (const, override));
+  MOCK_METHOD(void, NotifyConversionUndone, (const Segments& segments),
+              (const, override));
   MOCK_METHOD(bool, LearnExternalConversionResultReversibly,
               (const ConversionRequest&, absl::string_view, absl::string_view,
                Segments*),
