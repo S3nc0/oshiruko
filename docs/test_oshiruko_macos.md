@@ -11,9 +11,12 @@ tools/run_regression.sh --fresh    # ignore Bazel's cached passing results
 
 It exits 0 only if nothing failed. Logs of each step go to a timestamped folder
 under `$TMPDIR` (set `REGRESSION_RESULTS_DIR` to choose another). Other options:
-`--jobs N` (or `--jobs=N`; Bazel parallelism, default 4 for a 16 GB Mac) and
+`--jobs N` (or `--jobs=N`; Bazel parallelism, default 4 for a 16 GB Mac),
 `--list` (prints the test targets the run would use, for `--quick` too; it
-builds nothing and leaves no files).
+builds nothing and leaves no files), `--ai-venv DIR` (env `OSHIRUKO_AI_VENV`,
+default `${OSHIRUKO_BUILD_TOOLS_DIR:-$HOME/ime/build-tools}/venv-ai`), and
+`--ai-train-venv DIR` (env `OSHIRUKO_AI_TRAIN_VENV`, default
+`${OSHIRUKO_BUILD_TOOLS_DIR:-$HOME/ime/build-tools}/venv-ai-train`).
 
 ## What it runs
 
@@ -23,9 +26,11 @@ builds nothing and leaves no files).
    `update_deps.py`, `build_qt.py`). The Zenz runtime and the package are not
    needed for the tests.
 2. **Incremental build check**: `tools/check_incremental_build.sh` builds a tiny
-   program, changes a header and a generated include file, and builds again. If
-   Bazel does not recompile it, the run stops and fails, because the tests could
-   pass on old objects. It takes a few seconds.
+   program in three separate steps (baseline, header-only change, and
+   generated-include-only change). If Bazel does not recompile after either
+   change — or fails to build because another run is using the folder — the run
+   stops before Bazel tests and fails, because tests could pass on old objects.
+   It takes a few seconds.
 3. **Bazel tests**: every `*_test` target under `src/` with
    `--config=oss_macos --macos_cpus=arm64 -c opt --jobs=4`. Targets that exist
    only for Linux or Windows are skipped by Bazel and counted separately.
@@ -33,8 +38,12 @@ builds nothing and leaves no files).
    opens the settings dialog on Qt's offscreen platform (no window appears) with
    a fake settings server and a temporary profile.
 4. **Python checks**: offline audit, release preflight and postflight, release
-   tools, dictionary tools, Zenz runtime lock, and the self-test of the
-   script itself (`tools/tests/test_run_regression.py`).
+   tools, dictionary tools (including `test_oshiruko_ut.py`), Zenz runtime lock,
+   offline AI tool tests (`tools/ai/tests` with `venv-ai` and
+   `tools/ai/tests/test_colab_finetune.py` with `venv-ai-train`, run with
+   Hugging Face offline flags so nothing is downloaded, and recorded as `SKIP`
+   — never a silent `PASS` — when a virtualenv or required package is missing),
+   and the self-test of the script itself (`tools/tests/test_run_regression.py`).
 
 ### How the Bazel run is judged
 
@@ -116,9 +125,9 @@ lines do not change later candidates.
 
 ## Not covered yet
 
-Next-word suggestions in English mode are not built yet; their tests come with
-that code. English mode has unit, session and controller tests in the run. Its two
-speed tests are run by hand, because a busy Mac would make them fail:
-`//english:english_engine_benchmark_test` and
-`//session:session_english_benchmark_test` (`-c opt --test_output=all`). Anything that needs real typing in
-an app (secure fields, sleep and wake, appearance) is for the owner.
+English mode (including next-word suggestions) has unit, session and controller
+tests in the run. Its two speed tests are run by hand, because a busy Mac would
+make them fail: `//english:english_engine_benchmark_test` and
+`//session:session_english_benchmark_test` (`-c opt --test_output=all`).
+Anything that needs real typing in an app (secure fields, sleep and wake,
+appearance) is checked by hand.

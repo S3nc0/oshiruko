@@ -8,6 +8,7 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 
 ### Changed
 
+- 2026-12-04: Run the offline `tools/ai/tests` suite and `test_colab_finetune.py` in `tools/run_regression.sh` using configurable AI virtualenvs (`--ai-venv`, `--ai-train-venv`, `OSHIRUKO_BUILD_TOOLS_DIR`, `OSHIRUKO_AI_VENV`, `OSHIRUKO_AI_TRAIN_VENV`), recording a clear `SKIP` instead of a silent pass when a virtualenv is missing, and include `tools/dictionary/tests/test_oshiruko_ut.py`. Document local `~/ime/...` paths in `docs/dictionaries.md` and `docs/test_oshiruko_macos.md` as defaults rather than hard-coded locations ([#17](https://github.com/S3nc0/oshiruko/pull/17)).
 - 2026-12-04: Put the full notices for the English word list into the macOS package (`licenses/english-word-list.txt`): SymSpell's MIT text, the Google Books Ngram CC BY 3.0 attribution and SCOWL's whole `Copyright` file, quoted exactly from the official repository. The package verify step now checks that the file is there, identical to the source and complete. See [the dictionaries guide](docs/dictionaries.md#english-word-list-notices) ([#16](https://github.com/S3nc0/oshiruko/pull/16)).
 - 2026-12-04: Add the candidate window look to the Appearance page of the settings: theme, five base colours, corner radius, opacity, switches for the usage panel and the AI label, and a live preview. Settings apply without a restart, and settings you did not touch are kept. The Japanese label for opacity is now 不透明度. See [the appearance guide](docs/oshiruko_appearance.md) ([#10](https://github.com/S3nc0/oshiruko/pull/10)).
 - 2026-12-03: Rewrite the Japanese README from the English one ([#6](https://github.com/S3nc0/oshiruko/pull/6)).
@@ -16,6 +17,7 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 
 ### Fixed
 
+- 2026-12-04: Check header-only and generated-include-only changes in separate steps in `tools/check_incremental_build.sh`, mention in its failure messages that another run may be using the folder, and add self-tests in `tools/tests/test_run_regression.py` covering incremental-check failures and AI virtualenv skips ([#17](https://github.com/S3nc0/oshiruko/pull/17)).
 - 2026-12-04: Harden `tools/ai/` scoring and pair scripts: treat malformed JSON from `llama-server` as a fatal server error (exit 3), remove stale `--out`/`--out-json` files before scoring begins, avoid a duplicate `/props` request, include trailing-symbol counts in mock Markdown reports, parse nested `\item[...]` labels, defer raw line-number scans until an overlap is found, and apply mode `0700` to newly created parent output directories ([#11](https://github.com/S3nc0/oshiruko/pull/11)).
 - 2026-12-04: Recompile C++ code when only a header or a generated file changed. Incremental builds on macOS kept old objects, so a package could carry an old dictionary. `tools/check_incremental_build.sh` checks this in the regression run and before packaging; see [the build guide](docs/build_oshiruko_macos.md#stale-objects) ([#8](https://github.com/S3nc0/oshiruko/pull/8)).
 
