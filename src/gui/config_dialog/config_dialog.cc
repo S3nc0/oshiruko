@@ -111,8 +111,11 @@
 
 #include <QColor>
 #include <QColorDialog>
+#include <QMouseEvent>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShowEvent>
+#include <QTabBar>
 #include <QScreen>
 
 #include "absl/log/check.h"
@@ -473,7 +476,12 @@ ConfigDialog::ConfigDialog()
                                        QWidget* tab, const char* object_name) {
     QLayout* contents_layout = tab->layout();
     CHECK(contents_layout != nullptr);
-    auto* contents = new QWidget;
+    // The contents widget starts inside the tab, so moving the page into it
+    // stays within this window and keeps the tab order of the .ui file. A
+    // widget without a parent is a window of its own, and moving the page
+    // there rebuilt the focus chain in creation order (Tab skipped half of
+    // the General page).
+    auto* contents = new QWidget(tab);
     contents->setLayout(contents_layout);
     contents_layout->setSizeConstraint(QLayout::SetMinAndMaxSize);
 
@@ -494,6 +502,11 @@ ConfigDialog::ConfigDialog()
   make_scrollable_tab(suggestionsTab, "suggestionsScrollArea");
   make_scrollable_tab(privacyTab, "privacyScrollArea");
   make_scrollable_tab(miscTab, "miscScrollArea");
+  // Show every tab: without scroll buttons the tab bar asks for the width of
+  // all tabs, and the dialog is at least that wide. With them, the English
+  // labels pushed the last tab (Misc) behind two arrows.
+  configDialogTabWidget->setUsesScrollButtons(false);
+  configDialogTabWidget->tabBar()->setElideMode(Qt::ElideNone);
   // The English tab follows the Appearance tab and scrolls like the others.
   InitializeEnglishControls();
   make_scrollable_tab(englishTab_, "englishScrollArea");
@@ -907,11 +920,9 @@ ConfigDialog::ConfigDialog()
     application->installEventFilter(this);
   }
 
-  // When clicking these messages, CheckBoxs corresponding
-  // to them should be toggled.
-  // We cannot use connect/slot as QLabel doesn't define
-  // clicked slot by default.
-  incognitoModeMessage->installEventFilter(this);
+  // A click on the message under the Secret mode checkbox toggles it. The
+  // filter on the application above already sees the label's events, so the
+  // label gets no filter of its own: with both, one click toggled twice.
 
 #ifndef _WIN32
   defaultImeButtonsWidget->setVisible(false);
@@ -947,29 +958,9 @@ ConfigDialog::ConfigDialog()
   IMEHotKeyDisabledCheckBox->setVisible(false);
 #endif  // _WIN32
 
-  // QScrollArea does not automatically propagate child minimumSizeHint().
-  // Recalculate the two tab widths after translations and platform filtering.
-  const auto synchronize_minimum_width = [](QScrollArea* area,
-                                            QWidget* contents,
-                                            QVBoxLayout* layout) {
-    layout->invalidate();
-    layout->activate();
-    const int content_width = contents->minimumSizeHint().width();
-    if (content_width > 0) {
-      const int scrollbar_width =
-          area->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, area);
-      area->setMinimumWidth(content_width + scrollbar_width +
-                            2 * area->frameWidth());
-    }
-  };
-  synchronize_minimum_width(inputSupportScrollArea,
-                            inputSupportScrollAreaWidgetContents,
-                            inputSupportContentLayout);
-#if defined(_WIN32) || defined(__APPLE__)
-  synchronize_minimum_width(inputAppearanceScrollArea,
-                            inputAppearanceScrollAreaWidgetContents,
-                            inputAppearanceContentLayout);
-#endif  // _WIN32 || __APPLE__
+  // Every page and the whole tab bar fit the width of the dialog. Done again
+  // when the dialog is shown, once the style has set the final sizes.
+  FitPagesToTheirContents();
 #if defined(__linux__)
   // The .ui file uses a compact cross-platform default. Linux has a larger
   // interactive appearance editor: give it a useful initial viewport while
@@ -1006,9 +997,6 @@ ConfigDialog::~ConfigDialog() {
   // lambda, and no event filter on the application.
   if (QCoreApplication *application = QCoreApplication::instance()) {
     application->removeEventFilter(this);
-  }
-  if (incognitoModeMessage != nullptr) {
-    incognitoModeMessage->removeEventFilter(this);
   }
   // The style hints are not a child: their colour scheme signal reaches the
   // previews of this dialog.
@@ -8707,7 +8695,11 @@ void ConfigDialog::ClearUnusedUserPrediction() {
 }
 
 void ConfigDialog::EditZenzFeedback() {
-  ShowZenzFeedbackManagementDialog(this, base_config_);
+  // The dialog shows the auto-block and reading-length rules: those on the
+  // page now, also before Apply, not those loaded when the settings opened.
+  config::Config current;
+  ConvertToProto(&current);
+  ShowZenzFeedbackManagementDialog(this, current);
 }
 
 void ConfigDialog::EditUserDictionary() {
@@ -10120,7 +10112,57 @@ void ConfigDialog::EnableApplyButton() {
       ->setEnabled(IsModified());
 }
 
-// Catch MouseButtonRelease event to toggle the CheckBoxes
+void ConfigDialog::FitPagesToTheirContents() {
+  // A QScrollArea does not pass on the minimum width of its contents, so a
+  // page wider than the dialog got a horizontal scroll bar and its right
+  // column was cut off (the Advanced page in English). Each page's scroll
+  // area asks for its contents' width plus a vertical scroll bar; the tab
+  // widget then makes the dialog wide enough for the widest page.
+  for (int i = 0; i < configDialogTabWidget->count(); ++i) {
+    QWidget *page = configDialogTabWidget->widget(i);
+    for (QScrollArea *area : page->findChildren<QScrollArea *>(
+             QString(), Qt::FindDirectChildrenOnly)) {
+#if defined(__linux__)
+      // Linux sizes its larger appearance editor itself (below).
+      if (area == inputAppearanceScrollArea) continue;
+#endif  // __linux__
+      QWidget *contents = area->widget();
+      if (contents == nullptr) continue;
+      // The layouts keep the sizes their widgets had before the style gave
+      // them their final fonts (with cocoa, the English Advanced page
+      // measured 341 px instead of 660). Ask every widget again first.
+      for (QWidget *child : contents->findChildren<QWidget *>()) {
+        child->updateGeometry();
+      }
+      if (QLayout *layout = contents->layout()) {
+        layout->invalidate();
+        layout->activate();
+      }
+      const int content_width = std::max(contents->minimumSizeHint().width(),
+                                         contents->minimumWidth());
+      if (content_width <= 0) continue;
+      // The style's scroll bar extent can be smaller than the bar the area
+      // really shows (14 against 18 px with Fusion); take the larger.
+      const int scrollbar_width = std::max(
+          area->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, area),
+          area->verticalScrollBar()->sizeHint().width());
+      area->setMinimumWidth(content_width + scrollbar_width +
+                            2 * area->frameWidth());
+    }
+  }
+}
+
+void ConfigDialog::showEvent(QShowEvent *event) {
+  // Sizes are final only now: the style and the fonts of the platform are
+  // applied when the dialog is polished.
+  ensurePolished();
+  FitPagesToTheirContents();
+  if (QLayout *dialog_layout = layout()) {
+    dialog_layout->activate();
+  }
+  QDialog::showEvent(event);
+}
+
 void ConfigDialog::changeEvent(QEvent* event) {
   QDialog::changeEvent(event);
   if (event->type() == QEvent::PaletteChange ||
@@ -10147,8 +10189,12 @@ bool ConfigDialog::eventFilter(QObject *obj, QEvent *event) {
     }
   }
 
-  if (event->type() == QEvent::MouseButtonRelease) {
-    if (obj == incognitoModeMessage) {
+  if (event->type() == QEvent::MouseButtonRelease &&
+      obj == incognitoModeMessage) {
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    if (mouse->button() == Qt::LeftButton &&
+        incognitoModeMessage->rect().contains(mouse->position().toPoint()) &&
+        incognitoModeCheckBox->isEnabled()) {
       incognitoModeCheckBox->toggle();
     }
   }

@@ -24,6 +24,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QMouseEvent>
 #include <QPoint>
 #include <QTimer>
 #include <QScrollBar>
@@ -37,6 +38,7 @@
 #include <QTableWidget>
 #include <QWheelEvent>
 #include <QStyleHints>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTranslator>
 #include <cstdint>
@@ -2840,6 +2842,182 @@ TEST_F(ConfigDialogAppearanceTest, CharacterFormSnapshots) {
   QCoreApplication::processEvents();
   save("character-form-2-after-edit");
   dialog_->hide();
+}
+
+
+// --- the dialog's size, tab order and smaller controls ----------------------
+
+// Shows the dialog and lets it lay itself out.
+void ShowAndSettle(QDialog* dialog) {
+  dialog->show();
+  dialog->activateWindow();
+  QApplication::processEvents();
+}
+
+// Every tab is visible in the tab bar, in English and in Japanese: no scroll
+// arrows, the last tab (Misc) inside the bar. The English labels used to push
+// Misc behind two arrows.
+TEST_F(ConfigDialogAppearanceTest, EveryTabIsVisibleInTheTabBar) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    Open(Config(), language);
+    ShowAndSettle(dialog_.get());
+    QTabWidget* tabs = Find<QTabWidget>("configDialogTabWidget");
+    QTabBar* bar = tabs->tabBar();
+    ASSERT_GT(bar->count(), 0);
+    EXPECT_LE(bar->tabRect(bar->count() - 1).right(), bar->width() - 1);
+    EXPECT_LE(bar->sizeHint().width(), bar->width());
+    for (int i = 0; i < bar->count(); ++i) {
+      EXPECT_TRUE(bar->rect().contains(bar->tabRect(i))) << i;
+    }
+  }
+}
+
+// No page of the dialog needs a horizontal scroll bar: each one fits the
+// width of the dialog as it opens, in English and in Japanese. The English
+// Advanced page was cut off on the right.
+TEST_F(ConfigDialogAppearanceTest, NoPageNeedsAHorizontalScrollBar) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    Open(Config(), language);
+    ShowAndSettle(dialog_.get());
+    QTabWidget* tabs = Find<QTabWidget>("configDialogTabWidget");
+    for (int i = 0; i < tabs->count(); ++i) {
+      tabs->setCurrentIndex(i);
+      QApplication::processEvents();
+      int areas = 0;
+      for (QScrollArea* area :
+           tabs->widget(i)->findChildren<QScrollArea*>()) {
+        if (!area->isVisible()) continue;
+        ++areas;
+        EXPECT_EQ(0, area->horizontalScrollBar()->maximum())
+            << tabs->widget(i)->objectName().toStdString() << " "
+            << area->objectName().toStdString();
+      }
+      EXPECT_GT(areas, 0) << i;
+    }
+  }
+}
+
+// Tab walks the General page from top to bottom, every control once.
+TEST_F(ConfigDialogAppearanceTest, TabWalksTheGeneralPageTopToBottom) {
+  const std::vector<std::string> want = {
+      "inputModeComboBox",          "punctuationsSettingComboBox",
+      "symbolsSettingComboBox",     "yenSignComboBox",
+      "spaceCharacterFormComboBox", "selectionShortcutModeComboBox",
+      "numpadCharacterFormComboBox", "keymapSettingComboBox",
+      "editKeymapButton",           "romanTablePresetComboBox",
+      "editRomanTableButton"};
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    Open(Config(), language);
+    ShowAndSettle(dialog_.get());
+    QTabWidget* tabs = Find<QTabWidget>("configDialogTabWidget");
+    QWidget* page = Find<QWidget>("basicTab");
+    tabs->setCurrentWidget(page);
+    QApplication::processEvents();
+    // The controls of the page in the order Tab reaches them.
+    std::vector<std::string> got;
+    QWidget* start = tabs->tabBar();
+    for (QWidget* w = start->nextInFocusChain(); w != start;
+         w = w->nextInFocusChain()) {
+      if (page->isAncestorOf(w) && w->isVisible() && w->isEnabled() &&
+          (w->focusPolicy() & Qt::TabFocus) &&
+          qobject_cast<QScrollArea*>(w) == nullptr) {
+        got.push_back(w->objectName().toStdString());
+      }
+    }
+    EXPECT_EQ(want, got);
+    // And they are where the order says: each one lower, or on the same row
+    // and further right.
+    for (size_t i = 1; i < want.size(); ++i) {
+      const QPoint a =
+          Find<QWidget>(want[i - 1].c_str())->mapTo(page, QPoint(0, 0));
+      const QPoint b = Find<QWidget>(want[i].c_str())->mapTo(page, QPoint(0, 0));
+      EXPECT_TRUE(b.y() > a.y() + 4 || (std::abs(b.y() - a.y()) <= 4 &&
+                                        b.x() > a.x()))
+          << want[i - 1] << " then " << want[i];
+    }
+  }
+}
+
+// A click on the text under Secret mode toggles it once; another button or a
+// disabled checkbox does nothing. The text used to toggle twice per click
+// (no change).
+TEST_F(ConfigDialogAppearanceTest, ClickingTheSecretModeTextTogglesItOnce) {
+  Open(Config());
+  ShowAndSettle(dialog_.get());
+  Find<QTabWidget>("configDialogTabWidget")
+      ->setCurrentWidget(Find<QWidget>("privacyTab"));
+  QApplication::processEvents();
+  QLabel* text = Find<QLabel>("incognitoModeMessage");
+  QCheckBox* box = Check("incognitoModeCheckBox");
+  const auto click = [text](Qt::MouseButton button) {
+    const QPointF at = QPointF(text->rect().center());
+    const QPointF global = QPointF(text->mapToGlobal(text->rect().center()));
+    QMouseEvent press(QEvent::MouseButtonPress, at, global, button, button,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(text, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, at, global, button,
+                        Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(text, &release);
+  };
+  ASSERT_FALSE(box->isChecked());
+  click(Qt::LeftButton);
+  EXPECT_TRUE(box->isChecked());
+  click(Qt::LeftButton);
+  EXPECT_FALSE(box->isChecked());
+  click(Qt::RightButton);
+  EXPECT_FALSE(box->isChecked());
+  box->setEnabled(false);
+  click(Qt::LeftButton);
+  EXPECT_FALSE(box->isChecked());
+}
+
+// The feedback manager (Advanced, Manage...) shows the auto-block and reading
+// length rules as they are on the page, also before Apply.
+TEST_F(ConfigDialogAppearanceTest, TheFeedbackManagerShowsTheRulesOnThePage) {
+  Config stored;
+  stored.set_use_zenz_feedback_recording(true);
+  stored.set_use_zenz_feedback_reuse(true);
+  stored.set_use_zenz_auto_block_rejected_correction(true);
+  stored.set_zenz_auto_block_reject_threshold(1);
+  stored.set_zenz_auto_block_minimum_reject_percentage(80);
+  stored.set_use_zenz_feedback_min_key_length(true);
+  stored.set_zenz_feedback_min_key_length(7);
+  Open(stored);
+  ShowAndSettle(dialog_.get());
+  QSpinBox* threshold = Spin("zenzFeedbackAutoBlockRejectThresholdSpinBox");
+  QSpinBox* percentage =
+      Spin("zenzFeedbackAutoBlockMinimumRejectPercentageSpinBox");
+  QSpinBox* length = Spin("zenzFeedbackMinKeyLengthSpinBox");
+  threshold->setValue(4);
+  percentage->setValue(60);
+  length->setValue(5);
+  ASSERT_EQ(4, threshold->value());
+  ASSERT_EQ(60, percentage->value());
+  ASSERT_EQ(5, length->value());
+
+  QString footer;
+  QTimer::singleShot(0, [&footer] {
+    QWidget* manager = QApplication::activeModalWidget();
+    ASSERT_NE(nullptr, manager);
+    for (QLabel* label : manager->findChildren<QLabel*>()) {
+      if (label->text().contains(QString::fromUtf8("自動ブロック"))) {
+        footer = label->text();
+      }
+    }
+    static_cast<QDialog*>(manager)->reject();
+  });
+  QPushButton* manage = Find<QPushButton>("editZenzFeedbackButton");
+  ASSERT_TRUE(manage->isEnabled());
+  manage->click();
+  EXPECT_TRUE(footer.contains(QString::fromUtf8("最低拒否 4 回 / 60 %")))
+      << footer.toStdString();
+  EXPECT_TRUE(footer.contains(QString::fromUtf8("5文字以上")))
+      << footer.toStdString();
+  // Nothing was saved by opening it.
+  EXPECT_EQ(0, server_.save_count);
 }
 
 }  // namespace

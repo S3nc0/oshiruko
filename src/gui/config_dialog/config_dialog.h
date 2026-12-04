@@ -34,6 +34,7 @@
 
 #include <QObject>
 #include <QByteArray>
+#include <QShowEvent>
 #include <QTimer>
 
 class QCheckBox;
@@ -109,8 +110,10 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
  protected:
   bool eventFilter(QObject *obj, QEvent *event) override;
   void changeEvent(QEvent *event) override;
+  void showEvent(QShowEvent *event) override;
 
  private:
+  void FitPagesToTheirContents();
   bool GetConfig(config::Config *config);
   commands::Output::ConfigUpdateResult SetConfig(
       const config::Config& config, config::Config* committed);

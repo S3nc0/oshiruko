@@ -3945,6 +3945,7 @@
   <tabstop>numpadCharacterFormComboBox</tabstop>
   <tabstop>keymapSettingComboBox</tabstop>
   <tabstop>editKeymapButton</tabstop>
+  <tabstop>romanTablePresetComboBox</tabstop>
   <tabstop>editRomanTableButton</tabstop>
   <tabstop>historyLearningLevelComboBox</tabstop>
   <tabstop>clearUserHistoryButton</tabstop>
