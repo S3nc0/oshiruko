@@ -475,9 +475,9 @@ void EnglishHandler::SendKeyWhileComposing(const KeyEvent& key,
 
 void EnglishHandler::MoveFocus(int step) {
   const int rows = static_cast<int>(suggestions_.size()) + 1;
-  // The list is entered at the first suggestion, row 1.
+  // Tab and ↓ enter the list at the top row the window shows, the typed word.
   focused_row_ =
-      focused_row_.has_value() ? (*focused_row_ + step + rows) % rows : 1;
+      focused_row_.has_value() ? (*focused_row_ + step + rows) % rows : 0;
 }
 
 bool EnglishHandler::MayAskNextWordAfterTyped() const {

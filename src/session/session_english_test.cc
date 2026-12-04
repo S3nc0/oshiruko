@@ -211,6 +211,7 @@ TEST_F(SessionEnglishTest, TypeChooseAndCommit) {
 
   TypeEnglish("th");
   Special(Key::DOWN);
+  Special(Key::DOWN);
   EXPECT_EQ(Special(Key::ENTER).consumed(), true);
   EXPECT_EQ(Result(), "the");
   EXPECT_FALSE(command_.output().pass_key_to_application());
@@ -220,6 +221,31 @@ TEST_F(SessionEnglishTest, TypeChooseAndCommit) {
   EXPECT_EQ(Result(), "th");
   EXPECT_TRUE(command_.output().pass_key_to_application());
   EXPECT_FALSE(Special(Key::ENTER).consumed());
+}
+
+// Each ↓ moves the highlight one row, starting at the top row the window
+// shows, also when the client asks TestSendKey first.
+TEST_F(SessionEnglishTest, DownMovesOneRowFromTheTop) {
+  StartEnglish();
+  TypeEnglish("th");
+  ASSERT_THAT(Rows(), ElementsAre("th", "the", "there", "then"));
+  ASSERT_FALSE(command_.output().candidate_window().has_focused_index());
+  Key down;
+  down.set_special_key(Key::DOWN);
+  down.set_mode(commands::ENGLISH);
+  for (const uint32_t expected : {0, 1, 2}) {
+    commands::Command test;
+    test.mutable_input()->set_type(commands::Input::TEST_SEND_KEY);
+    *test.mutable_input()->mutable_key() = down;
+    session_->TestSendKey(&test);
+    EXPECT_TRUE(test.output().consumed());
+    SendKey(down);
+    EXPECT_EQ(command_.output().candidate_window().focused_index(), expected);
+    EXPECT_EQ(Preedit(), "th");
+  }
+  Special(Key::ENTER);
+  EXPECT_EQ(Result(), "there");
+  EXPECT_FALSE(command_.output().pass_key_to_application());
 }
 
 TEST_F(SessionEnglishTest, SwitchFromJapaneseCommitsTheComposition) {
@@ -447,6 +473,7 @@ TEST_F(SessionEnglishTest, VerboseLogsHoldNoTypedText) {
   TypeEnglish("qzxjv");
   EXPECT_THAT(Rows(), ElementsAre("qzxjv", "qzxjvalpha", "qzxjvbeta"));
   Special(Key::DOWN);
+  Special(Key::DOWN);
   Special(Key::ENTER);
   EXPECT_EQ(Result(), "qzxjvalpha");
   TypeEnglish(" qzxjvgamma ");
@@ -547,6 +574,8 @@ TEST_F(SessionEnglishSmartTest, RowsAndKeys) {
   EXPECT_EQ(Result(), "today ");
   TypeEnglish("now");
   EXPECT_THAT(Rows(), ElementsAre("now", "7:45 AM", "07:45"));
+  // The first Tab highlights the typed word, the second the first smart row.
+  Special(Key::TAB);
   Special(Key::TAB);
   Special(Key::ENTER);
   EXPECT_EQ(Result(), "7:45 AM");
@@ -661,6 +690,7 @@ TEST_F(SessionEnglishSmartTest, NeverLearned) {
   StartEnglish();
   // Every way to choose a smart row or a result.
   TypeEnglish("today");
+  Special(Key::TAB);
   Special(Key::TAB);
   Special(Key::ENTER);
   EXPECT_EQ(Result(), "December 4, 2026");
