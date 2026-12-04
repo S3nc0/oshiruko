@@ -47,7 +47,7 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 
 **Also working:** a usage panel, a conversion status indicator, adjustable corner radius and opacity for the candidate window, and an opt-in [typing log](docs/typing_logger.md) for training.
 
-**The "AI" label** marks English next-word suggestions today. On Japanese (Zenz) candidates it is still planned: the label is drawn, but nothing marks those candidates yet.
+**The "AI" label** marks English next-word suggestions and, in Japanese, the candidate Zenz picked. Zenz shows its pick in the text you are typing; when you press Space to see the candidates, the row with the same text carries the label, also after Space went back to the normal conversion. With several segments, the pick is split once along the normal conversion Zenz was given; only the part under the selected segment is marked, and nothing is marked when that part cannot be told exactly (for example after you change a segment's length). Moving through the rows does not move the label. A pick that is not among the candidates gets no row, and the candidates and their order never change. The pick is kept in memory only until you commit, cancel, change the reading, run Zenz again or leave the field, and not at all in incognito. The Appearance switch "Label candidates chosen by AI" hides the label.
 
 ## How it works
 

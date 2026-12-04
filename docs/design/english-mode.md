@@ -4,7 +4,9 @@ Status: **approved on 2026-12-03.** It covers completion and spelling, and the
 parts of the AI next-word step that they must leave room for. Line numbers are
 from commit a8d02ec49. The text below is the approved proposal. Next-word
 suggestions were built on 2026-12-04; see
-[Next-word suggestions (as built)](#next-word-suggestions-as-built).
+[Next-word suggestions (as built)](#next-word-suggestions-as-built). The AI label on
+Japanese (Zenz) rows was built on 2026-12-04; see
+[Candidates and the AI label](#candidates-and-the-ai-label).
 
 ## Decided (2026-12-03)
 
@@ -180,14 +182,43 @@ call to it fails, the key still goes to the app (existing behaviour).
   footer then shows the existing "Tab 選択, Enter 確定". **The renderer needs no change.**
 - **English**: the next-word AI sets `ai_chosen` on its rows. Completions and fixes come
   from a word list and never get it.
-- **Japanese (Zenz)**: nothing sets `ai_chosen` yet. A Zenz pick is drawn as preedit
-  text (`Session::OutputZenzLiveCorrection`, `session.cc:8467`); it is not a row. Proposal, as
-  a separate task after the typing logger merges: the session remembers the last
-  accepted reading and text. After the candidate window is filled, it marks the rows
-  with the same text for the same reading, also after Space went back to the normal conversion.
-  For several segments it uses `zenz_segment_projection` and marks nothing when that
-  fails. Text that Mozc does not offer has no row, so no label. Adding a row would
-  change Japanese mode and is not proposed.
+- **Japanese (Zenz)**, built 2026-12-04, fixed after review the same day. A Zenz
+  pick is drawn as preedit text (`Session::OutputZenzLiveCorrection`); it is not a
+  row. Where the pick is adopted (the feedback fast path and the model's answer),
+  `RememberZenzPickForLabel` keeps its reading and text and lays it **once** over the
+  Mozc baseline segments Zenz was given (`ZenzAdoptionInput::baseline_segments`,
+  `PendingZenzLiveCorrection::baseline_segments`) with
+  `ProjectZenzValueToMozcSegments`, storing the parts as byte ranges of the reading
+  (`ZenzAiLabelPick`, `session/zenz_ai_label.h`). As the last step of `SendKey` and
+  `SendCommand`, after the candidate window is filled, `MarkZenzPickInCandidateWindow`
+  sets `ai_chosen` on the rows with the same text for the same reading, also after
+  Space went back to the normal conversion:
+  - Same reading: the keys of the preedit segments sent with the window must make up
+    the pick's reading (full-width punctuation in the preedit is matched as in
+    `ReconcileZenzBaselineKeysForRequest`). The preedit's values are never used: they
+    show whichever row is highlighted, and projecting against them labelled wrong
+    rows (亜 for あ after a resize, 東 for とうきょう) and made labels flicker.
+  - Suggestion and prediction rows stand for the whole reading and are compared with
+    the whole pick (a pending roman tail split off as a second highlighted segment
+    does not matter here). Conversion rows stand for the one focused segment: they are
+    compared with the stored parts that exactly cover that segment's reading. When a
+    part crosses the segment's edge (a resized segment), has unknown inner boundaries
+    (Zenz changed neighbouring segments that have no anchor), or the projection
+    failed, nothing is marked. Other windows (transliteration, usage) are never marked.
+  - Text that Mozc does not offer has no row, so no label. Only `ai_chosen` changes:
+    no row is added, removed or moved, and the conversion and the committed text are
+    the same with and without the label (session tests compare them byte for byte).
+  - The pick is the owner's typing: in memory only and never logged. It is forgotten
+    on commit, on Revert, ResetContext and a field-type switch, when the composition
+    is gone (this covers a focus change, which commits), as soon as
+    `GetQueryForConversion()` differs from its reading (Backspace, a new key,
+    `UpdateComposition`; Space, moving through rows, segment focus and size,
+    prediction, transliteration and ConvertCancel keep the reading), at the start of
+    every forced Zenz run (so a run that agrees with Mozc or fails leaves no old label),
+    when the owner blocks the pick, in English mode, in incognito (config or request;
+    it is then not kept at all) and when the config turns Zenz live correction off.
+  - The Appearance switch `oshiruko_show_ai_label` hides the label in the renderer for
+    Japanese rows exactly as for English ones (`ShowsAiLabel` in `CandidateView.mm`).
 
 ## Data structures, loading and memory
 
@@ -394,6 +425,10 @@ never selects `ENGLISH` and the handler is never created.
 Everything else is new files in `src/english/`. `session.cc` (11,919 lines) is the
 busiest file, so its hooks are single calls. The commit count is for upstream at ba3987620.
 
+The Japanese AI label adds +77 lines to `session.cc` (single-line hooks plus the four
+small methods that remember, forget and apply the pick) and +23 to `session.h`; the
+matching itself is in the new `session/zenz_ai_label.cc`.
+
 ## SymSpell: port or own code
 
 Checked on 2026-12-03 in full clones. Lines exclude tests, samples and bundled libraries.
@@ -480,4 +515,4 @@ treat it as a hint. The plain scan is too close to 10 ms, so the index is worth 
 3. Session, protocol and controller hooks; settings `english_suggestions` and the app list.
 4. Learned words (if decision 6 is yes), docs, both READMEs, changelog.
 
-The next-word AI and the Japanese AI label are separate tasks.
+The next-word AI and the Japanese AI label were separate tasks; both are built.

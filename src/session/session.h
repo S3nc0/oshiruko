@@ -52,6 +52,7 @@
 #include "session/ime_context.h"
 #include "session/keymap.h"
 #include "session/zenz_adoption_policy.h"
+#include "session/zenz_ai_label.h"
 #include "session/zenz_context_assembler.h"
 #include "session/zenz_context_sanitizer.h"
 #include "session/zenz_feedback_store.h"
@@ -619,6 +620,17 @@ class Session {
   // leading reading/value correspondence.
   std::vector<StablePresentationSpan> zenz_live_stable_spans_;
 
+  // The last Zenz pick drawn as preedit: its reading, its text, and the text
+  // laid over the Mozc segments Zenz was given. Candidate rows with the same
+  // text for the same reading get the "AI" label (session/zenz_ai_label.h).
+  // It is the owner's typing: kept in memory only, never logged, and
+  // forgotten on commit, revert, reset, focus change, a changed reading, a
+  // forced Zenz run, incognito and when Zenz is turned off. Unlike zenz_live_*,
+  // it survives Space going back to the normal conversion.
+  ZenzAiLabelPick zenz_label_pick_;
+  // Counts remembered picks, so a commit forgets only a pick made before it.
+  uint64_t zenz_label_serial_ = 0;
+
   ZenzContextAssembler zenz_context_assembler_;
   ZenzContextSanitizer zenz_context_sanitizer_;
   ZenzOutputValidator zenz_output_validator_;
@@ -890,6 +902,17 @@ class Session {
       mozc::commands::SessionCommand::CommandType type);
 
   bool HasVisibleZenzLiveCorrection() const;
+
+  // The "AI" label on Japanese rows that Zenz picked (zenz_label_*).
+  void RememberZenzPickForLabel(
+      absl::string_view key, absl::string_view value,
+      const std::vector<ZenzBaselineSegment>& baseline_segments);
+  void ForgetZenzPickForLabel();
+  bool CanLabelZenzPick() const;
+  // Runs last in SendKey and SendCommand: forgets the pick after a commit or
+  // when the composition is gone, else labels the matching rows of the output.
+  void FinishZenzPickLabel(uint64_t serial_at_start,
+                           commands::Command* command);
   void SetPendingZenzFeedbackAccepted(
       absl::string_view key,
       absl::string_view context_class,

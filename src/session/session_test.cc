@@ -157,6 +157,7 @@ class SessionTestPeer : testing::TestPeer<Session> {
   PEER_VARIABLE(zenz_live_mozc_value_);
   PEER_VARIABLE(zenz_live_context_class_);
   PEER_VARIABLE(zenz_live_stable_spans_);
+  PEER_VARIABLE(zenz_label_pick_);
   PEER_VARIABLE(live_conversion_protected_spans_);
   PEER_VARIABLE(zenz_live_corrector_);
   PEER_VARIABLE(pending_zenz_live_);
@@ -28490,6 +28491,514 @@ TEST_F(SessionTest, SelectedDateNextKeyCommitPreservesParticleContext) {
     }
   }
   std::cout << "MOZKEY_DATE_NEXT_KEY_REGRESSION=PASS scenarios=10" << std::endl;
+}
+
+
+// The "AI" label on Japanese rows that Zenz picked (session/zenz_ai_label.h).
+namespace {
+
+using ::testing::ElementsAre;
+using ::testing::IsEmpty;
+
+config::Config ZenzAiLabelTestConfig() {
+  config::Config config;
+  config::ConfigHandler::GetDefaultConfig(&config);
+  config.set_use_live_conversion(true);
+  config.set_live_conversion_delay_msec(0);
+  config.set_live_conversion_min_key_length(2);
+  config.set_use_zenz_live_correction(true);
+  config.set_use_zenz_synthetic_candidate(true);
+  config.set_zenz_live_correction_min_key_length(2);
+  config.set_zenz_live_correction_delay_msec(1000);
+  config.set_defer_live_conversion_display_until_zenz_result(false);
+  config.set_session_keymap(config::Config::CUSTOM);
+  config.set_custom_keymap_table(
+      "status\tkey\tcommand\n"
+      "Conversion\tSpace\tConvertNext\n"
+      "Conversion\tEnter\tCommit\n"
+      "Conversion\tEscape\tCancel\n"
+      "Conversion\tRight\tSegmentFocusRight\n"
+      "Conversion\tShift Left\tSegmentWidthShrink\n"
+      "Conversion\tShift Space\tForceZenzLiveCorrection\n"
+      "Composition\tBackspace\tBackspace\n"
+      "ZenzConversion\tSpace\tRevertZenzToMozc\n");
+  return config;
+}
+
+// Made-up text: "あい" has the rows 愛, 亜衣 and 藍.
+Segments ZenzAiLabelOneSegment() {
+  Segments segments;
+  Segment* segment = segments.add_segment();
+  segment->set_key("あい");
+  AddCandidate("あい", "愛", segment);
+  AddCandidate("あい", "亜衣", segment);
+  AddCandidate("あい", "藍", segment);
+  return segments;
+}
+
+// Made-up text: "あい" + "です", Mozc's text 愛です.
+Segments ZenzAiLabelTwoSegments() {
+  Segments segments = ZenzAiLabelOneSegment();
+  Segment* segment = segments.add_segment();
+  segment->set_key("です");
+  AddCandidate("です", "です", segment);
+  AddCandidate("です", "デス", segment);
+  return segments;
+}
+
+std::vector<std::string> AiChosenRows(const commands::Command& command) {
+  std::vector<std::string> rows;
+  for (const auto& candidate : command.output().candidate_window().candidate()) {
+    if (candidate.ai_chosen()) {
+      rows.push_back(candidate.value());
+    }
+  }
+  return rows;
+}
+
+}  // namespace
+
+class SessionZenzAiLabelTest : public SessionTest {
+ protected:
+  void SetUpZenzAiLabelSession(Session* session) {
+    InitSessionToPrecomposition(session);
+    const config::Config config = ZenzAiLabelTestConfig();
+    session->SetConfig(config);
+    session->SetKeyMapManager(
+        std::make_shared<keymap::KeyMapManager>(config));
+  }
+
+  // Types `romaji` and lets Zenz pick `zenz_value`, drawn as preedit.
+  void TypeAndShowZenzPick(absl::string_view kana, absl::string_view romaji,
+                           const Segments& segments,
+                           absl::string_view zenz_value,
+                           MockConverter* converter, Session* session,
+                           commands::Command* command) {
+    SessionTestPeer peer(*session);
+    // Live conversion converts again after each key; the last one counts.
+    EXPECT_CALL(*converter, StartConversion(_, _))
+        .WillRepeatedly(DoAll(SetArgPointee<1>(segments), Return(true)));
+    InsertCharacterString(kana, romaji, session, command);
+    ASSERT_EQ(session->context().state(), ImeContext::CONVERSION);
+    ASSERT_TRUE(command->output().zenz_live_correction_pending());
+    Mock::VerifyAndClearExpectations(converter);
+
+    ZenzLiveResponse response;
+    response.ok = true;
+    response.value = std::string(zenz_value);
+    command->Clear();
+    ASSERT_TRUE(peer.ApplyZenzLiveCorrectionResult(response, command));
+    EXPECT_PREEDIT(std::string(zenz_value), *command);
+    EXPECT_EQ(peer.zenz_label_pick_().value, zenz_value);
+  }
+};
+
+TEST_F(SessionZenzAiLabelTest, MarksTheSingleSegmentPickAfterSpace) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+  SessionTestPeer peer(session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あい", "ai", ZenzAiLabelOneSegment(), "亜衣",
+                      converter.get(), &session, &command);
+
+  // Space goes back to the normal conversion; the pick is still remembered.
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_PREEDIT("愛", command);
+  EXPECT_EQ(peer.zenz_label_pick_().value, "亜衣");
+
+  // The second Space opens the candidate window: only 亜衣 has the label.
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(command.output().has_candidate_window());
+  ASSERT_GE(command.output().candidate_window().candidate_size(), 3);
+  EXPECT_THAT(AiChosenRows(command), ElementsAre("亜衣"));
+
+  // Moving to the next row keeps the label on the same row.
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_THAT(AiChosenRows(command), ElementsAre("亜衣"));
+
+  // Commit forgets it.
+  ASSERT_TRUE(SendKey("Enter", &session, &command));
+  EXPECT_TRUE(command.output().has_result());
+  EXPECT_TRUE(peer.zenz_label_pick_().key.empty());
+  EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+}
+
+TEST_F(SessionZenzAiLabelTest, MarksTheFocusedSegmentOfSeveral) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+  SessionTestPeer peer(session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あいです", "aidesu", ZenzAiLabelTwoSegments(),
+                      "亜衣です", converter.get(), &session, &command);
+
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_PREEDIT("愛です", command);
+
+  // First segment: the projection gives it 亜衣.
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(command.output().has_candidate_window());
+  ASSERT_EQ(command.output().preedit().segment_size(), 2);
+  EXPECT_THAT(AiChosenRows(command), ElementsAre("亜衣"));
+}
+
+TEST_F(SessionZenzAiLabelTest, MarksTheSecondSegment) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あいです", "aidesu", ZenzAiLabelTwoSegments(),
+                      "愛デス", converter.get(), &session, &command);
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_PREEDIT("愛です", command);
+
+  // The second segment: the projection gives it デス, not です.
+  ASSERT_TRUE(SendKey("Right", &session, &command));
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(command.output().has_candidate_window());
+  ASSERT_EQ(command.output().preedit().segment_size(), 2);
+  EXPECT_THAT(AiChosenRows(command), ElementsAre("デス"));
+}
+
+TEST_F(SessionZenzAiLabelTest, MarksNothingWhenTheProjectionFails) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+  SessionTestPeer peer(session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あいです", "aidesu", ZenzAiLabelTwoSegments(),
+                      "亜衣です", converter.get(), &session, &command);
+  // A pick for the same reading that cannot be laid over the two segments:
+  // です would have to come before the text of the first segment.
+  peer.zenz_label_pick_() = MakeZenzAiLabelPick(
+      {{"あい", "愛"}, {"です", "です"}}, "あいです", "です亜衣");
+  ASSERT_TRUE(peer.zenz_label_pick_().parts.empty());
+
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(command.output().has_candidate_window());
+  EXPECT_THAT(AiChosenRows(command), IsEmpty());
+  ASSERT_TRUE(SendKey("Right", &session, &command));
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_THAT(AiChosenRows(command), IsEmpty());
+}
+
+TEST_F(SessionZenzAiLabelTest, NeedsTheSameReading) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+  SessionTestPeer peer(session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あい", "ai", ZenzAiLabelOneSegment(), "亜衣",
+                      converter.get(), &session, &command);
+  peer.zenz_label_pick_().key = "あいう";
+
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  // A pick for another reading is forgotten at once.
+  EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(command.output().has_candidate_window());
+  EXPECT_THAT(AiChosenRows(command), IsEmpty());
+}
+
+TEST_F(SessionZenzAiLabelTest, ChangesNothingButTheLabel) {
+  std::string with_label_window;
+  std::string without_label_window;
+  std::string with_label_result;
+  std::string without_label_result;
+  for (const bool label : {true, false}) {
+    SCOPED_TRACE(label ? "with label" : "without label");
+    MockEngine engine;
+    std::shared_ptr<MockConverter> converter =
+        CreateEngineConverterMock(&engine);
+    Session session(engine);
+    SetUpZenzAiLabelSession(&session);
+    SessionTestPeer peer(session);
+
+    commands::Command command;
+    TypeAndShowZenzPick("あいです", "aidesu", ZenzAiLabelTwoSegments(),
+                        "亜衣です", converter.get(), &session, &command);
+    if (!label) {
+      peer.zenz_label_pick_() = ZenzAiLabelPick();
+    }
+    ASSERT_TRUE(SendKey("Space", &session, &command));
+    ASSERT_TRUE(SendKey("Space", &session, &command));
+    ASSERT_TRUE(command.output().has_candidate_window());
+    EXPECT_EQ(AiChosenRows(command).size(), label ? 1 : 0);
+
+    commands::CandidateWindow window = command.output().candidate_window();
+    for (auto& candidate : *window.mutable_candidate()) {
+      candidate.clear_ai_chosen();
+    }
+    commands::Output output = command.output();
+    *output.mutable_candidate_window() = window;
+    (label ? with_label_window : without_label_window) =
+        output.SerializeAsString();
+
+    ASSERT_TRUE(SendKey("Enter", &session, &command));
+    ASSERT_TRUE(command.output().has_result());
+    (label ? with_label_result : without_label_result) =
+        command.output().result().SerializeAsString();
+  }
+  // Byte for byte the same rows, order, preedit and committed text.
+  EXPECT_EQ(with_label_window, without_label_window);
+  EXPECT_EQ(with_label_result, without_label_result);
+  EXPECT_FALSE(with_label_result.empty());
+}
+
+TEST_F(SessionZenzAiLabelTest, IsForgottenOnResetPaths) {
+  enum class Path {
+    kSubmit,
+    kRevert,
+    kResetContext,
+    kFieldType,
+    kIncognitoConfig,
+    kIncognitoRequest,
+    kZenzOff,
+    kBlock,
+  };
+  for (const Path path :
+       {Path::kSubmit, Path::kRevert, Path::kResetContext, Path::kFieldType,
+        Path::kIncognitoConfig, Path::kIncognitoRequest, Path::kZenzOff,
+        Path::kBlock}) {
+    SCOPED_TRACE(static_cast<int>(path));
+    MockEngine engine;
+    std::shared_ptr<MockConverter> converter =
+        CreateEngineConverterMock(&engine);
+    Session session(engine);
+    SetUpZenzAiLabelSession(&session);
+    if (path == Path::kBlock) {
+      config::Config config = ZenzAiLabelTestConfig();
+      config.set_custom_keymap_table(
+          config.custom_keymap_table() +
+          "ZenzConversion\tCtrl Delete\tBlockVisibleZenzCorrection\n");
+      session.SetConfig(config);
+      session.SetKeyMapManager(
+          std::make_shared<keymap::KeyMapManager>(config));
+    }
+    SessionTestPeer peer(session);
+
+    commands::Command command;
+    TypeAndShowZenzPick("あい", "ai", ZenzAiLabelOneSegment(), "亜衣",
+                        converter.get(), &session, &command);
+    ASSERT_FALSE(peer.zenz_label_pick_().value.empty());
+
+    switch (path) {
+      case Path::kSubmit:  // Also what a focus change sends.
+        SetSendCommandCommand(commands::SessionCommand::SUBMIT, &command);
+        session.SendCommand(&command);
+        break;
+      case Path::kRevert:
+        SetSendCommandCommand(commands::SessionCommand::REVERT, &command);
+        session.SendCommand(&command);
+        break;
+      case Path::kResetContext:
+        SetSendCommandCommand(commands::SessionCommand::RESET_CONTEXT,
+                              &command);
+        session.SendCommand(&command);
+        break;
+      case Path::kFieldType:
+        SwitchInputFieldType(commands::Context::PASSWORD, &session);
+        break;
+      case Path::kIncognitoConfig: {
+        config::Config config = ZenzAiLabelTestConfig();
+        config.set_incognito_mode(true);
+        session.SetConfig(config);
+        break;
+      }
+      case Path::kIncognitoRequest: {
+        commands::Request request;
+        request.set_is_incognito_mode(true);
+        session.SetRequest(request);
+        break;
+      }
+      case Path::kZenzOff: {
+        config::Config config = ZenzAiLabelTestConfig();
+        config.set_use_zenz_live_correction(false);
+        session.SetConfig(config);
+        break;
+      }
+      case Path::kBlock:
+        ASSERT_TRUE(SendKey("Ctrl Delete", &session, &command));
+        EXPECT_PREEDIT("愛", command);
+        break;
+    }
+    EXPECT_TRUE(peer.zenz_label_pick_().key.empty());
+    EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+  }
+}
+
+TEST_F(SessionZenzAiLabelTest, IsNotRememberedInIncognito) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+  config::Config config = ZenzAiLabelTestConfig();
+  config.set_incognito_mode(true);
+  session.SetConfig(config);
+  SessionTestPeer peer(session);
+
+  EXPECT_CALL(*converter, StartConversion(_, _))
+      .WillOnce(
+          DoAll(SetArgPointee<1>(ZenzAiLabelOneSegment()), Return(true)));
+  commands::Command command;
+  InsertCharacterString("あい", "ai", &session, &command);
+  ZenzLiveResponse response;
+  response.ok = true;
+  response.value = "亜衣";
+  command.Clear();
+  ASSERT_TRUE(peer.ApplyZenzLiveCorrectionResult(response, &command));
+  EXPECT_PREEDIT("亜衣", command);
+  EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_THAT(AiChosenRows(command), IsEmpty());
+}
+
+
+// Probe 1A, end to end: shrinking the first segment to "あ" must not label 亜,
+// which Zenz never picked.
+TEST_F(SessionZenzAiLabelTest, ShrunkSegmentGetsNoLabel) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あいです", "aidesu", ZenzAiLabelTwoSegments(),
+                      "亜衣デス", converter.get(), &session, &command);
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_PREEDIT("愛です", command);
+
+  Segments shrunk;
+  Segment* first = shrunk.add_segment();
+  first->set_key("あ");
+  AddCandidate("あ", "あ", first);
+  AddCandidate("あ", "亜", first);
+  Segment* second = shrunk.add_segment();
+  second->set_key("いです");
+  AddCandidate("いです", "いです", second);
+  EXPECT_CALL(*converter, ResizeSegment(_, _, _, _))
+      .WillOnce(DoAll(SetArgPointee<0>(shrunk), Return(true)));
+  ASSERT_TRUE(SendKey("Shift Left", &session, &command));
+  EXPECT_PREEDIT("あいです", command);
+
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(command.output().has_candidate_window());
+  EXPECT_PREEDIT("亜いです", command);
+  EXPECT_THAT(AiChosenRows(command), IsEmpty());
+}
+
+// Probe 1C, end to end: Zenz changed both segments, so the split is unknown;
+// the label must not appear only while 亜衣 is highlighted.
+TEST_F(SessionZenzAiLabelTest, NoFlickerWhileMovingThroughRows) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あいです", "aidesu", ZenzAiLabelTwoSegments(),
+                      "亜衣デス", converter.get(), &session, &command);
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  for (const char* highlighted : {"亜衣", "藍", "愛"}) {
+    SCOPED_TRACE(highlighted);
+    ASSERT_TRUE(SendKey("Space", &session, &command));
+    ASSERT_TRUE(command.output().has_candidate_window());
+    EXPECT_PREEDIT(absl::StrCat(highlighted, "です"), command);
+    EXPECT_THAT(AiChosenRows(command), IsEmpty());
+  }
+}
+
+// The label stays on the same row while moving through the rows.
+TEST_F(SessionZenzAiLabelTest, LabelStaysWhileMovingThroughRows) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あいです", "aidesu", ZenzAiLabelTwoSegments(),
+                      "亜衣です", converter.get(), &session, &command);
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  for (const char* highlighted : {"亜衣", "藍", "愛"}) {
+    SCOPED_TRACE(highlighted);
+    ASSERT_TRUE(SendKey("Space", &session, &command));
+    EXPECT_PREEDIT(absl::StrCat(highlighted, "です"), command);
+    EXPECT_THAT(AiChosenRows(command), ElementsAre("亜衣"));
+  }
+}
+
+// S2: a changed reading forgets the pick, even without leaving the
+// composition.
+TEST_F(SessionZenzAiLabelTest, ChangedReadingForgetsThePick) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+  SessionTestPeer peer(session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あい", "ai", ZenzAiLabelOneSegment(), "亜衣",
+                      converter.get(), &session, &command);
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(SendKey("Escape", &session, &command));
+  ASSERT_EQ(session.context().state(), ImeContext::COMPOSITION);
+  // Escape keeps the reading, and so the pick.
+  EXPECT_EQ(peer.zenz_label_pick_().value, "亜衣");
+
+  ASSERT_TRUE(SendKey("Backspace", &session, &command));
+  EXPECT_EQ(session.context().composer().GetQueryForConversion(), "あ");
+  EXPECT_TRUE(peer.zenz_label_pick_().key.empty());
+  EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+
+  ASSERT_TRUE(SendKey("u", &session, &command));
+  EXPECT_EQ(session.context().composer().GetQueryForConversion(), "あう");
+  EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+}
+
+// S3: a forced Zenz run that agrees with Mozc leaves no old label.
+TEST_F(SessionZenzAiLabelTest, ForcedRunForgetsTheOldPick) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SetUpZenzAiLabelSession(&session);
+  SessionTestPeer peer(session);
+
+  commands::Command command;
+  TypeAndShowZenzPick("あい", "ai", ZenzAiLabelOneSegment(), "亜衣",
+                      converter.get(), &session, &command);
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  EXPECT_PREEDIT("愛", command);
+  ASSERT_EQ(peer.zenz_label_pick_().value, "亜衣");
+
+  ASSERT_TRUE(SendKey("Shift Space", &session, &command));
+  EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+
+  // This time Zenz agrees with Mozc.
+  ZenzLiveResponse response;
+  response.ok = true;
+  response.value = "愛";
+  command.Clear();
+  peer.ApplyZenzLiveCorrectionResult(response, &command);
+  EXPECT_TRUE(peer.zenz_label_pick_().value.empty());
+
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(SendKey("Space", &session, &command));
+  ASSERT_TRUE(command.output().has_candidate_window());
+  EXPECT_THAT(AiChosenRows(command), IsEmpty());
 }
 
 }  // namespace session
