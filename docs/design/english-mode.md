@@ -119,6 +119,7 @@ call to it fails, the key still goes to the app (existing behaviour).
   session answers `DIRECT` and gives the key back.
 - Settings: `english_suggestions` (5150, on) and `english_direct_input_apps` (5151, bundle
   ids one per line). A change applies at the next activation or input source change.
+  The settings dialog has an English tab for all three: [English settings](../english_settings.md).
 - For the cursor check the controller reads the one character before the cursor and
   sends only yes or no (`Context.cursor_behind_letter`). Japanese characters do not count
   as letters, because Japanese has no spaces. No other app text is read in English mode.

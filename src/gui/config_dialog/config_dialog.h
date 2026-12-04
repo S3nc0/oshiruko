@@ -98,6 +98,8 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
   virtual void LoadRendererCandidateAppearance();
   virtual void ResetRendererAppearanceControls();
   virtual void UpdateRendererAppearanceControls();
+  virtual void ResetEnglishControls();
+  virtual void UpdateEnglishControls();
   virtual void LaunchAdministrationDialog();
   virtual void SetMozkeyAsDefaultIme();
   virtual void RestorePreviousDefaultImeSetting();
@@ -122,6 +124,10 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
   void InitializeWindowsImeIconStyleControls();
   void ConvertRendererAppearanceFromProto(const config::Config &config);
   void ConvertRendererAppearanceToProto(config::Config *config) const;
+  // The English tab (config_dialog_english.cc).
+  void InitializeEnglishControls();
+  void ConvertEnglishFromProto(const config::Config &config);
+  void ConvertEnglishToProto(config::Config *config) const;
   void ConvertFromProto(const config::Config &config);
   bool Update();
   void Reload();
@@ -130,6 +136,7 @@ class ConfigDialog : public QDialog, private Ui::ConfigDialog {
   bool IsModified() const;
 
   QWidget* conversion_status_preview_ = nullptr;
+  QWidget* englishTab_ = nullptr;
   // OshirukoWindowPreview widgets of the Appearance page.
   std::vector<QWidget*> oshiruko_previews_;
   // The settings-only controls are added to the existing Dictionary tab.

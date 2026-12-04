@@ -1832,6 +1832,76 @@ The current Windows default IME override will be saved so it can be restored lat
         <source>Zenz correction maximum wait must be at least 50 ms.</source>
         <translation>Zenz correction maximum wait must be at least 50 ms.</translation>
     </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>English mode</source>
+        <translation>English mode</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Reset the English settings to their defaults</source>
+        <translation>Reset the English settings to their defaults</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>English suggestions</source>
+        <translation>English suggestions</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Off gives plain typing in &quot;A&quot;, exactly as before. Turning it off applies when you return to the app; turning it on applies when you next switch to &quot;A&quot; or change input source.</source>
+        <translation>Off gives plain typing in &quot;A&quot;, exactly as before. Turning it off applies when you return to the app; turning it on applies when you next switch to &quot;A&quot; or change input source.</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Keep direct input in these apps</source>
+        <translation>Keep direct input in these apps</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Bundle IDs, for example com.apple.Terminal. Adding the app you are typing in applies when you return to it; removing an app applies when you next switch to &quot;A&quot; or change input source.</source>
+        <translation>Bundle IDs, for example com.apple.Terminal. Adding the app you are typing in applies when you return to it; removing an app applies when you next switch to &quot;A&quot; or change input source.</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>A bundle ID can't be empty or appear twice.</source>
+        <translation>A bundle ID can't be empty or appear twice.</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Add</source>
+        <translation>Add</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Remove</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Restore defaults</source>
+        <translation>Restore defaults</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Learn my words</source>
+        <translation>Learn my words</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Keeps single words and how often you use them, encrypted on this Mac. &quot;Clear personalization data&quot; on the Dictionary tab deletes them.</source>
+        <translation>Keeps single words and how often you use them, encrypted on this Mac. &quot;Clear personalization data&quot; on the Dictionary tab deletes them.</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>English</source>
+        <translation>English</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Words learned in English mode are cleared too.</source>
+        <translation>Words learned in English mode are cleared too.</translation>
+    </message>
 </context>
 <context>
     <name>mozc::gui::GenericTableEditorDialog</name>
