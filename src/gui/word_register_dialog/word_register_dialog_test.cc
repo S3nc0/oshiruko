@@ -1214,6 +1214,56 @@ TEST_F(WordRegisterReloadTest, RepeatedIdKeepsTheChosenOrAsks) {
   }
 }
 
+// The same question reached through OK instead of the tool launch: the file
+// could not be read when the launch failed, and is then put right with two
+// dictionaries of the same name and id. OK must say that more than one
+// dictionary matches, choose none, keep the word and leave the file alone.
+TEST_F(WordRegisterReloadTest, AmbiguousAtOkShowsTheMessage) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    const std::string path(UserDictionaryStorage().filename());
+    SaveDictionariesWithIds({{"Same", 77}, {"Same", 77}});
+    const std::string repeated = ReadFile(path);
+    SaveDictionariesWithIds({{"Same", 5}, {"Same", 6}});
+    const std::string good = ReadFile(path);
+    server_.launch_tool_result = false;
+    server_.on_launch_tool = [&] {
+      UserDictionaryStorage other;
+      ASSERT_TRUE(other.Lock());
+      WriteFile(path, good.substr(0, good.size() - 6));
+      ASSERT_TRUE(other.UnLock());
+    };
+    Open(nullptr);
+    combo_->setCurrentIndex(1);
+    Click(launch_);
+    const QString unreadable =
+        ui.japanese() ? QStringLiteral("ユーザー辞書を読み込めなかったため")
+                      : QStringLiteral("The user dictionary could not be read");
+    ASSERT_EQ(1, messages_.size());
+    EXPECT_TRUE(messages_[0].contains(unreadable))
+        << messages_[0].toStdString();
+    server_.on_launch_tool = nullptr;
+    WriteFile(path, repeated);
+    ClickOk();
+    ASSERT_EQ(2, messages_.size()) << "no message at OK";
+    EXPECT_TRUE(messages_[1].contains(
+        ui.japanese() ? QStringLiteral("辞書「Same」に当てはまる辞書が複数")
+                      : QStringLiteral("More than one dictionary now matches "
+                                       "\"Same\"")))
+        << messages_[1].toStdString();
+    EXPECT_TRUE(dialog_->isVisible());
+    EXPECT_EQ(-1, combo_->currentIndex());
+    EXPECT_FALSE(buttons_->button(QDialogButtonBox::Ok)->isEnabled());
+    EXPECT_EQ(repeated, ReadFile(path));
+    ExpectWordKept();
+    dialog_.reset();
+    messages_.clear();
+    server_.launch_tool_result = true;
+    std::filesystem::remove(path);
+  }
+}
+
 // A dictionary renamed in another window keeps its id, so it stays chosen
 // and gets the word under its new name.
 TEST_F(WordRegisterReloadTest, RenamedElsewhereStaysChosen) {
