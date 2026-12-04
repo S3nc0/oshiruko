@@ -828,6 +828,20 @@ message Config {
   // history_learning_level.
   optional bool english_learn_words = 5152 [default = false];
 
+  // Size of the candidate window, the suggestion window and the usage panel
+  // (an appearance setting; its tag is from the free part of this range).
+  // LARGE is the size before this setting existed, MEDIUM about 20 % smaller,
+  // SMALL about 20 % smaller again. Text, rows, paddings, the corner radius,
+  // the AI label and the usage panel all scale together, on top of
+  // candidate_window_size_percent.
+  enum OshirukoWindowSize {
+    OSHIRUKO_WINDOW_SIZE_MEDIUM = 0;
+    OSHIRUKO_WINDOW_SIZE_SMALL = 1;
+    OSHIRUKO_WINDOW_SIZE_LARGE = 2;
+  }
+  optional OshirukoWindowSize oshiruko_window_size = 5153
+      [default = OSHIRUKO_WINDOW_SIZE_MEDIUM];
+
   // Do not reuse these tags. A locally tested build assigned Ruby spacing to
   // them and could reinterpret unknown fields preserved in existing configs.
   reserved 164, 165, 166;

@@ -247,6 +247,8 @@ TEST_F(RendererServerTest, UsesWindowEffectDefaultsWhenFieldsAreAbsent) {
 
 TEST_F(RendererServerTest, AppliesWindowEffectsWithClamping) {
   config::Config input = config::ConfigHandler::DefaultConfig();
+  // At the Large size, which draws the radius as clamped.
+  input.set_oshiruko_window_size(config::Config::OSHIRUKO_WINDOW_SIZE_LARGE);
   input.set_candidate_window_custom_corner_radius(999);
   input.set_suggest_window_custom_corner_radius(23);
   input.set_ruby_window_custom_corner_radius(999);

@@ -87,7 +87,8 @@ struct MaterialMetrics {
   int row_height = 44;
   int row_inset = 8;               // gap between the window edge and a row
   int row_text_padding = 12;       // gap between a row's edge and its text
-  int row_radius_delta = 4;        // row radius = window radius - 4
+  int row_radius_delta = 4;        // row radius = window radius - 4, see
+                                   // MaterialRowRadius()
   int number_min_width = 18;
   int number_gap = 12;             // number to candidate
   int ai_pill_height = 18;
@@ -98,8 +99,14 @@ struct MaterialMetrics {
   int key_cap_padding = 6;
   int key_cap_height = 18;
   int key_cap_radius = 5;
+  int window_max_width = 480;      // longer text is cut with an ellipsis
+  // Vertical writing: the longest column of candidate text; longer text is
+  // cut with an ellipsis. About 18 characters at the candidate size.
+  int vertical_max_text_length = 360;
+  int window_gap = 8;              // between the window and the usage panel
   // Usage panel.
   int usage_width = 248;
+  int usage_max_height = 480;      // a longer panel is cut at the bottom
   int usage_padding_vertical = 16;
   int usage_padding_horizontal = 20;
   int usage_row_gap = 12;
@@ -156,6 +163,22 @@ MaterialRubyPalette GetMaterialRubyPalette(MaterialSeed seed, bool dark);
 
 // Rounds value * percent / 100, never below 1 for a positive value.
 int ScaleMaterialMetric(int value, uint32_t percent);
+
+// The smallest text a scaled window draws, in points. Smaller sizes are not
+// easy to read on a screen without Retina.
+inline constexpr double kMinMaterialFontSize = 9;
+
+// A font size scaled by |percent|: rounded to whole points, so the glyphs sit
+// on the pixel grid of every screen, and never below kMinMaterialFontSize
+// (a size already below it is not made larger).
+double ScaleMaterialFont(double size, uint32_t percent);
+
+// Radius of the focused row (and of the focused usage card) inside a window
+// with |window_radius|, at |percent|: the window radius minus the scaled
+// row_radius_delta, but at least half the window radius and at least 4
+// (scaled, and never more than the window radius), so a small window radius
+// still gives a rounded row and not a square one.
+double MaterialRowRadius(double window_radius, uint32_t percent);
 
 // Fills every colour and size of |style| from the scheme. Does not touch the
 // font family, the font weight set by the user or the scaling by size percent.

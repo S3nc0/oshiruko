@@ -895,5 +895,41 @@ TEST_F(WindowUtilTest, FixedRubyRejectsOversizeOrInvalidGeometry) {
       Point(0, 0), nullptr));
 }
 
+// The usage panel keeps the gap from the window on whichever side it goes.
+TEST_F(WindowUtilTest, InfolistKeepsTheGapFromTheWindow) {
+  const Rect candidate(100, 200, 300, 150);
+  const Rect beside = WindowUtil::WidenRectBySideGap(candidate, 8);
+  EXPECT_EQ(92, beside.Left());
+  EXPECT_EQ(408, beside.Right());
+  EXPECT_EQ(candidate.Top(), beside.Top());
+  EXPECT_EQ(candidate.Height(), beside.Height());
+  const Rect no_gap = WindowUtil::WidenRectBySideGap(candidate, -3);
+  EXPECT_EQ(candidate.Left(), no_gap.Left());
+  EXPECT_EQ(candidate.Right(), no_gap.Right());
+  const Size panel(200, 120);
+
+  // Room on the right.
+  const Rect right = WindowUtil::GetWindowRectForInfolistWindow(
+      panel, beside, Rect(0, 0, 1440, 900));
+  EXPECT_EQ(candidate.Right() + 8, right.Left());
+  EXPECT_EQ(candidate.Top(), right.Top());
+
+  // No room on the right: on the left, with the same gap. The screen reaches
+  // far enough to the left that the panel fits there; when it fits on neither
+  // side it is kept on the screen instead.
+  const Rect left = WindowUtil::GetWindowRectForInfolistWindow(
+      panel, beside, Rect(-200, 0, 700, 900));
+  EXPECT_EQ(candidate.Left() - 8, left.Right());
+
+  // Vertical writing, the composition on the right of the window: the panel
+  // goes on the left.
+  const Rect column(600, 200, 100, 300);
+  const Rect preedit(710, 180, 30, 200);
+  const Rect vertical = WindowUtil::GetWindowRectForInfolistWindowAvoidingRect(
+      panel, WindowUtil::WidenRectBySideGap(column, 8), preedit,
+      Rect(0, 0, 1440, 900));
+  EXPECT_EQ(column.Left() - 8, vertical.Right());
+}
+
 }  // namespace renderer
 }  // namespace mozc

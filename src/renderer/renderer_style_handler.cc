@@ -85,11 +85,10 @@ int ScaleIntegerMetric(int value, uint32_t percent) {
                          static_cast<double>(value) * percent / 100.0)));
 }
 
+// Whole points and a floor for readability, as in the hand-drawn parts of the
+// window (ScaleMaterialFont).
 double ScaleFontSize(double value, uint32_t percent) {
-  if (value <= 0) {
-    return value;
-  }
-  return static_cast<double>(value) * percent / 100.0;
+  return ScaleMaterialFont(value, percent);
 }
 
 void ScaleTextStyle(RendererStyle::TextStyle* style, uint32_t percent) {

@@ -29,6 +29,8 @@
 
 #include "renderer/mac/mac_view_util.h"
 
+#import <CoreText/CoreText.h>
+
 #include <algorithm>
 #include <string>
 
@@ -226,6 +228,46 @@ NSAttributedString *MacViewUtil::ToNSAttributedString(
   return [[NSAttributedString alloc] initWithString:nsstr
                                          attributes:attributes];
 }
+namespace {
+// Half-width katakana and its marks (U+FF61 to U+FF9F).
+bool IsHalfWidthKatakana(unichar c) { return c >= 0xFF61 && c <= 0xFF9F; }
+}  // namespace
+
+void MacViewUtil::CenterSidewaysHalfWidthKatakana(
+    NSMutableAttributedString *vertical_text) {
+  if (vertical_text == nil) {
+    return;
+  }
+  NSString *text = [vertical_text string];
+  const NSUInteger length = [text length];
+  NSUInteger start = 0;
+  while (start < length) {
+    if (!IsHalfWidthKatakana([text characterAtIndex:start])) {
+      ++start;
+      continue;
+    }
+    NSUInteger end = start + 1;
+    while (end < length && IsHalfWidthKatakana([text characterAtIndex:end])) {
+      ++end;
+    }
+    const NSRange run = NSMakeRange(start, end - start);
+    CTFontRef font = (__bridge CTFontRef)[vertical_text
+        attribute:(__bridge id)kCTFontAttributeName
+          atIndex:start
+   effectiveRange:nullptr];
+    if (font != nullptr) {
+      const CGFloat size = CTFontGetSize(font);
+      [vertical_text addAttribute:(__bridge id)kCTBaselineOffsetAttributeName
+                            value:@(CTFontGetCapHeight(font) / 2.0)
+                            range:run];
+      [vertical_text addAttribute:(__bridge id)kCTKernAttributeName
+                            value:@(size * 0.12)
+                            range:run];
+    }
+    start = end;
+  }
+}
+
 }  // namespace mozc::renderer::mac
 }  // namespace mozc::renderer
 }  // namespace mozc

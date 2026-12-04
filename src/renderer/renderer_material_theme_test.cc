@@ -198,6 +198,33 @@ TEST(RendererMaterialThemeTest, ScaleKeepsPositiveValuesVisible) {
   EXPECT_EQ(0, ScaleMaterialMetric(0, 300));
 }
 
+// Text sizes are whole points (sharp on every screen) and do not go below 9
+// points, unless they were smaller at 100 %.
+TEST(RendererMaterialThemeTest, FontsScaleToWholePointsAndStayReadable) {
+  EXPECT_DOUBLE_EQ(20, ScaleMaterialFont(20, 100));
+  EXPECT_DOUBLE_EQ(16, ScaleMaterialFont(20, 80));
+  EXPECT_DOUBLE_EQ(13, ScaleMaterialFont(20, 64));
+  EXPECT_DOUBLE_EQ(14, ScaleMaterialFont(12, 120));
+  EXPECT_DOUBLE_EQ(10, ScaleMaterialFont(12, 80));
+  EXPECT_DOUBLE_EQ(9, ScaleMaterialFont(12, 64));
+  EXPECT_DOUBLE_EQ(9, ScaleMaterialFont(11, 64));
+  EXPECT_DOUBLE_EQ(8, ScaleMaterialFont(8, 64));
+  EXPECT_DOUBLE_EQ(0, ScaleMaterialFont(0, 80));
+}
+
+// The focused row is the window radius minus 4 (scaled), but keeps at least
+// half the window radius and 4 (scaled, at most the window radius), so a
+// window with a small radius never gets a square highlight.
+TEST(RendererMaterialThemeTest, RowRadiusFollowsTheWindowRadius) {
+  EXPECT_DOUBLE_EQ(12, MaterialRowRadius(16, 100));
+  EXPECT_DOUBLE_EQ(10, MaterialRowRadius(13, 80));
+  EXPECT_DOUBLE_EQ(7, MaterialRowRadius(10, 64));
+  EXPECT_DOUBLE_EQ(4, MaterialRowRadius(4, 100));
+  EXPECT_DOUBLE_EQ(3, MaterialRowRadius(3, 80));
+  EXPECT_DOUBLE_EQ(4, MaterialRowRadius(6, 100));
+  EXPECT_DOUBLE_EQ(0, MaterialRowRadius(0, 100));
+}
+
 TEST(RendererMaterialThemeTest, MetricsMatchTheSpec) {
   const MaterialMetrics& m = GetMaterialMetrics();
   EXPECT_EQ(272, m.window_width);

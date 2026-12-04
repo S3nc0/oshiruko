@@ -33,8 +33,9 @@
 //
 //   bazelisk run --config=oss_macos //renderer:candidate_view_snapshot -- DIR
 //
-// It builds the styles directly (no user config is read or written) and uses a
-// fake AI flag on some candidates. The window shadow is a separate window in
+// It builds the styles directly, or for the size-* images from a made-up
+// config through BuildCandidateWindowLook() as the renderer does (no user
+// config is read or written), and uses a fake AI flag on some candidates. The window shadow is a separate window in
 // the real renderer; here a soft drop shadow stands in for it.
 
 #import <Cocoa/Cocoa.h>
@@ -44,11 +45,14 @@
 #include <vector>
 
 #include "protocol/candidate_window.pb.h"
+#include "protocol/config.pb.h"
 #include "protocol/renderer_style.pb.h"
 #include "renderer/mac/CandidateView.h"
 #include "renderer/mac/InfolistView.h"
 #include "renderer/mac/mac_writing_direction.h"
 #include "renderer/renderer_material_theme.h"
+#include "renderer/renderer_color_theme.h"
+#include "renderer/renderer_style_config.h"
 #include "renderer/renderer_style_handler.h"
 
 namespace {
@@ -65,9 +69,35 @@ struct Options {
   uint32_t radius = 16;
   uint32_t size_percent = 100;
   bool show_ai_label = true;
+  // A Config::OshirukoWindowSize: the style comes from a config with this
+  // size (and the options above) as in the renderer. -1: built directly.
+  int window_size = -1;
 };
 
 void InstallStyle(const Options &options) {
+  if (options.window_size >= 0) {
+    mozc::config::Config config;
+    config.set_oshiruko_window_size(
+        static_cast<mozc::config::Config::OshirukoWindowSize>(
+            options.window_size));
+    config.set_candidate_window_color_theme(
+        options.dark ? mozc::config::Config::RENDERER_WINDOW_COLOR_DARK
+                     : mozc::config::Config::RENDERER_WINDOW_COLOR_LIGHT);
+    config.set_oshiruko_theme_seed(
+        static_cast<mozc::config::Config::OshirukoThemeSeed>(options.seed));
+    config.set_candidate_window_custom_corner_radius(options.radius);
+    config.set_oshiruko_show_ai_label(options.show_ai_label);
+    const mozc::renderer::CandidateWindowLook look =
+        mozc::renderer::BuildCandidateWindowLook(
+            config, options.dark ? mozc::renderer::SystemColorTheme::kDark
+                                 : mozc::renderer::SystemColorTheme::kLight);
+    RendererStyleHandler::SetRendererWindowStyles(
+        look.style, look.style, RendererStyleHandler::RubyWindowStyle(),
+        look.corner_radius, look.corner_radius,
+        RendererStyleHandler::CandidateWindowEffectStyle(),
+        RendererStyleHandler::CandidateWindowEffectStyle());
+    return;
+  }
   RendererStyle style;
   RendererStyleHandler::GetDefaultRendererStyle(&style);
   RendererStyleHandler::ApplyCandidateWindowTheme(options.dark, options.seed,
@@ -199,20 +229,53 @@ CandidateWindow MultiUsageWindow(bool ai) {
   return window;
 }
 
+// Long made-up candidates: the window must stay a reasonable size and cut
+// the text with an ellipsis.
+CandidateWindow LongWindow() {
+  CandidateWindow window;
+  window.set_category(mozc::commands::CONVERSION);
+  window.set_size(4);
+  window.set_position(0);
+  window.set_page_size(9);
+  window.set_focused_index(1);
+  AddCandidate(&window, 0, "長い候補", "1", nullptr, false, false);
+  AddCandidate(&window, 1,
+               "これはとても長い候補の文字列で窓が画面ほどに広がる例です",
+               "2", nullptr, true, false);
+  AddCandidate(&window, 2,
+               "supercalifragilistic-example-identifier-that-is-long", "3",
+               "英数", false, false);
+  AddCandidate(&window, 3, "半角ｶﾀｶﾅ全角カナ混合の例", "4",
+               "とても長い説明の文字列の例です", false, false);
+  window.mutable_footer()->set_index_visible(true);
+  return window;
+}
+
+// A usage entry much taller than a screen.
+CandidateWindow TallUsageWindow() {
+  CandidateWindow window = ConversionWindow(1, false);
+  auto *usages = window.mutable_usages();
+  usages->set_focused_index(0);
+  auto *info = usages->add_information();
+  info->set_id(0);
+  info->set_title("京は");
+  std::string description = "とても長い用例の説明。";
+  for (int i = 1; i <= 60; ++i) {
+    description += "\n例" + std::to_string(i) + ": 京は晴れです。京都の京は、都という意味。";
+  }
+  info->set_description(description);
+  info->add_candidate_id(1);
+  return window;
+}
+
 bool WritePng(NSBitmapImageRep *rep, NSString *path) {
   NSData *data = [rep representationUsingType:NSBitmapImageFileTypePNG
                                    properties:@{}];
   return [data writeToFile:path atomically:YES];
 }
 
-// Draws |view| at 2x onto a backdrop with a soft shadow, and saves a PNG.
-bool Snapshot(NSView *view, NSSize size, const Options &options,
-              NSString *path) {
-  const int scale = 2;
-  const CGFloat margin = 24;
-  [view setFrame:NSMakeRect(0, 0, size.width, size.height)];
-
-  NSBitmapImageRep *content = [[NSBitmapImageRep alloc]
+NSBitmapImageRep *NewRep(NSSize size, int scale) {
+  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
       initWithBitmapDataPlanes:nullptr
                     pixelsWide:static_cast<NSInteger>(size.width) * scale
                     pixelsHigh:static_cast<NSInteger>(size.height) * scale
@@ -223,27 +286,39 @@ bool Snapshot(NSView *view, NSSize size, const Options &options,
                 colorSpaceName:NSCalibratedRGBColorSpace
                    bytesPerRow:0
                   bitsPerPixel:0];
-  [content setSize:size];
+  [rep setSize:size];
+  return rep;
+}
+
+// Draws |view| at |size| (logical pixels) and |scale| device pixels each.
+NSBitmapImageRep *DrawView(NSView *view, NSSize size, int scale) {
+  [view setFrame:NSMakeRect(0, 0, size.width, size.height)];
+  NSBitmapImageRep *content = NewRep(size, scale);
   NSGraphicsContext *context =
       [NSGraphicsContext graphicsContextWithBitmapImageRep:content];
   [NSGraphicsContext saveGraphicsState];
   [NSGraphicsContext setCurrentContext:context];
   [view displayRectIgnoringOpacity:[view bounds] inContext:context];
   [NSGraphicsContext restoreGraphicsState];
+  return content;
+}
 
-  const NSSize total = NSMakeSize(size.width + margin * 2, size.height + margin * 2);
-  NSBitmapImageRep *final_rep = [[NSBitmapImageRep alloc]
-      initWithBitmapDataPlanes:nullptr
-                    pixelsWide:static_cast<NSInteger>(total.width) * scale
-                    pixelsHigh:static_cast<NSInteger>(total.height) * scale
-                 bitsPerSample:8
-               samplesPerPixel:4
-                      hasAlpha:YES
-                      isPlanar:NO
-                colorSpaceName:NSCalibratedRGBColorSpace
-                   bytesPerRow:0
-                  bitsPerPixel:0];
-  [final_rep setSize:total];
+struct Placed {
+  NSBitmapImageRep *rep;
+  NSRect rect;  // from the top left of the content, in logical pixels
+};
+
+// Draws the windows onto a backdrop with a soft shadow each, and saves a PNG.
+bool Compose(const std::vector<Placed> &windows, const Options &options,
+             int scale, NSString *path) {
+  const CGFloat margin = 24;
+  NSRect bounds = NSZeroRect;
+  for (const Placed &placed : windows) {
+    bounds = NSUnionRect(bounds, placed.rect);
+  }
+  const NSSize total = NSMakeSize(NSMaxX(bounds) + margin * 2,
+                                  NSMaxY(bounds) + margin * 2);
+  NSBitmapImageRep *final_rep = NewRep(total, scale);
   NSGraphicsContext *final_context =
       [NSGraphicsContext graphicsContextWithBitmapImageRep:final_rep];
   [NSGraphicsContext saveGraphicsState];
@@ -256,17 +331,40 @@ bool Snapshot(NSView *view, NSSize size, const Options &options,
   [shadow setShadowOffset:NSMakeSize(0, -2)];
   [shadow setShadowBlurRadius:8];
   [shadow setShadowColor:[NSColor colorWithCalibratedWhite:0 alpha:0.20]];
-  [NSGraphicsContext saveGraphicsState];
-  [shadow set];
-  NSImage *image = [[NSImage alloc] initWithSize:size];
-  [image addRepresentation:content];
-  [image drawInRect:NSMakeRect(margin, margin, size.width, size.height)
-           fromRect:NSZeroRect
-          operation:NSCompositingOperationSourceOver
-           fraction:1.0];
-  [NSGraphicsContext restoreGraphicsState];
+  for (const Placed &placed : windows) {
+    [NSGraphicsContext saveGraphicsState];
+    [shadow set];
+    NSImage *image = [[NSImage alloc] initWithSize:placed.rect.size];
+    [image addRepresentation:placed.rep];
+    // Cocoa counts from the bottom.
+    [image drawInRect:NSMakeRect(margin + NSMinX(placed.rect),
+                                 total.height - margin - NSMaxY(placed.rect),
+                                 NSWidth(placed.rect), NSHeight(placed.rect))
+             fromRect:NSZeroRect
+            operation:NSCompositingOperationSourceOver
+             fraction:1.0];
+    [NSGraphicsContext restoreGraphicsState];
+  }
   [NSGraphicsContext restoreGraphicsState];
   return WritePng(final_rep, path);
+}
+
+// Draws |view| at 2x onto a backdrop with a soft shadow, and saves a PNG.
+bool Snapshot(NSView *view, NSSize size, const Options &options,
+              NSString *path) {
+  const int scale = 2;
+  return Compose({{DrawView(view, size, scale),
+                   NSMakeRect(0, 0, size.width, size.height)}},
+                 options, scale, path);
+}
+
+// The usage panel's height limit, as the renderer sets it.
+int UsageMaximumHeight() {
+  RendererStyle style;
+  RendererStyleHandler::GetRendererStyle(&style);
+  return mozc::renderer::ScaleMaterialMetric(
+      mozc::renderer::GetMaterialMetrics().usage_max_height,
+      style.size_percent());
 }
 
 bool RenderCandidates(const CandidateWindow &window, WritingDirection direction,
@@ -276,6 +374,8 @@ bool RenderCandidates(const CandidateWindow &window, WritingDirection direction,
   [view setWritingDirection:direction];
   [view setCandidateWindow:&window];
   const NSSize size = [view updateLayout];
+  std::printf("%s: %.0fx%.0f\n", [[path lastPathComponent] UTF8String],
+              size.width, size.height);
   return Snapshot(view, size, options, path);
 }
 
@@ -324,8 +424,74 @@ bool RenderUsage(const CandidateWindow &window, WritingDirection direction,
   InfolistView *view = [[InfolistView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
   [view setWritingDirection:direction];
   [view setCandidateWindow:&window];
+  [view setMaximumHeight:UsageMaximumHeight()];
   const NSSize size = [view updateLayout];
+  std::printf("%s: %.0fx%.0f\n", [[path lastPathComponent] UTF8String],
+              size.width, size.height);
   return Snapshot(view, size, options, path);
+}
+
+// One window size: the suggestion window above, the conversion window with its
+// usage panel below, at the gap the renderer keeps; at |scale| (1: a screen
+// without Retina, 2: Retina). Horizontal or vertical writing.
+bool RenderSizeSet(WritingDirection direction, const Options &options,
+                   int scale, NSString *path) {
+  InstallStyle(options);
+  RendererStyle style;
+  RendererStyleHandler::GetRendererStyle(&style);
+  const CGFloat gap = mozc::renderer::ScaleMaterialMetric(
+      mozc::renderer::GetMaterialMetrics().window_gap, style.size_percent());
+  const CGFloat row_gap = 24;
+
+  const CandidateWindow suggestion = SuggestionWindow();
+  CandidateView *suggestion_view =
+      [[CandidateView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
+  [suggestion_view setWritingDirection:direction];
+  [suggestion_view setCandidateWindow:&suggestion];
+  const NSSize suggestion_size = [suggestion_view updateLayout];
+
+  const CandidateWindow conversion = UsageWindow(true);
+  CandidateView *conversion_view =
+      [[CandidateView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
+  [conversion_view setWritingDirection:direction];
+  [conversion_view setCandidateWindow:&conversion];
+  const NSSize conversion_size = [conversion_view updateLayout];
+
+  InfolistView *usage_view =
+      [[InfolistView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
+  [usage_view setWritingDirection:direction];
+  [usage_view setCandidateWindow:&conversion];
+  [usage_view setMaximumHeight:UsageMaximumHeight()];
+  const NSSize usage_size = [usage_view updateLayout];
+
+  std::vector<Placed> windows;
+  windows.push_back({DrawView(suggestion_view, suggestion_size, scale),
+                     NSMakeRect(0, 0, suggestion_size.width,
+                                suggestion_size.height)});
+  const CGFloat top = suggestion_size.height + row_gap;
+  if (direction == WritingDirection::kVertical) {
+    // The panel goes on the left of a vertical window.
+    windows.push_back({DrawView(usage_view, usage_size, scale),
+                       NSMakeRect(0, top, usage_size.width, usage_size.height)});
+    windows.push_back({DrawView(conversion_view, conversion_size, scale),
+                       NSMakeRect(usage_size.width + gap, top,
+                                  conversion_size.width,
+                                  conversion_size.height)});
+  } else {
+    windows.push_back({DrawView(conversion_view, conversion_size, scale),
+                       NSMakeRect(0, top, conversion_size.width,
+                                  conversion_size.height)});
+    windows.push_back({DrawView(usage_view, usage_size, scale),
+                       NSMakeRect(conversion_size.width + gap, top,
+                                  usage_size.width, usage_size.height)});
+  }
+  std::printf("%s: suggestion %.0fx%.0f, conversion %.0fx%.0f, usage "
+              "%.0fx%.0f, gap %.0f, %d%%, font %.0f\n",
+              [[path lastPathComponent] UTF8String], suggestion_size.width,
+              suggestion_size.height, conversion_size.width,
+              conversion_size.height, usage_size.width, usage_size.height, gap,
+              style.size_percent(), style.candidate_style().font_size());
+  return Compose(windows, options, scale, path);
 }
 
 }  // namespace
@@ -355,6 +521,32 @@ int RunCandidateViewSnapshot(int argc, char **argv) {
     };
 
     for (const bool dark : {false, true}) {
+      // The three window sizes, from a config as the renderer reads it, on
+      // Retina (2x) and on a screen without Retina (1x).
+      const struct {
+        mozc::config::Config::OshirukoWindowSize size;
+        const char *name;
+      } sizes[] = {
+          {mozc::config::Config::OSHIRUKO_WINDOW_SIZE_SMALL, "small"},
+          {mozc::config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM, "medium"},
+          {mozc::config::Config::OSHIRUKO_WINDOW_SIZE_LARGE, "large"},
+      };
+      for (const auto &size : sizes) {
+        Options z;
+        z.dark = dark;
+        z.window_size = size.size;
+        for (const int scale : {2, 1}) {
+          for (const WritingDirection direction :
+               {WritingDirection::kHorizontal, WritingDirection::kVertical}) {
+            const std::string name =
+                std::string("size-") + size.name +
+                (direction == WritingDirection::kVertical ? "-vertical" : "") +
+                (scale == 1 ? "-1x" : "");
+            save(RenderSizeSet(direction, z, scale, path(name.c_str(), z)));
+          }
+        }
+      }
+
       Options o;
       o.dark = dark;
       // The same text while typing, after Tab and after Space, in two base
@@ -392,6 +584,20 @@ int RunCandidateViewSnapshot(int argc, char **argv) {
                        path("usage-multi", o)));
       save(RenderUsage(MultiUsageWindow(true), WritingDirection::kVertical, o,
                        path("usage-multi-vertical", o)));
+
+      // The window layout bugs from the bug hunt.
+      save(RenderCandidates(LongWindow(), WritingDirection::kVertical, o,
+                            path("bug-vertical-long", o)));
+      save(RenderCandidates(LongWindow(), WritingDirection::kHorizontal, o,
+                            path("bug-horizontal-long", o)));
+      save(RenderUsage(TallUsageWindow(), WritingDirection::kHorizontal, o,
+                       path("bug-usage-tall", o)));
+      {
+        Options r4 = o;
+        r4.radius = 4;
+        save(RenderUsage(MultiUsageWindow(true), WritingDirection::kHorizontal,
+                         r4, path("bug-usage-multi-radius4", o)));
+      }
 
       Options no_ai = o;
       no_ai.show_ai_label = false;

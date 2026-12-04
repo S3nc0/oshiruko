@@ -28,10 +28,8 @@ using renderer::kMaterialMediumWeight;
 using renderer::RendererStyle;
 using renderer::ScaleMaterialMetric;
 
-// Space around the window for its shadow, and between the window and the usage
-// panel.
+// Space around the window for its shadow.
 constexpr double kShadowMargin = 14;
-constexpr double kPanelGap = 8;
 constexpr int kSampleRows = 3;
 
 QColor ToColor(const RendererStyle::RGBAColor& color) {
@@ -77,6 +75,7 @@ struct Layout {
   double window_width = 0;
   double window_height = 0;
   double panel_width = 0;
+  double panel_gap = 0;     // between the window and the usage panel
   double total_width = 0;   // with shadow margins
   double total_height = 0;
 };
@@ -92,9 +91,10 @@ Layout ComputeLayout(const RendererStyle& style) {
                          ScaleMaterialMetric(m.footer_height, sp);
   layout.panel_width =
       style.show_usage_panel() ? ScaleMaterialMetric(m.usage_width, sp) : 0;
+  layout.panel_gap = ScaleMaterialMetric(m.window_gap, sp);
   layout.total_width =
       layout.window_width +
-      (layout.panel_width > 0 ? kPanelGap + layout.panel_width : 0) +
+      (layout.panel_width > 0 ? layout.panel_gap + layout.panel_width : 0) +
       2 * kShadowMargin;
   layout.total_height = layout.window_height + 2 * kShadowMargin;
   return layout;
@@ -174,7 +174,7 @@ void DrawCandidateWindow(QPainter* painter, const QFont& base,
   const double inset = ScaleMaterialMetric(m.row_inset, sp);
   const double row_height = ScaleMaterialMetric(m.row_height, sp);
   double y = window.top() + ScaleMaterialMetric(m.window_padding, sp);
-  const QFont number_font = MakeFont(base, type.number * sp / 100.0,
+  const QFont number_font = MakeFont(base, renderer::ScaleMaterialFont(type.number, sp),
                                      kMaterialMediumWeight);
   // The font and weight of the style, as the real window uses them: the
   // focused row is at least medium, and the AI label follows the family.
@@ -185,7 +185,7 @@ void DrawCandidateWindow(QPainter* painter, const QFont& base,
   const QFont focused_font =
       MakeFont(base, style.candidate_style().font_size(),
                std::max(weight, kMaterialMediumWeight), family);
-  const QFont ai_font = MakeFont(base, type.ai_label * sp / 100.0,
+  const QFont ai_font = MakeFont(base, renderer::ScaleMaterialFont(type.ai_label, sp),
                                  kMaterialMediumWeight, family);
   for (int i = 0; i < kSampleRows; ++i) {
     const Sample& sample = samples[i];
@@ -194,9 +194,8 @@ void DrawCandidateWindow(QPainter* painter, const QFont& base,
     if (sample.focused) {
       painter->setPen(Qt::NoPen);
       painter->setBrush(ToColor(style.focused_background_color()));
-      // Row radius is the window radius minus 4.
-      const double row_radius =
-          std::max(0.0, radius - m.row_radius_delta);
+      // The row radius of the window (MaterialRowRadius).
+      const double row_radius = renderer::MaterialRowRadius(radius, sp);
       painter->drawRoundedRect(row, row_radius, row_radius);
     }
     const QColor number_color =
@@ -284,15 +283,15 @@ void DrawUsagePanel(QPainter* painter, const QFont& base,
                        2 * ScaleMaterialMetric(m.usage_padding_horizontal, sp);
   double y = panel.top() + ScaleMaterialMetric(m.usage_padding_vertical, sp);
 
-  const QFont word_font = MakeFont(base, type.usage_word * sp / 100.0,
+  const QFont word_font = MakeFont(base, renderer::ScaleMaterialFont(type.usage_word, sp),
                                    kMaterialMediumWeight);
   const double word_height = QFontMetricsF(word_font).height();
   DrawText(painter, word_font, text, left, y, word_height,
            QStringLiteral("京は"));
   y += word_height + ScaleMaterialMetric(m.usage_row_gap, sp) / 2.0;
 
-  const QFont meaning_font = MakeFont(base, type.usage_meaning * sp / 100.0, 400);
-  const QFont example_font = MakeFont(base, type.usage_example * sp / 100.0, 400);
+  const QFont meaning_font = MakeFont(base, renderer::ScaleMaterialFont(type.usage_meaning, sp), 400);
+  const QFont example_font = MakeFont(base, renderer::ScaleMaterialFont(type.usage_example, sp), 400);
   const QString lines[] = {QStringLiteral("「今日は」の誤変換の例"),
                            QStringLiteral("例: 京は晴れです。")};
   const QFont* fonts[] = {&meaning_font, &example_font};
@@ -305,7 +304,7 @@ void DrawUsagePanel(QPainter* painter, const QFont& base,
 
   if (style.show_ai_label()) {
     y += ScaleMaterialMetric(m.usage_row_gap, sp) / 2.0;
-    const QFont note_font = MakeFont(base, type.usage_note * sp / 100.0, 400);
+    const QFont note_font = MakeFont(base, renderer::ScaleMaterialFont(type.usage_note, sp), 400);
     const double note_padding = ScaleMaterialMetric(m.usage_note_padding, sp);
     const double note_height = QFontMetricsF(note_font).height() +
                                2 * note_padding;
@@ -388,7 +387,7 @@ void OshirukoWindowPreview::paintEvent(QPaintEvent*) {
   DrawCandidateWindow(&painter, font(), look_, window);
   if (layout.panel_width > 0) {
     DrawUsagePanel(&painter, font(), look_,
-                   QRectF(layout.window_width + kPanelGap, 0,
+                   QRectF(layout.window_width + layout.panel_gap, 0,
                           layout.panel_width, layout.window_height));
   }
 }

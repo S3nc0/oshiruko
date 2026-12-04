@@ -30,6 +30,7 @@
 #include "renderer/renderer_style_config.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -183,8 +184,7 @@ void BuildCandidateLikeStyle(const config::Config& config, ColorTheme theme,
   RendererStyleHandler::ApplyCandidateRubyFont(font_name, style);
   style->mutable_candidate_style()->set_font_weight(
       static_cast<int32_t>(NormalizeFontWeight(font_weight)));
-  RendererStyleHandler::ApplyCandidateWindowSize(
-      ClampWindowSizePercent(size_percent), style);
+  RendererStyleHandler::ApplyCandidateWindowSize(size_percent, style);
   style->set_show_ai_label(config.oshiruko_show_ai_label());
   style->set_show_usage_panel(config.oshiruko_show_usage_panel());
 }
@@ -250,6 +250,27 @@ RendererStyleHandler::RubyWindowStyle BuildRubyStyle(
 
 }  // namespace
 
+uint32_t OshirukoWindowSizeStepPercent(
+    config::Config::OshirukoWindowSize size) {
+  switch (size) {
+    case config::Config::OSHIRUKO_WINDOW_SIZE_SMALL:
+      return 64;
+    case config::Config::OSHIRUKO_WINDOW_SIZE_LARGE:
+      return 100;
+    case config::Config::OSHIRUKO_WINDOW_SIZE_MEDIUM:
+    default:
+      return 80;
+  }
+}
+
+uint32_t CandidateWindowScalePercent(const config::Config& config) {
+  const uint32_t step =
+      OshirukoWindowSizeStepPercent(config.oshiruko_window_size());
+  return static_cast<uint32_t>(std::lround(
+      ClampWindowSizePercent(config.candidate_window_size_percent()) * step /
+      100.0));
+}
+
 CandidateWindowLook BuildCandidateWindowLook(const config::Config& config,
                                              SystemColorTheme system) {
   const ColorTheme theme = ResolveRendererWindowColorTheme(
@@ -267,9 +288,15 @@ CandidateWindowLook BuildCandidateWindowLook(const config::Config& config,
                           ToMaterialSeed(config.oshiruko_theme_seed()),
                           config.candidate_window_custom_color_palette(), font,
                           config.candidate_window_font_weight(),
-                          config.candidate_window_size_percent(), &look.style);
-  look.corner_radius =
-      ClampCandidateCornerRadius(config.candidate_window_custom_corner_radius());
+                          CandidateWindowScalePercent(config), &look.style);
+  // The corner radius follows the size step (not the older size percent,
+  // whose windows kept the configured radius).
+  look.corner_radius = static_cast<uint32_t>(std::max(
+      1L, std::lround(ClampCandidateCornerRadius(
+                          config.candidate_window_custom_corner_radius()) *
+                      OshirukoWindowSizeStepPercent(
+                          config.oshiruko_window_size()) /
+                      100.0)));
   look.opacity_percent =
       ClampCandidateOpacityPercent(config.candidate_window_opacity_percent());
   look.dark = theme == config::Config::RENDERER_WINDOW_COLOR_DARK;

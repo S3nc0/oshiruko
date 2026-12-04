@@ -54,6 +54,9 @@ class InfolistWindow : public RendererBaseWindow {
   void SetSendCommandInterface(client::SendCommandInterface *send_command_interface);
   void SetWritingDirection(WritingDirection writing_direction);
   void SetCandidateWindow(const commands::CandidateWindow &candidate_window);
+  // The tallest the panel may be (logical pixels); a longer panel is cut.
+  // Applies from the next SetCandidateWindow(). 0: no limit.
+  void SetMaximumHeight(int height);
   void DelayHide(int delay);  // set duration in msecs.
   void DelayShow(int delay);
   virtual void Hide();
@@ -65,6 +68,7 @@ class InfolistWindow : public RendererBaseWindow {
   InfolistWindowTimerHandler *timer_handler_;
   NSTimer *lasttimer_;
   bool visible_;
+  int maximum_height_ = 0;
   WritingDirection writing_direction_ = WritingDirection::kHorizontal;
   void ResetView();
   mozc::client::SendCommandInterface *command_sender_;

@@ -43,6 +43,7 @@
 #include "renderer/mac/RubyWindow.h"
 #include "renderer/mac/mac_candidate_interaction.h"
 #include "renderer/mac/mac_view_util.h"
+#include "renderer/renderer_material_theme.h"
 #include "renderer/renderer_style_handler.h"
 #include "renderer/window_util.h"
 
@@ -309,6 +310,10 @@ bool CandidateController::ExecCommand(const RendererCommand &command) {
   if (usage_panel_enabled && command_.output().has_candidate_window() &&
       command_.output().candidate_window().has_usages() &&
       command_.output().candidate_window().usages().information_size() > 0) {
+    // The panel follows the size of the windows and stops at a height.
+    infolist_window_->SetMaximumHeight(mozc::renderer::ScaleMaterialMetric(
+        mozc::renderer::GetMaterialMetrics().usage_max_height,
+        appearance_style.size_percent()));
     infolist_window_->SetCandidateWindow(command_.output().candidate_window());
     infolist_visible = true;
   }
@@ -456,13 +461,23 @@ void CandidateController::AlignWindows() {
   // Align infolist window. In vertical writing, keep the usage window on
   // the outside of the candidate/preedit pair so it cannot cover the active
   // composition. Horizontal writing preserves the historical placement.
+  // Either way the panel keeps the gap of the window size from the window.
+  RendererStyle gap_style;
+  const uint32_t gap_percent =
+      RendererStyleHandler::GetRendererStyle(&gap_style)
+          ? gap_style.size_percent()
+          : 100;
+  const mozc::Rect beside_rect = WindowUtil::WidenRectBySideGap(
+      candidate_rect, mozc::renderer::ScaleMaterialMetric(
+                          mozc::renderer::GetMaterialMetrics().window_gap,
+                          gap_percent));
   const mozc::Rect infolist_rect =
       is_vertical
           ? WindowUtil::GetWindowRectForInfolistWindowAvoidingRect(
-                infolist_window_->GetWindowSize(), candidate_rect,
+                infolist_window_->GetWindowSize(), beside_rect,
                 preedit_rect, display_rect)
           : WindowUtil::GetWindowRectForInfolistWindow(
-                infolist_window_->GetWindowSize(), candidate_rect,
+                infolist_window_->GetWindowSize(), beside_rect,
                 display_rect);
   infolist_window_->MoveWindow(OriginPointInCocoaCoord(infolist_rect));
 

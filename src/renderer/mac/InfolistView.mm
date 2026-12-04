@@ -101,6 +101,8 @@ NSAttributedString *MakeVerticalAttributedString(
     }
   }
 
+  MacViewUtil::CenterSidewaysHalfWidthKatakana(vertical);
+
   NSColor *foreground =
       [base attribute:NSForegroundColorAttributeName
               atIndex:0
@@ -528,10 +530,17 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
 @interface InfolistView ()
 - (void)reloadStyle;
 
-// Draw the |row|-th horizontal row and return its height.
+// Draw the |row|-th horizontal row and return its height. Text below
+// |bottom| is not drawn: a block that does not fit is cut at its last whole
+// line, with an ellipsis.
 - (CGFloat)drawHorizontalRow:(int)row
                         ypos:(CGFloat)ypos
+                      bottom:(CGFloat)bottom
                    draw_flag:(bool)draw_flag;
+
+// True if the AI label is on and the AI chose a candidate the |row|-th usage
+// describes.
+- (bool)usageHasAiNote:(int)row;
 
 // Draw the historical horizontal view.
 - (NSSize)drawHorizontalView:(bool)draw_flag;
@@ -581,6 +590,10 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
   writingDirection_ = writing_direction;
 }
 
+- (void)setMaximumHeight:(CGFloat)height {
+  maximumHeight_ = std::max<CGFloat>(0.0, height);
+}
+
 - (void)setCandidateWindow:(const CandidateWindow *)candidate_window {
   candidate_window_.CopyFrom(*candidate_window);
   [self reloadStyle];
@@ -591,8 +604,26 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
 }
 
 #pragma mark drawing
+- (bool)usageHasAiNote:(int)row {
+  if (!style_->show_ai_label()) {
+    return false;
+  }
+  const Information &info = candidate_window_.usages().information(row);
+  for (int i = 0; i < info.candidate_id_size(); ++i) {
+    for (int c = 0; c < candidate_window_.candidate_size(); ++c) {
+      const CandidateWindow::Candidate &candidate = candidate_window_.candidate(c);
+      if (candidate.has_id() && candidate.id() == info.candidate_id(i) &&
+          candidate.ai_chosen()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 - (CGFloat)drawHorizontalRow:(int)row
                         ypos:(CGFloat)ypos
+                      bottom:(CGFloat)bottom
                    draw_flag:(bool)draw_flag {
   // Material 3 usage panel: word 22, meaning 14, examples 13, and a note box
   // when the AI chose the word. Sizes come from renderer_material_theme.
@@ -631,7 +662,8 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
   RendererStyle::TextStyle meaning_style = infostyle.description_style();
   *meaning_style.mutable_foreground_color() = word_style.foreground_color();
   RendererStyle::TextStyle example_style = infostyle.description_style();
-  example_style.set_font_size(scale.usage_example * percent / 100.0);
+  example_style.set_font_size(
+      mozc::renderer::ScaleMaterialFont(scale.usage_example, percent));
   if (focused && style_->has_focused_text_color()) {
     *word_style.mutable_foreground_color() = style_->focused_text_color();
     *meaning_style.mutable_foreground_color() = style_->focused_text_color();
@@ -661,21 +693,10 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
   const CGFloat gap = mozc::renderer::ScaleMaterialMetric(4, percent);
 
   // AI note: does the AI own one of the candidates this usage describes?
-  bool ai_note = false;
-  if (style_->show_ai_label()) {
-    for (int i = 0; i < info.candidate_id_size() && !ai_note; ++i) {
-      for (int c = 0; c < candidate_window_.candidate_size(); ++c) {
-        const CandidateWindow::Candidate &candidate = candidate_window_.candidate(c);
-        if (candidate.has_id() && candidate.id() == info.candidate_id(i) &&
-            candidate.ai_chosen()) {
-          ai_note = true;
-          break;
-        }
-      }
-    }
-  }
+  const bool ai_note = [self usageHasAiNote:row];
   RendererStyle::TextStyle note_style = infostyle.description_style();
-  note_style.set_font_size(scale.usage_note * percent / 100.0);
+  note_style.set_font_size(
+      mozc::renderer::ScaleMaterialFont(scale.usage_note, percent));
   *note_style.mutable_foreground_color() = style_->ai_label_text_color();
   const CGFloat note_pad =
       mozc::renderer::ScaleMaterialMetric(metrics.usage_note_padding, percent);
@@ -704,35 +725,51 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
     const NSRect card = NSMakeRect(infostyle.window_border() + inset, ypos,
                                    infostyle.window_width() -
                                        infostyle.window_border() * 2 - inset * 2,
-                                   height);
-    const CGFloat radius = static_cast<CGFloat>(
-                               RendererStyleHandler::GetCandidateWindowCornerRadius(
-                                   RendererStyleHandler::RendererStyleType::kCandidate)) -
-                           metrics.row_radius_delta;
+                                   std::min(height, bottom - ypos));
+    // The radius of the focused candidate row (MaterialRowRadius).
+    const CGFloat radius = mozc::renderer::MaterialRowRadius(
+        RendererStyleHandler::GetCandidateWindowCornerRadius(
+            RendererStyleHandler::RendererStyleType::kCandidate),
+        percent);
     const CGFloat limit = std::min(NSWidth(card), NSHeight(card)) / 2.0;
     const CGFloat r = std::min(std::max<CGFloat>(radius, 0.0), limit);
     [MacViewUtil::ToNSColor(style_->focused_background_color()) setFill];
     [[NSBezierPath bezierPathWithRoundedRect:card xRadius:r yRadius:r] fill];
   }
 
+  // A block is drawn down to |bottom|: the lines that fit, the last one with
+  // an ellipsis when some are left out. Returns false when nothing fit.
+  auto draw_block = [&](NSAttributedString *text, CGFloat top,
+                        CGFloat block_height) {
+    const CGFloat room = std::min(block_height, bottom - top);
+    if (room < std::min(block_height, [text size].height)) {
+      return false;
+    }
+    [text drawWithRect:NSMakeRect(left, top, content_width, room)
+               options:NSStringDrawingUsesLineFragmentOrigin |
+                       NSStringDrawingTruncatesLastVisibleLine];
+    return room >= block_height;
+  };
   CGFloat y = ypos + inner_pad_y;
-  [word_string drawWithRect:NSMakeRect(left, y, content_width, word_height)
-                    options:NSStringDrawingUsesLineFragmentOrigin];
+  if (!draw_block(word_string, y, word_height)) {
+    return height;
+  }
   y += word_height;
   if (meaning_height > 0) {
     y += gap;
-    [meaning_string drawWithRect:NSMakeRect(left, y, content_width, meaning_height)
-                         options:NSStringDrawingUsesLineFragmentOrigin];
+    if (!draw_block(meaning_string, y, meaning_height)) {
+      return height;
+    }
     y += meaning_height;
   }
   if (example_height > 0) {
     y += gap;
-    [example_string
-        drawWithRect:NSMakeRect(left, y, content_width, example_height)
-             options:NSStringDrawingUsesLineFragmentOrigin];
+    if (!draw_block(example_string, y, example_height)) {
+      return height;
+    }
     y += example_height;
   }
-  if (note_height > 0) {
+  if (note_height > 0 && y + gap * 2 + note_height <= bottom) {
     y += gap * 2;
     const NSRect box = NSMakeRect(left, y, content_width, note_height);
     const CGFloat radius =
@@ -760,30 +797,28 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
   const uint32_t percent = style_->size_percent();
   const CGFloat pad_y =
       mozc::renderer::ScaleMaterialMetric(metrics.usage_padding_vertical, percent);
-  const CGFloat pad_x =
-      mozc::renderer::ScaleMaterialMetric(metrics.usage_padding_horizontal, percent);
-  // Separate plain entries with a divider; focus cards sit close together.
-  const bool multi = usages.information_size() > 1;
-  const CGFloat row_gap = mozc::renderer::ScaleMaterialMetric(
-      multi ? 4 : metrics.usage_row_gap, percent);
+  // Several entries are cards that sit close together (the focused one is
+  // filled), without dividers.
+  const CGFloat row_gap = mozc::renderer::ScaleMaterialMetric(4, percent);
+
+  // No taller than the screen allows (maximumHeight_): what does not fit is
+  // left out, the last text cut at a whole line.
+  const CGFloat chrome = pad_y * 2 + infostyle.window_border() * 2;
+  const CGFloat limit =
+      maximumHeight_ > chrome ? maximumHeight_ : CGFLOAT_MAX;
+  const CGFloat bottom = limit - pad_y - infostyle.window_border();
 
   CGFloat ypos = infostyle.window_border() + pad_y;
-  for (int i = 0; i < usages.information_size(); ++i) {
-    ypos += [self drawHorizontalRow:i ypos:ypos draw_flag:draw_flag];
+  for (int i = 0; i < usages.information_size() && ypos < bottom; ++i) {
+    ypos += [self drawHorizontalRow:i ypos:ypos bottom:bottom draw_flag:draw_flag];
     if (i + 1 < usages.information_size()) {
-      if (draw_flag && !multi) {
-        [MacViewUtil::ToNSColor(style_->divider_color()) setFill];
-        NSRectFill(NSMakeRect(
-            infostyle.window_border() + pad_x, ypos + row_gap / 2.0,
-            infostyle.window_width() - infostyle.window_border() * 2 - pad_x * 2,
-            1.0));
-      }
       ypos += row_gap;
     }
   }
+  ypos = std::min(ypos, bottom);
   ypos += pad_y + infostyle.window_border();
 
-  return NSMakeSize(infostyle.window_width(), ypos);
+  return NSMakeSize(infostyle.window_width(), std::ceil(ypos));
 }
 
 - (NSSize)drawVerticalView:(bool)draw_flag {
@@ -844,6 +879,20 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
   std::vector<MacVerticalInfolistLayout::ItemMetrics> metrics;
   std::vector<VerticalTextMeasurement> title_measurements;
   std::vector<VerticalTextMeasurement> description_measurements;
+  // The AI note of an entry is a box left of its description, in the
+  // description's section; its width (0: no note) and its text.
+  const uint32_t percent = style_->size_percent();
+  const mozc::renderer::MaterialMetrics &material =
+      mozc::renderer::GetMaterialMetrics();
+  const int note_pad =
+      mozc::renderer::ScaleMaterialMetric(material.usage_note_padding, percent);
+  RendererStyle::TextStyle note_style = desc_style;
+  note_style.set_font_size(mozc::renderer::ScaleMaterialFont(
+      mozc::renderer::GetMaterialTypeScale().usage_note, percent));
+  *note_style.mutable_foreground_color() = style_->ai_label_text_color();
+  std::vector<int> note_widths;
+  std::vector<VerticalTextMeasurement> note_measurements;
+  NSAttributedString *note_string = nil;
 
   metrics.reserve(usages.information_size());
   title_measurements.reserve(usages.information_size());
@@ -881,9 +930,29 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
     item.description_left_padding = desc_style.left_padding();
     item.description_right_padding = desc_style.right_padding();
 
+    int note_width = 0;
+    VerticalTextMeasurement note_measurement;
+    if ([self usageHasAiNote:i]) {
+      if (note_string == nil) {
+        note_string = MakeVerticalAttributedString(kUsageAiNote, note_style);
+      }
+      note_measurement = MeasureVerticalWrappedAttributedString(
+          note_string, std::max(1, description_height - note_pad * 2));
+      note_width = note_measurement.layout_size.width + note_pad * 2;
+      const bool has_text = item.description_size.width > 0 &&
+                            item.description_size.height > 0;
+      item.description_size = mozc::Size(
+          (has_text ? item.description_size.width + section_gap : 0) +
+              note_width,
+          std::max(has_text ? item.description_size.height : 0,
+                   note_measurement.layout_size.height + note_pad * 2));
+    }
+
     metrics.push_back(item);
     title_measurements.push_back(title_measurement);
     description_measurements.push_back(description_measurement);
+    note_widths.push_back(note_width);
+    note_measurements.push_back(note_measurement);
   }
 
   MacVerticalInfolistLayout::Parameters parameters;
@@ -942,28 +1011,33 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
     const mozc::Rect description_rect =
         layout.GetDescriptionRect(i);
 
-    if (usages.has_focused_index() &&
+    // As in the horizontal panel, only with several entries.
+    if (usages.information_size() > 1 && usages.has_focused_index() &&
         i == usages.focused_index()) {
-      NSRect focused_rect = NSRectFromMozcRect(item_rect);
-      [MacViewUtil::ToNSColor(
-          infostyle.focused_background_color()) set];
-      [NSBezierPath fillRect:focused_rect];
-      [MacViewUtil::ToNSColor(
-          infostyle.focused_border_color()) set];
-      focused_rect.origin.x += 0.5;
-      focused_rect.origin.y += 0.5;
-      focused_rect.size.width =
-          std::max<CGFloat>(0.0, focused_rect.size.width - 1.0);
-      focused_rect.size.height =
-          std::max<CGFloat>(0.0, focused_rect.size.height - 1.0);
-      [NSBezierPath strokeRect:focused_rect];
+      // The rounded card of the horizontal panel, kept off the borders.
+      const NSRect card = NSInsetRect(
+          NSRectFromMozcRect(item_rect),
+          mozc::renderer::ScaleMaterialMetric(2, percent),
+          mozc::renderer::ScaleMaterialMetric(6, percent));
+      const CGFloat radius = std::min<CGFloat>(
+          mozc::renderer::MaterialRowRadius(
+              RendererStyleHandler::GetCandidateWindowCornerRadius(
+                  RendererStyleHandler::RendererStyleType::kCandidate),
+              percent),
+          std::min(NSWidth(card), NSHeight(card)) / 2.0);
+      [MacViewUtil::ToNSColor(style_->focused_background_color()) setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:card
+                                       xRadius:std::max<CGFloat>(0.0, radius)
+                                       yRadius:std::max<CGFloat>(0.0, radius)]
+          fill];
     }
 
     const Information &info = usages.information(i);
     // On the focused (secondaryContainer) entry the text is
     // onSecondaryContainer. The glyph metrics do not change.
-    const bool entry_focused =
-        usages.has_focused_index() && i == usages.focused_index();
+    const bool entry_focused = usages.information_size() > 1 &&
+                               usages.has_focused_index() &&
+                               i == usages.focused_index();
     RendererStyle::TextStyle drawn_title_style = title_style;
     RendererStyle::TextStyle drawn_desc_style = desc_style;
     if (entry_focused && style_->has_focused_text_color()) {
@@ -986,13 +1060,35 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
     NSAttributedString *description_string =
         MakeVerticalAttributedString(
             info.description(), drawn_desc_style);
+    NSRect description_text_rect = NSRectFromMozcRect(description_rect);
+    if (note_widths[i] > 0 && !description_rect.IsRectEmpty()) {
+      // The note box on the left of the section, the text on its right.
+      const NSRect section = NSRectFromMozcRect(description_rect);
+      const CGFloat text_width = description_measurements[i].layout_size.width;
+      description_text_rect = NSMakeRect(NSMaxX(section) - text_width,
+                                         NSMinY(section), text_width,
+                                         NSHeight(section));
+      const NSRect box = NSMakeRect(
+          NSMinX(section), NSMinY(section), note_widths[i],
+          note_measurements[i].layout_size.height + note_pad * 2);
+      const CGFloat box_radius = std::min<CGFloat>(
+          mozc::renderer::ScaleMaterialMetric(material.usage_note_radius,
+                                              percent),
+          std::min(NSWidth(box), NSHeight(box)) / 2.0);
+      [MacViewUtil::ToNSColor(style_->ai_label_background_color()) setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:box
+                                       xRadius:box_radius
+                                       yRadius:box_radius] fill];
+      DrawVerticalAttributedString(note_string,
+                                   NSInsetRect(box, note_pad, note_pad),
+                                   note_measurements[i].frame_width);
+    }
     if (!description_rect.IsRectEmpty() &&
         description_string != nil &&
         [description_string length] > 0 &&
         description_measurements[i].frame_width > 0) {
       DrawVerticalAttributedString(
-          description_string,
-          NSRectFromMozcRect(description_rect),
+          description_string, description_text_rect,
           description_measurements[i].frame_width);
     }
   }

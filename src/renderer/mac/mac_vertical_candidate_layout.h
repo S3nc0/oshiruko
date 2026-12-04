@@ -64,6 +64,10 @@ class MacVerticalCandidateLayout {
   struct Parameters {
     int window_border = 0;
     int cross_axis_edge_padding = 0;
+    // Between the border and the top of the candidates, and between their
+    // bottom and the border when there is no footer (the footer brings its
+    // own space below the candidates).
+    int main_axis_edge_padding = 0;
     int candidate_gap = 0;
     int card_horizontal_padding = 0;
     int card_vertical_padding = 0;
