@@ -63,8 +63,8 @@
     </message>
     <message>
         <location filename="word_register_dialog.cc" line="141"/>
-        <source>Unexpected error occurs.</source>
-        <translation type="unfinished"></translation>
+        <source>An unexpected error occurred, so the word is not saved yet. It is still here: check the part of speech and the dictionary, then press OK again.</source>
+        <translation>An unexpected error occurred, so the word is not saved yet. It is still here: check the part of speech and the dictionary, then press OK again.</translation>
     </message>
     <message>
         <location filename="word_register_dialog.cc" line="145"/>
@@ -95,6 +95,31 @@
         <location filename="word_register_dialog.cc" line="0"/>
         <source>The user dictionary can be read again. The word is not saved yet: choose a dictionary, then press OK again.</source>
         <translation>The user dictionary can be read again. The word is not saved yet: choose a dictionary, then press OK again.</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>(could not be read)</source>
+        <translation>(could not be read)</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>(no name)</source>
+        <translation>(no name)</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary file was removed. The word is not saved yet: it will go into a new dictionary, &quot;%1&quot;. Press OK again to save it.</source>
+        <translation>The user dictionary file was removed. The word is not saved yet: it will go into a new dictionary, &quot;%1&quot;. Press OK again to save it.</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary was empty, so a new dictionary, &quot;%1&quot;, was made. The word is saved in it.</source>
+        <translation>The user dictionary was empty, so a new dictionary, &quot;%1&quot;, was made. The word is saved in it.</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>More than one dictionary now matches &quot;%1&quot;, so the word is not saved yet: choose a dictionary, then press OK again.</source>
+        <translation>More than one dictionary now matches &quot;%1&quot;, so the word is not saved yet: choose a dictionary, then press OK again.</translation>
     </message>
 </context>
 </TS>

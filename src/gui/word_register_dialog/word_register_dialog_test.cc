@@ -10,11 +10,14 @@
 #include <QCoreApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFont>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPalette>
 #include <QPushButton>
 #include <QTimer>
 
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -22,9 +25,11 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "client/client.h"
 #include "client/client_interface.h"
@@ -529,14 +534,14 @@ TEST_F(WordRegisterReloadTest, FirstUseSavesOnce) {
 
 // The file is cut short before the dialog opens. It reads only part of it,
 // so OK never saves over the file: the word stays in the open dialog until
-// the file is put right.
+// the file is put right, and then goes into the dictionary chosen then.
 TEST_F(WordRegisterReloadTest, FileDamagedBeforeOpeningIsNotSavedOver) {
   SaveTwoDictionaries();
   const std::string path(UserDictionaryStorage().filename());
   const std::string good = ReadFile(path);
   const std::string damaged = good.substr(0, good.size() - 6);
   WriteFile(path, damaged);
-  Open("DictB");
+  Open(nullptr);
   ClickOk();
   ASSERT_EQ(1, messages_.size());
   EXPECT_TRUE(messages_[0].contains(
@@ -551,7 +556,15 @@ TEST_F(WordRegisterReloadTest, FileDamagedBeforeOpeningIsNotSavedOver) {
 
   WriteFile(path, good);
   ClickOk();
-  EXPECT_EQ(2, messages_.size()) << messages_.last().toStdString();
+  ASSERT_EQ(3, messages_.size());
+  EXPECT_TRUE(messages_[2].contains(
+      QStringLiteral("The user dictionary can be read again")))
+      << messages_[2].toStdString();
+  ExpectWordKept();
+  EXPECT_EQ("DictA:甲,|DictB:乙,|", DictionariesOnDisk());
+  combo_->setCurrentIndex(1);
+  ClickOk();
+  EXPECT_EQ(3, messages_.size()) << messages_.last().toStdString();
   EXPECT_FALSE(dialog_->isVisible());
   EXPECT_EQ("DictA:甲,|DictB:乙,仮登録語,|", DictionariesOnDisk());
 }
@@ -656,6 +669,572 @@ TEST_F(WordRegisterReloadTest, FailedSaveKeepsTheWord) {
   EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
   EXPECT_FALSE(dialog_->isVisible());
   EXPECT_EQ("DictA:甲,仮登録語,|DictB:乙,|", DictionariesOnDisk());
+}
+
+// The file is cut to 3 bytes before the dialog opens; what can be read of
+// it is a dictionary with no name. The list shows none of it, only one
+// placeholder, and OK reads the file again.
+TEST_F(WordRegisterReloadTest, DamagedFileShowsNoPartialDictionary) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    SaveTwoDictionaries();
+    const std::string path(UserDictionaryStorage().filename());
+    const std::string good = ReadFile(path);
+    const std::string damaged = good.substr(0, 3);
+    WriteFile(path, damaged);
+    Open(nullptr);
+    const QString placeholder = ui.japanese()
+                                    ? QStringLiteral("(読み込めません)")
+                                    : QStringLiteral("(could not be read)");
+    EXPECT_EQ(QStringList{placeholder}, Items());
+    EXPECT_TRUE(buttons_->button(QDialogButtonBox::Ok)->isEnabled());
+
+    ClickOk();
+    ASSERT_EQ(1, messages_.size());
+    const QString unreadable =
+        ui.japanese() ? QStringLiteral("ユーザー辞書を読み込めなかったため")
+                      : QStringLiteral("The user dictionary could not be read");
+    EXPECT_TRUE(messages_[0].contains(unreadable))
+        << messages_[0].toStdString();
+    ExpectWordKept();
+    EXPECT_EQ(damaged, ReadFile(path));
+    EXPECT_EQ(QStringList{placeholder}, Items());
+
+    WriteFile(path, good);
+    ClickOk();
+    ASSERT_EQ(2, messages_.size());
+    ExpectWordKept();
+    EXPECT_EQ(-1, combo_->currentIndex());
+    EXPECT_EQ((QStringList{QStringLiteral("DictA"), QStringLiteral("DictB")}),
+              Items());
+    combo_->setCurrentIndex(1);
+    ClickOk();
+    EXPECT_EQ(2, messages_.size()) << messages_.last().toStdString();
+    EXPECT_FALSE(dialog_->isVisible());
+    EXPECT_EQ("DictA:甲,|DictB:乙,仮登録語,|", DictionariesOnDisk());
+
+    dialog_.reset();
+    messages_.clear();
+    std::filesystem::remove(path);
+  }
+}
+
+// A good file may hold a dictionary with no name. The list shows a name for
+// it instead of a blank row; the word goes into it, and the name on disk
+// stays empty, also after the dialog read the file again.
+TEST_F(WordRegisterReloadTest, DictionaryWithNoNameIsShownWithAName) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    SaveTwoDictionaries();
+    {
+      UserDictionaryStorage storage;
+      ASSERT_TRUE(storage.Load().ok());
+      ASSERT_TRUE(storage.Lock());
+      storage.GetProto().mutable_dictionaries(1)->set_name("");
+      ASSERT_TRUE(storage.Save().ok());
+      ASSERT_TRUE(storage.UnLock());
+    }
+    const QString no_name = ui.japanese() ? QStringLiteral("(名前なし)")
+                                          : QStringLiteral("(no name)");
+    server_.launch_tool_result = false;
+    Open(nullptr);
+    EXPECT_EQ((QStringList{QStringLiteral("DictA"), no_name}), Items());
+    combo_->setCurrentIndex(1);
+    // The dialog reads the file again; the dictionary is still chosen.
+    Click(launch_);
+    ASSERT_EQ(1, messages_.size());
+    EXPECT_EQ(1, combo_->currentIndex());
+    EXPECT_EQ((QStringList{QStringLiteral("DictA"), no_name}), Items());
+    ClickOk();
+    EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+    EXPECT_FALSE(dialog_->isVisible());
+    EXPECT_EQ("DictA:甲,|:乙,仮登録語,|", DictionariesOnDisk());
+
+    dialog_.reset();
+    messages_.clear();
+    std::filesystem::remove(std::string(UserDictionaryStorage().filename()));
+  }
+}
+
+// The file is damaged when the dialog opens, and then removed. Nothing that
+// was read from the damaged file is saved: the dialog says the file was
+// removed and that the word goes into a new dictionary, and only OK again
+// saves that dictionary with just the word.
+TEST_F(WordRegisterReloadTest, DamagedThenRemovedFileStartsAfresh) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    SaveTwoDictionaries();
+    const std::string path(UserDictionaryStorage().filename());
+    const std::string good = ReadFile(path);
+    WriteFile(path, good.substr(0, good.size() - 6));
+    Open(nullptr);
+    ASSERT_TRUE(std::filesystem::remove(path));
+
+    ClickOk();
+    ASSERT_EQ(1, messages_.size());
+    const QString new_name = ui.japanese()
+                                 ? QStringLiteral("ユーザー辞書 1")
+                                 : QStringLiteral("User Dictionary 1");
+    EXPECT_TRUE(messages_[0].contains(
+        ui.japanese() ? QStringLiteral("ユーザー辞書のファイルが削除されて")
+                      : QStringLiteral("The user dictionary file was removed")))
+        << messages_[0].toStdString();
+    EXPECT_TRUE(messages_[0].contains(new_name)) << messages_[0].toStdString();
+    ExpectWordKept();
+    EXPECT_FALSE(std::filesystem::exists(path));
+    EXPECT_EQ(QStringList{new_name}, Items());
+    EXPECT_EQ(0, combo_->currentIndex());
+
+    ClickOk();
+    EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+    EXPECT_FALSE(dialog_->isVisible());
+    EXPECT_EQ(new_name.toStdString() + ":仮登録語,|", DictionariesOnDisk());
+
+    dialog_.reset();
+    messages_.clear();
+    std::filesystem::remove(path);
+  }
+}
+
+// The same when the file is damaged after the dialog opened (it could not
+// be read again) and removed after that.
+TEST_F(WordRegisterReloadTest, DamagedLaterThenRemovedFileStartsAfresh) {
+  SaveTwoDictionaries();
+  const std::string path(UserDictionaryStorage().filename());
+  const std::string good = ReadFile(path);
+  server_.launch_tool_result = false;
+  server_.on_launch_tool = [&] {
+    UserDictionaryStorage other;
+    ASSERT_TRUE(other.Lock());
+    WriteFile(path, good.substr(0, good.size() - 6));
+    ASSERT_TRUE(other.UnLock());
+  };
+  Open("DictB");
+  Click(launch_);
+  ASSERT_EQ(1, messages_.size());
+  ASSERT_TRUE(std::filesystem::remove(path));
+  ClickOk();
+  ASSERT_EQ(2, messages_.size());
+  EXPECT_TRUE(messages_[1].contains(
+      QStringLiteral("The user dictionary file was removed")))
+      << messages_[1].toStdString();
+  ExpectWordKept();
+  EXPECT_FALSE(std::filesystem::exists(path));
+  ClickOk();
+  EXPECT_EQ(2, messages_.size()) << messages_.last().toStdString();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("User Dictionary 1:仮登録語,|", DictionariesOnDisk());
+}
+
+// A file with no dictionary is 0 bytes: the dictionary tool saves that when
+// the last dictionary is deleted. The dialog saves the word into a new
+// "User Dictionary 1" and says so, once, so a file emptied by damage is
+// noticed.
+TEST_F(WordRegisterReloadTest, EmptyFileSavesAndSaysSo) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    const std::string path(UserDictionaryStorage().filename());
+    {
+      UserDictionaryStorage storage;
+      ASSERT_TRUE(storage.Lock());
+      absl::StatusOr<uint64_t> id = storage.CreateDictionary("DictA");
+      ASSERT_TRUE(id.ok());
+      ASSERT_TRUE(storage.Save().ok());
+      ASSERT_TRUE(storage.DeleteDictionary(*id).ok());
+      ASSERT_TRUE(storage.Save().ok());
+      ASSERT_TRUE(storage.UnLock());
+    }
+    ASSERT_EQ(0, std::filesystem::file_size(path));
+    const QString new_name = ui.japanese()
+                                 ? QStringLiteral("ユーザー辞書 1")
+                                 : QStringLiteral("User Dictionary 1");
+    Open(nullptr);
+    EXPECT_EQ(QStringList{new_name}, Items());
+    ClickOk();
+    ASSERT_EQ(1, messages_.size());
+    EXPECT_TRUE(messages_[0].contains(
+        ui.japanese() ? QStringLiteral("ユーザー辞書が空だったため")
+                      : QStringLiteral("The user dictionary was empty")))
+        << messages_[0].toStdString();
+    EXPECT_TRUE(messages_[0].contains(new_name)) << messages_[0].toStdString();
+    EXPECT_FALSE(dialog_->isVisible());
+    EXPECT_EQ(new_name.toStdString() + ":仮登録語,|", DictionariesOnDisk());
+
+    // The file is not empty any more: the next word is saved without a
+    // message.
+    dialog_.reset();
+    Open(nullptr);
+    ClickOk();
+    EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+    EXPECT_EQ(new_name.toStdString() + ":仮登録語,仮登録語,|",
+              DictionariesOnDisk());
+
+    dialog_.reset();
+    messages_.clear();
+    std::filesystem::remove(path);
+  }
+}
+
+// After "the file was removed", the file is put back (from a backup, behind
+// the app) before OK is pressed again. OK reads it again: the file is not
+// saved over, and the owner is asked to choose one of its dictionaries.
+TEST_F(WordRegisterReloadTest, RemovedThenRestoredIsNotOverwritten) {
+  SaveTwoDictionaries();
+  const std::string path(UserDictionaryStorage().filename());
+  const std::string good = ReadFile(path);
+  WriteFile(path, good.substr(0, good.size() - 6));
+  Open(nullptr);
+  ASSERT_TRUE(std::filesystem::remove(path));
+  ClickOk();
+  ASSERT_EQ(1, messages_.size());
+  WriteFile(path, good);
+  ClickOk();
+  EXPECT_EQ("DictA:甲,|DictB:乙,|", DictionariesOnDisk())
+      << "restored file was overwritten with only the new dictionary";
+  ASSERT_EQ(2, messages_.size());
+  EXPECT_TRUE(messages_[1].contains(
+      QStringLiteral("The user dictionary can be read again")))
+      << messages_[1].toStdString();
+  ExpectWordKept();
+  EXPECT_EQ(-1, combo_->currentIndex());
+  EXPECT_EQ((QStringList{QStringLiteral("DictA"), QStringLiteral("DictB")}),
+            Items());
+  combo_->setCurrentIndex(0);
+  ClickOk();
+  EXPECT_EQ(2, messages_.size()) << messages_.last().toStdString();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("DictA:甲,仮登録語,|DictB:乙,|", DictionariesOnDisk());
+}
+
+// The file is empty when the dialog opens, and another window adds DictA
+// while the dialog waits. The word goes into DictA, and the dialog does not
+// say that the dictionary was empty.
+TEST_F(WordRegisterReloadTest, StaleEmptyNote) {
+  {
+    UserDictionaryStorage storage;
+    ASSERT_TRUE(storage.Lock());
+    absl::StatusOr<uint64_t> id = storage.CreateDictionary("DictA");
+    ASSERT_TRUE(id.ok());
+    ASSERT_TRUE(storage.DeleteDictionary(*id).ok());
+    ASSERT_TRUE(storage.Save().ok());
+    ASSERT_TRUE(storage.UnLock());
+  }
+  server_.launch_tool_result = false;
+  server_.on_launch_tool = [] {
+    UserDictionaryStorage other;
+    ASSERT_TRUE(other.Load().ok());
+    ASSERT_TRUE(other.Lock());
+    ASSERT_TRUE(other.CreateDictionary("DictA").ok());
+    ASSERT_TRUE(other.Save().ok());
+    ASSERT_TRUE(other.UnLock());
+  };
+  Open(nullptr);
+  Click(launch_);
+  combo_->setCurrentIndex(combo_->findText(QStringLiteral("DictA")));
+  ASSERT_EQ(QStringLiteral("DictA"), combo_->currentText());
+  const int before = messages_.size();
+  ClickOk();
+  EXPECT_EQ(before, messages_.size())
+      << "stale empty-file note: " << messages_.last().toStdString();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("DictA:仮登録語,|", DictionariesOnDisk());
+}
+
+// An unexpected error (here a part of speech that does not exist) keeps the
+// dialog and the word, says so, and saves nothing; OK saves once the part of
+// speech is right.
+TEST_F(WordRegisterReloadTest, UnexpectedErrorKeepsTheWord) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    SaveTwoDictionaries();
+    Open("DictA");
+    auto* pos = dialog_->findChild<QComboBox*>("PartOfSpeechcomboBox");
+    ASSERT_NE(pos, nullptr);
+    const int noun = pos->currentIndex();
+    pos->addItem(QStringLiteral("存在しない品詞"));
+    pos->setCurrentIndex(pos->count() - 1);
+    ClickOk();
+    ASSERT_EQ(1, messages_.size());
+    EXPECT_TRUE(messages_[0].contains(
+        ui.japanese() ? QStringLiteral("予期しないエラーのため")
+                      : QStringLiteral("An unexpected error occurred")))
+        << messages_[0].toStdString();
+    ExpectWordKept();
+    EXPECT_EQ("DictA:甲,|DictB:乙,|", DictionariesOnDisk());
+
+    pos->setCurrentIndex(noun);
+    ClickOk();
+    EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+    EXPECT_FALSE(dialog_->isVisible());
+    EXPECT_EQ("DictA:甲,仮登録語,|DictB:乙,|", DictionariesOnDisk());
+
+    dialog_.reset();
+    messages_.clear();
+    std::filesystem::remove(std::string(UserDictionaryStorage().filename()));
+  }
+}
+
+// A dictionary name with a byte that is not UTF-8 (the file still reads).
+// The word goes into that dictionary and its name stays as it was.
+TEST_F(WordRegisterReloadTest, NameThatIsNotUtf8KeepsTheWord) {
+  SaveTwoDictionaries();
+  const std::string path(UserDictionaryStorage().filename());
+  std::string bytes = ReadFile(path);
+  const size_t at = bytes.find("DictB");
+  ASSERT_NE(std::string::npos, at);
+  bytes[at + 4] = static_cast<char>(0xFF);
+  WriteFile(path, bytes);
+  ASSERT_EQ("DictA:甲,|Dict\xFF:乙,|", DictionariesOnDisk());
+  Open(nullptr);
+  combo_->setCurrentIndex(1);
+  ClickOk();
+  EXPECT_TRUE(messages_.isEmpty()) << messages_.join("|").toStdString();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("DictA:甲,|Dict\xFF:乙,仮登録語,|", DictionariesOnDisk());
+}
+
+// Two dictionaries with the same name, or none: the chosen one is kept by
+// its id when the dialog reads the file again.
+TEST_F(WordRegisterReloadTest, SameNamesKeepTheChosenOne) {
+  for (const char* name : {"", "Same"}) {
+    SCOPED_TRACE(name);
+    {
+      UserDictionaryStorage storage;
+      ASSERT_TRUE(storage.Lock());
+      ASSERT_TRUE(storage.CreateDictionary("A").ok());
+      ASSERT_TRUE(storage.CreateDictionary("B").ok());
+      for (int i = 0; i < 2; ++i) {
+        auto* dictionary = storage.GetProto().mutable_dictionaries(i);
+        dictionary->set_name(name);
+        auto* entry = dictionary->add_entries();
+        entry->set_key("こう");
+        entry->set_value(i == 0 ? "甲" : "乙");
+        entry->set_pos(user_dictionary::UserDictionary::NOUN);
+      }
+      ASSERT_TRUE(storage.Save().ok());
+      ASSERT_TRUE(storage.UnLock());
+    }
+    server_.launch_tool_result = false;
+    Open(nullptr);
+    combo_->setCurrentIndex(1);
+    Click(launch_);
+    ASSERT_EQ(1, messages_.size());
+    EXPECT_EQ(1, combo_->currentIndex());
+    ClickOk();
+    EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+    EXPECT_FALSE(dialog_->isVisible());
+    EXPECT_EQ(std::string(name) + ":甲,|" + name + ":乙,仮登録語,|",
+              DictionariesOnDisk());
+    dialog_.reset();
+    messages_.clear();
+    std::filesystem::remove(std::string(UserDictionaryStorage().filename()));
+  }
+}
+
+// A file without dictionary ids gets new ones at each read. The chosen
+// dictionary is then found by its name.
+TEST_F(WordRegisterReloadTest, FileWithoutIdsKeepsTheChosenByName) {
+  SaveTwoDictionaries();
+  {
+    UserDictionaryStorage storage;
+    ASSERT_TRUE(storage.Load().ok());
+    ASSERT_TRUE(storage.Lock());
+    for (int i = 0; i < 2; ++i) {
+      storage.GetProto().mutable_dictionaries(i)->set_id(0);
+    }
+    ASSERT_TRUE(storage.Save().ok());
+    ASSERT_TRUE(storage.UnLock());
+  }
+  server_.launch_tool_result = false;
+  Open("DictB");
+  Click(launch_);
+  ASSERT_EQ(1, messages_.size());
+  EXPECT_EQ(QStringLiteral("DictB"), combo_->currentText());
+  ClickOk();
+  EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("DictA:甲,|DictB:乙,仮登録語,|", DictionariesOnDisk());
+}
+
+// The placeholders are italic, in the list and in the closed box, so a
+// dictionary really called "(no name)" cannot be taken for one.
+TEST_F(WordRegisterReloadTest, PlaceholdersLookDifferent) {
+  SaveTwoDictionaries();
+  {
+    UserDictionaryStorage storage;
+    ASSERT_TRUE(storage.Load().ok());
+    ASSERT_TRUE(storage.Lock());
+    storage.GetProto().mutable_dictionaries(0)->set_name("(no name)");
+    storage.GetProto().mutable_dictionaries(1)->set_name("");
+    ASSERT_TRUE(storage.Save().ok());
+    ASSERT_TRUE(storage.UnLock());
+  }
+  Open(nullptr);
+  ASSERT_EQ((QStringList{QStringLiteral("(no name)"),
+                         QStringLiteral("(no name)")}),
+            Items());
+  // Each item says whether it is italic, so the open list does not take the
+  // italic of the closed box.
+  ASSERT_TRUE(combo_->itemData(0, Qt::FontRole).isValid());
+  EXPECT_FALSE(combo_->itemData(0, Qt::FontRole).value<QFont>().italic());
+  EXPECT_TRUE(combo_->itemData(1, Qt::FontRole).value<QFont>().italic());
+  combo_->setCurrentIndex(0);
+  EXPECT_FALSE(combo_->font().italic());
+  combo_->setCurrentIndex(1);
+  EXPECT_TRUE(combo_->font().italic());
+  EXPECT_NE(combo_->palette().color(QPalette::ButtonText),
+            dialog_->palette().color(QPalette::ButtonText));
+  ClickOk();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("(no name):甲,|:乙,仮登録語,|", DictionariesOnDisk());
+  dialog_.reset();
+  std::filesystem::remove(std::string(UserDictionaryStorage().filename()));
+
+  // The placeholder shown while the file cannot be read.
+  SaveTwoDictionaries();
+  const std::string path(UserDictionaryStorage().filename());
+  WriteFile(path, ReadFile(path).substr(0, 3));
+  Open(nullptr);
+  EXPECT_TRUE(combo_->itemData(0, Qt::FontRole).value<QFont>().italic());
+  EXPECT_TRUE(combo_->font().italic());
+}
+
+// After "the file was removed", a save fails (read-only folder) and the
+// file is put back before OK is pressed again. The failed save leaves the
+// dialog to read the file again, so the restored file is not saved over.
+TEST_F(WordRegisterReloadTest, RemovedSaveFailsThenRestoredIsNotOverwritten) {
+  SaveTwoDictionaries();
+  const std::string path(UserDictionaryStorage().filename());
+  const std::string good = ReadFile(path);
+  WriteFile(path, good.substr(0, 3));
+  Open(nullptr);
+  ASSERT_TRUE(std::filesystem::remove(path));
+  ClickOk();
+  ASSERT_EQ(1, messages_.size());
+  const std::string dir = std::filesystem::path(path).parent_path().string();
+  ASSERT_EQ(0, ::chmod(dir.c_str(), 0500));
+  ClickOk();
+  ASSERT_EQ(0, ::chmod(dir.c_str(), 0700));
+  ASSERT_EQ(2, messages_.size());
+  ExpectWordKept();
+  WriteFile(path, good);
+  ClickOk();
+  EXPECT_EQ("DictA:甲,|DictB:乙,|", DictionariesOnDisk())
+      << "restored file overwritten after a failed save";
+  ASSERT_EQ(3, messages_.size());
+  EXPECT_TRUE(messages_[2].contains(
+      QStringLiteral("The user dictionary can be read again")))
+      << messages_[2].toStdString();
+  ExpectWordKept();
+  combo_->setCurrentIndex(1);
+  ClickOk();
+  EXPECT_EQ(3, messages_.size()) << messages_.last().toStdString();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("DictA:甲,|DictB:乙,仮登録語,|", DictionariesOnDisk());
+}
+
+// Saves dictionaries with the given names and ids (a damaged or edited file
+// may repeat an id); each holds one entry, A, B, ... in order.
+void SaveDictionariesWithIds(
+    const std::vector<std::pair<std::string, uint64_t>>& dictionaries) {
+  UserDictionaryStorage storage;
+  ASSERT_TRUE(storage.Lock());
+  for (size_t i = 0; i < dictionaries.size(); ++i) {
+    ASSERT_TRUE(storage.CreateDictionary("Dict" + std::to_string(i)).ok());
+    auto* dictionary = storage.GetProto().mutable_dictionaries(i);
+    dictionary->set_name(dictionaries[i].first);
+    dictionary->set_id(dictionaries[i].second);
+    auto* entry = dictionary->add_entries();
+    entry->set_key("こう");
+    entry->set_value(std::string(1, static_cast<char>('A' + i)));
+    entry->set_pos(user_dictionary::UserDictionary::NOUN);
+  }
+  ASSERT_TRUE(storage.Save().ok());
+  ASSERT_TRUE(storage.UnLock());
+}
+
+// Two dictionaries share an id. Without a reload the word goes into the
+// chosen one; after a reload the chosen one is found by its name, and with
+// the same name too, the owner is asked to choose and nothing is saved.
+TEST_F(WordRegisterReloadTest, RepeatedIdKeepsTheChosenOrAsks) {
+  SaveDictionariesWithIds({{"One", 77}, {"Two", 77}});
+  Open(nullptr);
+  combo_->setCurrentIndex(1);
+  ClickOk();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("One:A,|Two:B,仮登録語,|", DictionariesOnDisk());
+  dialog_.reset();
+  std::filesystem::remove(std::string(UserDictionaryStorage().filename()));
+
+  SaveDictionariesWithIds({{"One", 77}, {"Two", 77}});
+  server_.launch_tool_result = false;
+  Open(nullptr);
+  combo_->setCurrentIndex(1);
+  Click(launch_);
+  ASSERT_EQ(1, messages_.size());
+  EXPECT_EQ(1, combo_->currentIndex());
+  ClickOk();
+  EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ("One:A,|Two:B,仮登録語,|", DictionariesOnDisk());
+  dialog_.reset();
+  messages_.clear();
+  std::filesystem::remove(std::string(UserDictionaryStorage().filename()));
+
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    SaveDictionariesWithIds({{"Same", 77}, {"Same", 77}});
+    Open(nullptr);
+    combo_->setCurrentIndex(1);
+    Click(launch_);
+    ASSERT_EQ(1, messages_.size());
+    EXPECT_TRUE(messages_[0].contains(
+        ui.japanese() ? QStringLiteral("辞書「Same」に当てはまる辞書が複数")
+                      : QStringLiteral("More than one dictionary now matches "
+                                       "\"Same\"")))
+        << messages_[0].toStdString();
+    EXPECT_EQ(-1, combo_->currentIndex());
+    EXPECT_FALSE(buttons_->button(QDialogButtonBox::Ok)->isEnabled());
+    ExpectWordKept();
+    EXPECT_EQ("Same:A,|Same:B,|", DictionariesOnDisk());
+    combo_->setCurrentIndex(0);
+    ClickOk();
+    EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+    EXPECT_FALSE(dialog_->isVisible());
+    EXPECT_EQ("Same:A,仮登録語,|Same:B,|", DictionariesOnDisk());
+    dialog_.reset();
+    messages_.clear();
+    std::filesystem::remove(std::string(UserDictionaryStorage().filename()));
+  }
+}
+
+// A dictionary renamed in another window keeps its id, so it stays chosen
+// and gets the word under its new name.
+TEST_F(WordRegisterReloadTest, RenamedElsewhereStaysChosen) {
+  SaveTwoDictionaries();
+  server_.launch_tool_result = false;
+  server_.on_launch_tool = [] {
+    UserDictionaryStorage other;
+    ASSERT_TRUE(other.Load().ok());
+    ASSERT_TRUE(other.Lock());
+    other.GetProto().mutable_dictionaries(1)->set_name("Renamed");
+    ASSERT_TRUE(other.Save().ok());
+    ASSERT_TRUE(other.UnLock());
+  };
+  Open("DictB");
+  Click(launch_);
+  ASSERT_EQ(1, messages_.size());
+  EXPECT_EQ(1, combo_->currentIndex());
+  EXPECT_EQ(QStringLiteral("Renamed"), combo_->currentText());
+  ClickOk();
+  EXPECT_EQ(1, messages_.size()) << messages_.last().toStdString();
+  EXPECT_EQ("DictA:甲,|Renamed:乙,仮登録語,|", DictionariesOnDisk());
 }
 
 TEST_F(WordRegisterDialogTest, LaunchDictionaryToolSuccessClosesDialog) {

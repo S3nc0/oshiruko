@@ -143,6 +143,7 @@ mozc_cc_qt_library(
         "//protocol:user_dictionary_storage_cc_proto",
         "//testing:mozctest",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings:string_view",
     ],
     alwayslink = True,
