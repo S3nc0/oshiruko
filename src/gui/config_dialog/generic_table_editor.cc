@@ -33,6 +33,7 @@
 #include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QtGui>
 #include <cstddef>
 #include <istream>
@@ -209,6 +210,13 @@ void GenericTableEditorDialog::InsertItem() {
     QMessageBox::warning(this, windowTitle(), tr("No entry is selected"));
     return;
   }
+  if (editorTableWidget->rowCount() < 0 ||
+      static_cast<size_t>(editorTableWidget->rowCount()) >= max_entry_size()) {
+    QMessageBox::warning(
+        this, windowTitle(),
+        tr("You can't have more than %1 entries").arg(max_entry_size()));
+    return;
+  }
   InsertEmptyItem(current->row() + 1);
 }
 
@@ -296,7 +304,12 @@ void GenericTableEditorDialog::OnContextMenuRequested(const QPoint &pos) {
     return;
   }
 
-  QMenu *menu = new QMenu(this);
+  QPointer<GenericTableEditorDialog> self(this);
+  QPointer<QMenu> menu(new QMenu(this));
+  struct MenuGuard {
+    QPointer<QMenu> ptr;
+    ~MenuGuard() { delete ptr.data(); }
+  } menu_guard{menu};
   QAction *edit_action = nullptr;
   const QList<QTableWidgetItem *> selected_items =
       editorTableWidget->selectedItems();
@@ -306,6 +319,9 @@ void GenericTableEditorDialog::OnContextMenuRequested(const QPoint &pos) {
   QAction *rename_action = menu->addAction(tr("New entry"));
   QAction *delete_action = menu->addAction(tr("Remove entry"));
   QAction *selected_action = menu->exec(QCursor::pos());
+  if (!self) {
+    return;
+  }
 
   if (edit_action != nullptr && selected_action == edit_action) {
     editorTableWidget->editItem(selected_items[0]);

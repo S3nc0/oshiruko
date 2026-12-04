@@ -31,6 +31,7 @@
 #define MOZC_GUI_DICTIONARY_TOOL_FIND_DIALOG_H_
 
 #include <QDialog>
+#include <QPersistentModelIndex>
 #include <QTableWidget>
 
 #include "gui/dictionary_tool/ui_find_dialog.h"
@@ -45,6 +46,7 @@ class FindDialog : public QDialog, private Ui::FindDialog {
   FindDialog(QWidget *parent, QTableWidget *table);
 
  protected:
+  void changeEvent(QEvent *event) override;
   void closeEvent(QCloseEvent *event) override;
   void showEvent(QShowEvent *event) override;
 
@@ -59,9 +61,12 @@ class FindDialog : public QDialog, private Ui::FindDialog {
 
   bool Match(const QString &query, int row, int column);
   void Find(Direction direction);
+  void ApplyMatchHighlightStyle();
 
   QTableWidget *table_;
-  QTableWidgetItem *last_item_;
+  QPersistentModelIndex last_index_;
+  bool highlight_active_;
+  bool applying_highlight_;
 };
 }  // namespace gui
 }  // namespace mozc

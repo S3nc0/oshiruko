@@ -34,9 +34,14 @@ default `${OSHIRUKO_BUILD_TOOLS_DIR:-$HOME/ime/build-tools}/venv-ai`), and
 3. **Bazel tests**: every `*_test` target under `src/` with
    `--config=oss_macos --macos_cpus=arm64 -c opt --jobs=4`. Targets that exist
    only for Linux or Windows are skipped by Bazel and counted separately.
-   This includes `//gui/config_dialog:config_dialog_appearance_test`, which
-   opens the settings dialog on Qt's offscreen platform (no window appears) with
-   a fake settings server and a temporary profile. The same binary runs
+   This includes the offscreen Qt GUI tests
+   (`//gui/config_dialog:config_dialog_appearance_test`,
+   `//gui/dictionary_tool:dictionary_tool_test`,
+   `//gui/dictionary_cost_inspector:dictionary_cost_dialog_test`,
+   `//gui/about_dialog:about_dialog_test`, and
+   `//gui/word_register_dialog:word_register_dialog_test`), which open the
+   dialogs on Qt's offscreen platform (no window appears) with fake clients and
+   temporary profiles. The settings test binary also runs
    `editor_delegates_test.cc`, which drives the keymap editor and the
    Fullwidth/Halfwidth table with Qt-level mouse and key events (never native
    key events): the drop-down, key and command-sequence delegates, and Apply

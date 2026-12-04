@@ -1,5 +1,7 @@
 # Read-only dictionary cost inspection library, used by the Mozkey tool.
+load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load("//:build_defs.bzl", "mozc_cc_library", "mozc_cc_test", "mozc_select")
+load("//:config.bzl", "MACOS_BUNDLE_ID_PREFIX", "MACOS_MIN_OS_VER")
 load("//bazel:qt.bzl", "mozc_cc_qt_library")
 
 package(default_visibility = ["//visibility:private"])
@@ -37,6 +39,7 @@ mozc_cc_qt_library(
         "//base:system_util",
         "//ipc",
         "//protocol:commands_cc_proto",
+        "@com_google_absl//absl/strings:string_view",
         "@com_google_absl//absl/time",
     ],
 )
@@ -106,4 +109,48 @@ mozc_cc_test(
         "//testing:gunit_main",
         "@com_google_absl//absl/time",
     ],
+)
+
+mozc_cc_qt_library(
+    name = "dictionary_cost_dialog_test_lib",
+    testonly = True,
+    srcs = ["dictionary_cost_dialog_test.cc"],
+    tags = ["manual"],
+    deps = [
+        ":dialog",
+        ":query_client",
+        "//gui/base:gui_base",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/time",
+    ],
+    alwayslink = True,
+)
+
+macos_application(
+    name = "dictionary_cost_dialog_test_macos",
+    testonly = True,
+    additional_contents = {"@qt_mac//:libqoffscreen": "Resources"},
+    app_icons = ["//data/images/mac:product_icon.icns"],
+    bundle_id = MACOS_BUNDLE_ID_PREFIX + ".Tool.DictionaryCostDialogTest",
+    bundle_name = "DictionaryCostDialogTest",
+    infoplists = ["//gui:mozc_tool_info_plist"],
+    minimum_os_version = MACOS_MIN_OS_VER,
+    resources = ["//gui:qt_conf"],
+    tags = ["manual"],
+    deps = [
+        ":dictionary_cost_dialog_test_lib",
+        "@qt_mac//:QtCore_mac",
+        "@qt_mac//:QtGui_mac",
+        "@qt_mac//:QtPrintSupport_mac",
+        "@qt_mac//:QtWidgets_mac",
+    ],
+)
+
+mozc_cc_test(
+    name = "dictionary_cost_dialog_test",
+    size = "small",
+    srcs = ["dictionary_cost_dialog_test_runner.cc"],
+    data = [":dictionary_cost_dialog_test_macos"],
+    target_compatible_with = ["@platforms//os:macos"],
 )

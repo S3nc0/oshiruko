@@ -21,7 +21,10 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
+#include <QMetaObject>
+#include <QPoint>
 #include <QTimer>
 #include <QScrollBar>
 #include <QLocale>
@@ -43,6 +46,7 @@
 #include <string>
 #include <vector>
 
+#include "absl/strings/string_view.h"
 #include "base/config_file_stream.h"
 #include "client/client.h"
 #include "client/client_interface.h"
@@ -50,6 +54,7 @@
 #include "config/config_handler.h"
 #include "gui/base/util.h"
 #include "gui/config_dialog/config_dialog.h"
+#include "gui/config_dialog/generic_table_editor.h"
 #include "gui/config_dialog/oshiruko_window_preview.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
@@ -77,12 +82,21 @@ struct FakeServer {
   Config stored;
   Config last_saved;
   int save_count = 0;
+  bool check_version_result = true;
+  bool launch_tool_result = true;
+  int launch_tool_count = 0;
+  std::string last_tool_mode;
+  int clear_history_count = 0;
+  int clear_prediction_count = 0;
+  int clear_unused_prediction_count = 0;
 };
 
 class FakeClient : public client::ClientMock {
  public:
   explicit FakeClient(FakeServer* server) : server_(server) {}
-  bool CheckVersionOrRestartServer() override { return true; }
+  bool CheckVersionOrRestartServer() override {
+    return server_->check_version_result;
+  }
   bool GetConfig(Config* config) override {
     *config = server_->stored;
     return true;
@@ -94,6 +108,23 @@ class FakeClient : public client::ClientMock {
     ++server_->save_count;
     *committed = config;
     return commands::Output::CONFIG_UPDATE_SUCCESS;
+  }
+  bool ClearUserHistory() override {
+    ++server_->clear_history_count;
+    return true;
+  }
+  bool ClearUserPrediction() override {
+    ++server_->clear_prediction_count;
+    return true;
+  }
+  bool ClearUnusedUserPrediction() override {
+    ++server_->clear_unused_prediction_count;
+    return true;
+  }
+  bool LaunchTool(absl::string_view mode, absl::string_view) override {
+    ++server_->launch_tool_count;
+    server_->last_tool_mode = std::string(mode);
+    return server_->launch_tool_result;
   }
 
  private:
@@ -2326,6 +2357,150 @@ TEST_F(ConfigDialogEnglishTest, Snapshots) {
     }
   }
   SetDarkChrome(false);
+}
+
+// BUG-15: EditUserDictionary() must report an error when LaunchTool fails.
+TEST_F(ConfigDialogAppearanceTest, EditUserDictionaryReportsLaunchFailure) {
+  Open(Config());
+  dialog_->show();
+  QCoreApplication::processEvents();
+
+  server_.launch_tool_result = false;
+  int warnings = 0;
+  QTimer::singleShot(0, [&]() {
+    if (auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
+      ++warnings;
+      box->accept();
+    }
+  });
+  ASSERT_TRUE(QMetaObject::invokeMethod(dialog_.get(), "EditUserDictionary",
+                                        Qt::DirectConnection));
+  QCoreApplication::processEvents();
+
+  EXPECT_EQ(server_.launch_tool_count, 1);
+  EXPECT_EQ(server_.last_tool_mode, "dictionary_tool");
+  EXPECT_EQ(warnings, 1);
+  dialog_->hide();
+}
+
+// BUG-15: ClearUserHistory / ClearUserPrediction / ClearUnusedUserPrediction
+// must check CheckVersionOrRestartServer() before calling Clear* and show an
+// error dialog when it fails.
+TEST_F(ConfigDialogAppearanceTest, ClearHistoryChecksServerVersionBeforeClear) {
+  Open(Config());
+  dialog_->show();
+  QCoreApplication::processEvents();
+
+  server_.check_version_result = false;
+  for (const char* slot :
+       {"ClearUserHistory", "ClearUserPrediction", "ClearUnusedUserPrediction"}) {
+    int critical_boxes = 0;
+    QTimer driver;
+    driver.setInterval(10);
+    QObject::connect(&driver, &QTimer::timeout, [&]() {
+      auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget());
+      if (box == nullptr) return;
+      if (box->icon() == QMessageBox::Question) {
+        if (auto* ok = box->button(QMessageBox::Ok)) {
+          ok->click();
+        } else {
+          box->accept();
+        }
+      } else if (box->icon() == QMessageBox::Critical) {
+        ++critical_boxes;
+        box->accept();
+      }
+    });
+    driver.start();
+    ASSERT_TRUE(
+        QMetaObject::invokeMethod(dialog_.get(), slot, Qt::DirectConnection));
+    driver.stop();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(critical_boxes, 1) << "Missing critical error dialog for " << slot;
+  }
+
+  EXPECT_EQ(server_.clear_history_count, 0);
+  EXPECT_EQ(server_.clear_prediction_count, 0);
+  EXPECT_EQ(server_.clear_unused_prediction_count, 0);
+  dialog_->hide();
+}
+
+class TestTableEditorDialog : public GenericTableEditorDialog {
+ public:
+  explicit TestTableEditorDialog(size_t max_entries)
+      : GenericTableEditorDialog(nullptr, 2), max_entries_(max_entries) {}
+
+  void CallInsertItem() { InsertItem(); }
+  void CallContextMenu(const QPoint& pos) { OnContextMenuRequested(pos); }
+  QTableWidget* Table() { return mutable_table_widget(); }
+
+ protected:
+  QLatin1String GetDefaultFilename() const override {
+    return QLatin1String("test.txt");
+  }
+  bool LoadFromStream(std::istream*) override { return true; }
+  bool Update() override { return true; }
+  size_t max_entry_size() const override { return max_entries_; }
+
+ private:
+  size_t max_entries_;
+};
+
+// BUG-15: GenericTableEditorDialog::InsertItem() must enforce max_entry_size()
+// just like AddNewItem().
+TEST_F(ConfigDialogAppearanceTest, GenericTableEditorInsertItemEnforcesMaxCap) {
+  TestTableEditorDialog editor(/*max_entries=*/2);
+  editor.show();
+  QTableWidget* table = editor.Table();
+  table->setRowCount(2);
+  for (int r = 0; r < 2; ++r) {
+    table->setItem(r, 0, new QTableWidgetItem(QString("k%1").arg(r)));
+    table->setItem(r, 1, new QTableWidgetItem(QString("v%1").arg(r)));
+  }
+  table->setCurrentCell(0, 0);
+  QCoreApplication::processEvents();
+
+  int warnings = 0;
+  QTimer::singleShot(0, [&]() {
+    if (auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
+      ++warnings;
+      box->accept();
+    }
+  });
+  editor.CallInsertItem();
+  QCoreApplication::processEvents();
+
+  EXPECT_EQ(warnings, 1);
+  EXPECT_EQ(table->rowCount(), 2);
+  editor.close();
+}
+
+// BUG-15: GenericTableEditorDialog::OnContextMenuRequested() must not leak a
+// QMenu child on every right-click.
+TEST_F(ConfigDialogAppearanceTest, GenericTableEditorContextMenuDoesNotLeak) {
+  TestTableEditorDialog editor(/*max_entries=*/10);
+  editor.resize(400, 300);
+  editor.show();
+  QTableWidget* table = editor.Table();
+  table->setRowCount(1);
+  table->setItem(0, 0, new QTableWidgetItem(QStringLiteral("k0")));
+  table->setItem(0, 1, new QTableWidgetItem(QStringLiteral("v0")));
+  QCoreApplication::processEvents();
+
+  const int initial_menus = editor.findChildren<QMenu*>().size();
+  const QPoint pt = table->visualItemRect(table->item(0, 0)).center();
+  for (int i = 0; i < 3; ++i) {
+    QTimer::singleShot(0, []() {
+      if (QWidget* popup = qApp->activePopupWidget()) {
+        popup->close();
+      }
+    });
+    editor.CallContextMenu(pt);
+    QCoreApplication::processEvents();
+  }
+
+  EXPECT_EQ(editor.findChildren<QMenu*>().size(), initial_menus);
+  editor.close();
 }
 
 // The Fullwidth/Halfwidth table is a part of the Apply decision like every

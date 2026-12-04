@@ -71,5 +71,10 @@
         <source>Failed to update user dictionary.</source>
         <translation>辞書の更新に失敗しました。</translation>
     </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>Could not open the user dictionary tool.</source>
+        <translation>辞書ツールを起動できませんでした。</translation>
+    </message>
 </context>
 </TS>

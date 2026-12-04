@@ -8538,9 +8538,7 @@ void ConfigDialog::ClearUserHistory() {
     return;
   }
 
-  client_->CheckVersionOrRestartServer();
-
-  if (!client_->ClearUserHistory()) {
+  if (!client_->CheckVersionOrRestartServer() || !client_->ClearUserHistory()) {
     QMessageBox::critical(this, windowTitle(),
                           tr("%1 Converter is not running. "
                              "Settings were not saved.")
@@ -8556,9 +8554,8 @@ void ConfigDialog::ClearUserPrediction() {
     return;
   }
 
-  client_->CheckVersionOrRestartServer();
-
-  if (!client_->ClearUserPrediction()) {
+  if (!client_->CheckVersionOrRestartServer() ||
+      !client_->ClearUserPrediction()) {
     QMessageBox::critical(
         this, windowTitle(),
         tr("%1 Converter is not running. Settings were not saved.")
@@ -8574,9 +8571,8 @@ void ConfigDialog::ClearUnusedUserPrediction() {
     return;
   }
 
-  client_->CheckVersionOrRestartServer();
-
-  if (!client_->ClearUnusedUserPrediction()) {
+  if (!client_->CheckVersionOrRestartServer() ||
+      !client_->ClearUnusedUserPrediction()) {
     QMessageBox::critical(
         this, windowTitle(),
         tr("%1 Converter is not running. Operation was not executed.")
@@ -8589,7 +8585,11 @@ void ConfigDialog::EditZenzFeedback() {
 }
 
 void ConfigDialog::EditUserDictionary() {
-  client_->LaunchTool("dictionary_tool", "");
+  if (!client_->LaunchTool("dictionary_tool", "")) {
+    LOG(ERROR) << "Failed to launch dictionary_tool";
+    QMessageBox::warning(this, windowTitle(),
+                         tr("Could not open the user dictionary tool."));
+  }
 }
 
 void ConfigDialog::InspectDictionaryCosts() {

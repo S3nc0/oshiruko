@@ -33,6 +33,7 @@
 #include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QProgressDialog>
 #include <QShortcut>
 #include <QSizePolicy>
@@ -321,7 +322,8 @@ DictionaryTool::DictionaryTool(QWidget* parent)
       storage_(std::make_unique<UserDictionaryStorage>()),
       current_dic_id_(0),
       window_title_(GuiUtil::ProductName()),
-      dic_menu_(new QMenu),
+      dic_menu_(new QMenu(this)),
+      deactivate_timer_(new QTimer(this)),
       new_action_(nullptr),
       rename_action_(nullptr),
       delete_action_(nullptr),
@@ -622,11 +624,14 @@ DictionaryTool::DictionaryTool(QWidget* parent)
   UpdateUIStatus();
 
   GuiUtil::ReplaceWidgetLabels(this);
+  deactivate_timer_->setSingleShot(true);
+  connect(deactivate_timer_, SIGNAL(timeout()), this, SLOT(OnDeactivate()));
   qApp->installEventFilter(this);
 }
 
 void DictionaryTool::closeEvent(QCloseEvent* event) {
   // QEvent::ApplicationDeactivate is not emitted here.
+  deactivate_timer_->stop();
 
   // Change the focus so that the last incomplete itmes on
   // TableView is submitted to the model
@@ -663,9 +668,10 @@ bool DictionaryTool::eventFilter(QObject* obj, QEvent* event) {
   // Here we delayed the execution of OnDeactivate() using QTimer.
   // This is a workaround for http://b/2190275.
   // TODO(taku): Find out a better way.
-  if (event->type() == QEvent::ApplicationDeactivate) {
+  if ((obj == qApp || obj == this) &&
+      event->type() == QEvent::ApplicationDeactivate) {
     constexpr int kDelayOnDeactivateTime = 200;
-    QTimer::singleShot(kDelayOnDeactivateTime, this, SLOT(OnDeactivate()));
+    deactivate_timer_->start(kDelayOnDeactivateTime);
   }
   return QWidget::eventFilter(obj, event);
 }
@@ -1347,7 +1353,12 @@ void DictionaryTool::OnContextMenuRequestedForContent(const QPoint& pos) {
     return;
   }
 
-  QMenu* menu = new QMenu(this);
+  QPointer<DictionaryTool> self(this);
+  QPointer<QMenu> menu(new QMenu(this));
+  struct MenuGuard {
+    QPointer<QMenu> ptr;
+    ~MenuGuard() { delete ptr.data(); }
+  } menu_guard{menu};
   QAction* add_action = menu->addAction(tr("Add a word"));
 
   // Count the number of selected words and create delete menu with an
@@ -1399,6 +1410,9 @@ void DictionaryTool::OnContextMenuRequestedForContent(const QPoint& pos) {
   QAction* edit_comment_action = menu->addAction(tr("Edit comment"));
 
   QAction* selected_action = menu->exec(QCursor::pos());
+  if (!self) {
+    return;
+  }
 
   if (selected_action == add_action) {
     AddWord();
@@ -1433,13 +1447,21 @@ void DictionaryTool::OnContextMenuRequestedForList(const QPoint& pos) {
     return;
   }
 
-  QMenu* menu = new QMenu(this);
+  QPointer<DictionaryTool> self(this);
+  QPointer<QMenu> menu(new QMenu(this));
+  struct MenuGuard {
+    QPointer<QMenu> ptr;
+    ~MenuGuard() { delete ptr.data(); }
+  } menu_guard{menu};
 
   QAction* rename_action = menu->addAction(tr("Rename..."));
   QAction* delete_action = menu->addAction(tr("Delete"));
   QAction* import_action = menu->addAction(tr("Import to this dictionary..."));
   QAction* export_action = menu->addAction(tr("Export this dictionary..."));
   QAction* selected_action = menu->exec(QCursor::pos());
+  if (!self) {
+    return;
+  }
 
   if ((rename_action != nullptr) && (selected_action == rename_action)) {
     RenameDictionary();
