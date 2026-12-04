@@ -308,13 +308,15 @@ bool KeyMapManager::LoadStreamWithErrors(std::istream* ifs,
     std::vector<std::string> rules =
         absl::StrSplit(line, '\t', absl::SkipEmpty());
     if (rules.size() != 3) {
-      LOG(ERROR) << "Invalid format: " << line;
+      // Oshiruko: no text from input or settings in logs, sizes only.
+      LOG(ERROR) << "Invalid format, bytes: " << line.size();
       continue;
     }
 
     if (!AddCommand(rules[0], rules[1], rules[2])) {
       errors->push_back(line);
-      LOG(ERROR) << "Unknown command: " << line;
+      // Oshiruko: no text from input or settings in logs, sizes only.
+      LOG(ERROR) << "Unknown command, bytes: " << line.size();
     }
   }
 

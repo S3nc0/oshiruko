@@ -888,8 +888,9 @@ bool NumberRewriter::RewriteOneSegment(const ConversionRequest& request,
         modified = true;
         continue;
       }
-      LOG(ERROR) << "arabic_content_value is not number: "
-                 << arabic_content_value;
+      // Oshiruko: no typed text in logs, sizes only.
+      LOG(ERROR) << "arabic_content_value is not number, chars: "
+                 << Util::CharsLen(arabic_content_value);
       break;
     }
     const std::vector<NumberUtil::NumberString> output =

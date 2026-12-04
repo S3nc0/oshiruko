@@ -375,10 +375,12 @@ checks the hash again, and the model is never committed
   logging, no reading of learned words, no AI request.
 - **History level** "read only": learned words are used, not changed. "No history":
   neither. "Clear user history" also deletes learned words.
-- **Debug logs** never contain typed text, only lengths. The verbose command logs of
-  the converter process and the client (`--v=2`) and the session's error lines show
-  command types and which parts are present, never keys, text, preedit, candidates or
-  results (`src/session/command_log.h`). This holds for both modes.
+- **Debug logs** never contain typed text, only lengths, at any `--v` level. The
+  command logs of the converter process, the client and the candidate window, and
+  the session's error lines, show command types and which parts are present, never
+  keys, text, preedit, candidates or results (`src/session/command_log.h`). The
+  converter, prediction and rewriter lines print sizes and ids. This holds for both
+  modes; see [the typing log guide](../typing_logger.md#logs) for the checks.
 
 **As built** (`src/english/learned_words.cc`, setting `english_learn_words`, 5152, off):
 

@@ -555,8 +555,9 @@ void CharacterFormManagerImpl::SaveCharacterFormToStorage(
   if (ucs2 == u'0' && number_style_manager_ != nullptr) {
     number_style_manager_->SynchronizeNumberForm(form);
   }
-  MOZC_VLOG(2) << static_cast<uint16_t>(ucs2) << " is stored to " << kFileName
-               << " as " << form;
+  // Oshiruko: no characters from conversions in logs.
+  MOZC_VLOG(2) << "A character form is stored to " << kFileName << " as "
+               << form;
 }
 
 void CharacterFormManagerImpl::ConvertString(const absl::string_view str,
@@ -722,7 +723,8 @@ void CharacterFormManagerImpl::AddRule(const absl::string_view key,
     return;
   }
 
-  MOZC_VLOG(2) << "Adding Rule: " << key << " " << form;
+  // Oshiruko: no text from input or settings in logs, sizes only.
+  MOZC_VLOG(2) << "Adding Rule, chars: " << Util::CharsLen(key) << " " << form;
 
   // sort + unique
   // use vector because set is slower.

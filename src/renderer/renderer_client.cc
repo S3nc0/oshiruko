@@ -55,6 +55,7 @@
 #include "ipc/ipc.h"
 #include "ipc/named_event.h"
 #include "protocol/renderer_command.pb.h"
+#include "session/command_log.h"
 
 #ifdef __APPLE__
 #include "base/mac/mac_util.h"
@@ -427,7 +428,8 @@ bool RendererClient::ExecCommand(const commands::RendererCommand& command) {
     return true;
   }
 
-  MOZC_VLOG(2) << "Sending: " << command;
+  // Oshiruko: no typed text in logs; the command holds preedit and candidates.
+  MOZC_VLOG(2) << "Sending: " << DescribeRendererCommandForLog(command);
 
   std::unique_ptr<IPCClientInterface> client(CreateIPCClient());
 

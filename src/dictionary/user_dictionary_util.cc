@@ -182,7 +182,9 @@ absl::Status ValidateDictionaryName(const absl::string_view dictionary_name) {
     return ToStatus(ExtendedErrorCode::DICTIONARY_NAME_TOO_LONG);
   }
   if (ContainsInvalidChars(dictionary_name)) {
-    MOZC_VLOG(1) << "Invalid character in dictionary name: " << dictionary_name;
+    // Oshiruko: no dictionary names in logs, sizes only.
+    MOZC_VLOG(1) << "Invalid character in dictionary name, bytes: "
+                 << dictionary_name.size();
     return ToStatus(
         ExtendedErrorCode::DICTIONARY_NAME_CONTAINS_INVALID_CHARACTER);
   }

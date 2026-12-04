@@ -557,7 +557,8 @@ bool CollocationRewriter::Rewrite(const ConversionRequest& request,
 bool CollocationRewriter::IsName(const converter::Candidate& cand) const {
   const bool ret = (cand.lid == last_name_id_ || cand.lid == first_name_id_);
   if (ret) {
-    MOZC_VLOG(3) << cand.value << " is name sagment";
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(3) << "A name segment, lid: " << cand.lid;
   }
   return ret;
 }
@@ -590,8 +591,8 @@ bool CollocationRewriter::RewriteFromPrevSegment(
     for (absl::string_view cur : curs) {
       if (collocation_filter_.Exists(prev, cur)) {
         if (i != 0) {
-          MOZC_VLOG(3) << prev << cur << " " << seg->candidate(0).value << "->"
-                       << seg->candidate(i).value;
+          // Oshiruko: no typed text in logs, sizes only.
+          MOZC_VLOG(3) << "Collocation moves candidate " << i << " to the top";
         }
         seg->move_candidate(i, 0);
         seg->mutable_candidate(0)->attributes |=

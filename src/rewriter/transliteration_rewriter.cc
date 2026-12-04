@@ -68,8 +68,10 @@ bool IsComposerApplicable(const ConversionRequest& request,
     return true;
   }
 
-  DLOG(WARNING) << "composer seems invalid: composer_key " << request.key()
-                << " segments_key " << segments_key;
+  // Oshiruko: no typed text in logs, sizes only.
+  DLOG(WARNING) << "composer seems invalid: composer_key bytes "
+                << request.key().size() << " segments_key bytes "
+                << segments_key.size();
   return false;
 }
 

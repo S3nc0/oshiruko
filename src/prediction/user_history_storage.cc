@@ -43,7 +43,6 @@
 #include "absl/functional/function_ref.h"
 #include "absl/log/check.h"
 #include "absl/log/log.h"
-#include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
@@ -179,8 +178,9 @@ bool UserHistoryStorage::Load(user_history_predictor::UserHistory&& proto) {
     // Workaround for b/116826494: Some garbled characters are suggested
     // from user history. This filters such entries.
     if (!Util::IsValidUtf8(entry.value())) {
-      LOG(ERROR) << "Invalid UTF8 found in user history: "
-                 << absl::BytesToHexString(entry.value());
+      // Oshiruko: no typed text in logs, sizes only.
+      LOG(ERROR) << "Invalid UTF8 found in user history, bytes: "
+                 << entry.value().size();
       continue;
     }
     // conversion_freq is migrated to suggestion_freq.

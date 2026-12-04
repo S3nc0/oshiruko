@@ -35,6 +35,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/match.h"
 #include "absl/strings/string_view.h"
 #include "base/file/temp_dir.h"
 #include "base/file_util.h"
@@ -53,6 +54,7 @@
 #include "session/zenz_live_corrector.h"
 #include "testing/gmock.h"
 #include "testing/gunit.h"
+#include "testing/log_capture.h"
 #include "testing/mozctest.h"
 
 namespace mozc {
@@ -425,6 +427,31 @@ TEST_F(SessionEnglishTest, LearnsCommittedWords) {
   TypeEnglish("there");
   Command(Cmd::REVERT);
   EXPECT_THAT(learned_.Complete(""), ElementsAre("th", "then"));
+}
+
+// Oshiruko: English mode logs no typed or suggested word at --v=2, with
+// learning on: complete, fix, learn and commit.
+TEST_F(SessionEnglishTest, VerboseLogsHoldNoTypedText) {
+  ASSERT_OK(FileUtil::SetContents(
+      FileUtil::JoinPath(directory_.path(), "words.txt"),
+      "qzxjvalpha 100\nqzxjvbeta 90\n"));
+  config_.set_english_learn_words(true);
+  SetConfig();
+  testing::ScopedLogCapture logs(/*verbose_level=*/2);
+  StartEnglish();
+  TypeEnglish("qzxjv");
+  EXPECT_THAT(Rows(), ElementsAre("qzxjv", "qzxjvalpha", "qzxjvbeta"));
+  Special(Key::DOWN);
+  Special(Key::ENTER);
+  EXPECT_EQ(Result(), "qzxjvalpha");
+  TypeEnglish(" qzxjvgamma ");
+  EXPECT_EQ(Result(), "qzxjvgamma ");
+  TypeEnglish("qzxjvdelta");
+  Special(Key::OFF);
+  EXPECT_EQ(Result(), "qzxjvdelta");
+  EXPECT_THAT(learned_.Complete("qzxjv"), ::testing::Not(IsEmpty()));
+  const std::string logged = logs.text();
+  EXPECT_FALSE(absl::StrContains(logged, "qzxjv")) << logged;
 }
 
 TEST_F(SessionEnglishTest, LearningFollowsThePrivacySettings) {

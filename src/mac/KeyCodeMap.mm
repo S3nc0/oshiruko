@@ -194,13 +194,8 @@ static const unichar kYenMark = 0xA5;
     return NO;
   }
 
-#ifdef DEBUG
-  // We enclose this logging with DEBUG explicitly because we found
-  // that stringWithFormat is sometimes not trustworthy and DLOG(INFO)
-  // will compute the string-to-be-logged even in production.
-  LOG(INFO) << [[NSString stringWithFormat:@"%@", event] UTF8String] << " -> "
-            << keyEvent->DebugString();
-#endif  // DEBUG
+  // Oshiruko: no typed text in logs. The debug build used to log the event
+  // and the key here.
 
   if (nsModifiers == NSEventModifierFlagShift && !keyEvent->has_special_key()) {
     // If only the modifier is Shift and |keyEvent| is not normal key,

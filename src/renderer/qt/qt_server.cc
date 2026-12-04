@@ -48,6 +48,7 @@
 #include "ipc/named_event.h"
 #include "protocol/config.pb.h"
 #include "protocol/renderer_command.pb.h"
+#include "session/command_log.h"
 #include "renderer/qt/qt_ipc_thread.h"
 #include "renderer/renderer_color_theme.h"
 #include "renderer/renderer_style_config.h"
@@ -140,7 +141,8 @@ void QtServer::UpdateRendererAppearance() {
 }
 
 bool QtServer::ExecCommandInternal(const commands::RendererCommand& command) {
-  MOZC_VLOG(2) << command;
+  // Oshiruko: no typed text in logs; the command holds preedit and candidates.
+  MOZC_VLOG(2) << DescribeRendererCommandForLog(command);
   // Configuration is written by a separate mozc_tool process. Refresh at most
   // once per second while renderer commands arrive, never on each keystroke.
   if (command.type() == commands::RendererCommand::UPDATE &&

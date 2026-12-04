@@ -103,7 +103,8 @@ std::vector<KeyInformation> ExtractSortedKeysFromStream(
     std::vector<std::string> rules =
         absl::StrSplit(line, '\t', absl::SkipEmpty());
     if (rules.size() != 3) {
-      LOG(ERROR) << "Invalid format: " << line;
+      // Oshiruko: no text from input or settings in logs, sizes only.
+      LOG(ERROR) << "Invalid format, bytes: " << line.size();
       continue;
     }
 

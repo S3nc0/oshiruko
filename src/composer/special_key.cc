@@ -118,7 +118,9 @@ std::string SpecialKeyMap::Register(const absl::string_view input) {
     if (keycode > kSpecialKeyEnd) {
       // 2304 (0x900 = [Begin, End]) is the max size of special keys.
       keycode = kSpecialKeyEnd;
-      LOG(WARNING) << "The size of special keys exceeded: " << key;
+      // Oshiruko: no text from input or settings in logs, sizes only.
+      LOG(WARNING) << "The size of special keys exceeded, bytes: "
+                   << key.size();
     }
     // New special key is replaced with a Unicode PUA and registered.
     const std::string special_key = Util::CodepointToUtf8(keycode);
@@ -134,7 +136,8 @@ std::string SpecialKeyMap::Parse(const absl::string_view input) const {
       return it->second;  // existing entry
     }
     // Unregistered key is replaced with the fallback format.
-    LOG(WARNING) << "Unregistered special key: " << key;
+    // Oshiruko: no text from input or settings in logs, sizes only.
+    LOG(WARNING) << "Unregistered special key, bytes: " << key.size();
     return absl::StrCat(kSpecialKeyOpen, key, kSpecialKeyClose);
   };
   return ParseBlock(input, std::move(callback));

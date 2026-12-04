@@ -13,7 +13,9 @@
 #      src/session/session_handler_input_flow_test.cc)
 #   4. the Python checks (offline audit, release preflight and postflight,
 #      release and dictionary tools, AI data/scoring/Colab tools when their
-#      virtualenvs are present, and the self-test of this script)
+#      virtualenvs are present, and the self-test of this script), and the
+#      log privacy check (tools/check_log_privacy.py: no log line prints typed
+#      text) with its self-test; these last three also run with --quick
 #
 # Prints pass/fail counts and the run time, and exits 0 only if nothing
 # failed unexpectedly. The Bazel run is judged by tools/regression_report.py
@@ -56,8 +58,8 @@
 #
 # ---- Minimums (the evidence that enough tests ran) ----
 # These are the numbers of the last full run that added tests (2026-12-04,
-# the typing log undo, the settings wheel and one-look tests, and the keymap
-# editor delegate tests; the quick numbers
+# the typing log undo, the settings wheel and one-look tests, the keymap
+# editor delegate tests and the log privacy fixes; the quick numbers
 # are from a --quick --fresh run of the same tree). The baseline on the
 # unchanged fork was 257 targets and 4711 cases. The run
 # fails if fewer targets or cases ran. When you ADD tests, raise the numbers
@@ -65,13 +67,13 @@
 # upstream merge), lower them in that merge commit and say why in its message;
 # a drop nobody asked for is the thing this check exists to catch.
 MIN_TARGETS_FULL=271        # test targets that ran (passed or failed) with //...
-MIN_CASES_FULL=5009         # test cases that ran, from the test.xml of every shard
+MIN_CASES_FULL=5014         # test cases that ran, from the test.xml of every shard
 MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
 MIN_TARGETS_QUICK=77        # same, for --quick
-MIN_CASES_QUICK=1993
+MIN_CASES_QUICK=1996
 # This target must pass with at least this many cases and none skipped.
 REQUIRED_FLOW_TARGET="//session:session_handler_input_flow_test"
-REQUIRED_FLOW_CASES=18
+REQUIRED_FLOW_CASES=19
 # Targets that pass with no runnable case on macOS, by design (Windows-only
 # tests that call GTEST_SKIP, or have no test body here). Any other target that
 # ran 0 cases fails. Add a target here only with the reason next to it.
@@ -265,6 +267,9 @@ run_venv_check() {  # name venv_dir required_modules_csv command_args...
 if command -v python3 >/dev/null; then
   # Self-test of this script's judging logic, with fake Bazel output.
   run_check regression-selftest python3 -m unittest tools/tests/test_run_regression.py
+  # No log line may print typed text (docs/typing_logger.md, "Logs").
+  run_check log-privacy python3 tools/check_log_privacy.py
+  run_check log-privacy-selftest python3 -m unittest tools/tests/test_check_log_privacy.py
 fi
 if (( ! QUICK )) && command -v python3 >/dev/null; then
   run_check offline-audit-tests python3 -m unittest discover -s tools/tests -p 'test_macos_offline_audit.py'

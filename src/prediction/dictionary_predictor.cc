@@ -694,7 +694,8 @@ int DictionaryPredictor::CalculatePrefixPenalty(
     const ConversionRequest& request, const Result& result) const {
   if (request.key() == result.key ||
       request.key().size() <= result.key.size()) {
-    LOG(WARNING) << "Invalid prefix key: " << result.key;
+    // Oshiruko: no typed text in logs, sizes only.
+    LOG(WARNING) << "Invalid prefix key, bytes: " << result.key.size();
     return 0;
   }
 

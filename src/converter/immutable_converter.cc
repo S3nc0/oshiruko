@@ -2108,8 +2108,9 @@ bool ImmutableConverter::ResegmentArabicNumberAndSuffix(
 
       // insert suffix into the lattice
       inserter.Insert(pos + number_node->key.size(), suffix_node);
-      MOZC_VLOG(1) << "Resegmented: " << compound_node->value << " "
-                   << number_node->value << " " << suffix_node->value;
+      // Oshiruko: no typed text in logs, sizes only.
+      MOZC_VLOG(1) << "Resegmented number and suffix, value chars: "
+                   << Util::CharsLen(compound_node->value);
     }
   }
 
@@ -2170,8 +2171,9 @@ bool ImmutableConverter::ResegmentPrefixAndArabicNumber(
 
       // insert number into the lattice
       inserter.Insert(pos + prefix_node->key.size(), number_node);
-      MOZC_VLOG(1) << "Resegmented: " << compound_node->value << " "
-                   << prefix_node->value << " " << number_node->value;
+      // Oshiruko: no typed text in logs, sizes only.
+      MOZC_VLOG(1) << "Resegmented prefix and number, value chars: "
+                   << Util::CharsLen(compound_node->value);
     }
   }
 
@@ -2294,8 +2296,9 @@ bool ImmutableConverter::ResegmentPersonalName(size_t pos,
     // insert first_name into the lattice
     inserter.Insert(pos + last_name_node->key.size(), first_name_node);
 
-    MOZC_VLOG(2) << "Resegmented: " << compound_node->value << " "
-                 << last_name_node->value << " " << first_name_node->value;
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(2) << "Resegmented a name, value chars: "
+                 << Util::CharsLen(compound_node->value);
   }
 
   return inserter.IsInserted();
@@ -2773,7 +2776,9 @@ bool ImmutableConverter::MakeLattice(const ConversionOptions& options,
   const size_t max_char_len =
       is_reverse ? kMaxCharLengthForReverseConversion : kMaxCharLength;
   if (conversion_key.empty() || conversion_key.size() >= max_char_len) {
-    LOG(WARNING) << "Conversion key is empty or too long: " << conversion_key;
+    // Oshiruko: no typed text in logs, sizes only.
+    LOG(WARNING) << "Conversion key is empty or too long, bytes: "
+                 << conversion_key.size();
     return false;
   }
 
@@ -2993,7 +2998,9 @@ bool ImmutableConverter::MakeLatticeNodesForHistorySegments(
         // Added as new node
         lattice->Insert(segments_pos + rnode->key.size(), new_node);
 
-        MOZC_VLOG(2) << "Added: " << new_node->key << " " << new_node->value;
+        // Oshiruko: no typed text in logs, sizes only.
+        MOZC_VLOG(2) << "Added a node, value chars: "
+                     << Util::CharsLen(new_node->value);
       }
     }
 
@@ -3962,7 +3969,8 @@ bool ImmutableConverter::Convert(const ConversionOptions& options,
     }
   }
 
-  MOZC_VLOG(2) << lattice->DebugString();
+  // Oshiruko: no typed text in logs. Lattice::DebugString() prints the
+  // best path, which is the conversion of the typed text.
   if (!MakeSegments(options, *lattice, segments)) {
     LOG(WARNING) << "make segments failed";
     return false;

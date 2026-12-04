@@ -373,7 +373,9 @@ void KeyEventUtil::NormalizeNumpadKey(const KeyEvent& key_event,
       new_key_code = ',';
       break;
     default:
-      LOG(ERROR) << "Unexpected numpad key: " << numpad_key;
+      // Oshiruko: the enum name, so the log check sees that no text is printed.
+      LOG(ERROR) << "Unexpected numpad key: "
+                 << KeyEvent::SpecialKey_Name(numpad_key);
       return;
   }
 

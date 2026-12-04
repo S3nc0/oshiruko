@@ -100,6 +100,7 @@ mozc_cc_qt_library(
         "//ipc:named_event",
         "//protocol:config_cc_proto",
         "//protocol:renderer_cc_proto",
+        "//session:command_log",
         "//renderer:renderer_color_theme",
         "//renderer:renderer_style_config",
         "@com_google_absl//absl/log",

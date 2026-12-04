@@ -420,13 +420,16 @@ CandidateFilter::ResultType CandidateFilter::FilterCandidateInternal(
 
   // The candidate consists of only one token
   if (nodes.size() == 1) {
-    MOZC_VLOG(1) << "don't filter single segment: " << candidate->value;
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(1) << "don't filter single segment, value chars: "
+                 << Util::CharsLen(candidate->value);
     return CandidateFilter::GOOD_CANDIDATE;
   }
 
   // don't drop single character
   if (Util::CharsLen(candidate->value) == 1) {
-    MOZC_VLOG(1) << "don't filter single character: " << candidate->value;
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(1) << "don't filter single character";
     return CandidateFilter::GOOD_CANDIDATE;
   }
 
@@ -463,7 +466,8 @@ CandidateFilter::ResultType CandidateFilter::FilterCandidateInternal(
   if (!is_noisy_weak_compound && top_candidate_->structure_cost == 0 &&
       candidate->lid == top_candidate_->lid &&
       candidate->rid == top_candidate_->rid) {
-    MOZC_VLOG(1) << "don't filter lid/rid are the same:" << candidate->value;
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(1) << "don't filter lid/rid are the same";
     return CandidateFilter::GOOD_CANDIDATE;
   }
 
@@ -480,8 +484,8 @@ CandidateFilter::ResultType CandidateFilter::FilterCandidateInternal(
       top_candidate_->content_value != top_candidate_->value &&
       Util::GetScriptType(top_non_content_value) == Util::HIRAGANA &&
       top_non_content_value == non_content_value) {
-    MOZC_VLOG(1) << "don't filter if non-content value are the same: "
-                 << candidate->value;
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(1) << "don't filter if non-content value are the same";
     return CandidateFilter::GOOD_CANDIDATE;
   }
 
@@ -542,7 +546,9 @@ CandidateFilter::ResultType CandidateFilter::FilterCandidateInternal(
     // candidate.
     MOZC_VLOG(2) << "cost is invalid: " << "top_cost=" << top_cost
                  << " cost_offset=" << cost_offset
-                 << " value=" << candidate->value << " cost=" << candidate->cost
+                 // Oshiruko: no typed text in logs, sizes only.
+                 << " value_chars=" << Util::CharsLen(candidate->value)
+                 << " cost=" << candidate->cost
                  << " top_structure_cost=" << top_structure_cost
                  << " structure_cost=" << candidate->structure_cost
                  << " lid=" << candidate->lid << " rid=" << candidate->rid;
@@ -571,9 +577,11 @@ CandidateFilter::ResultType CandidateFilter::FilterCandidateInternal(
     // web dictionary entries.
     // For avoiding over filtering, we use kMinStructureCostOffset if
     // |top_structure_cost| is small.
-    MOZC_VLOG(2) << "structure cost is invalid:  " << candidate->value << " "
-                 << candidate->content_value << " " << candidate->structure_cost
-                 << " " << candidate->cost;
+    // Oshiruko: no typed text in logs, sizes only.
+    MOZC_VLOG(2) << "structure cost is invalid:  "
+                 << Util::CharsLen(candidate->value) << " "
+                 << Util::CharsLen(candidate->content_value) << " "
+                 << candidate->structure_cost << " " << candidate->cost;
     MOZC_CANDIDATE_LOG(candidate, "structure cost is invalid");
     return CandidateFilter::BAD_CANDIDATE;
   }

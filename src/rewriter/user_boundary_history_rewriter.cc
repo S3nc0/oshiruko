@@ -324,7 +324,9 @@ UserBoundaryHistoryRewriter::CheckResizeSegmentsRequest(
       }
 
       const std::array<uint8_t, 8> updated_array = value->ToUint8Array();
-      MOZC_VLOG(2) << "ResizeSegment key: " << key << " segments: [" << seg_idx
+      // Oshiruko: no typed text in logs, sizes only.
+      MOZC_VLOG(2) << "ResizeSegment key bytes: " << key.size()
+                   << " segments: [" << seg_idx
                    << ", " << seg_size << "] "
                    << "resize: [" << absl::StrJoin(updated_array, " ") << "]";
 
@@ -408,7 +410,9 @@ bool UserBoundaryHistoryRewriter::Insert(
       const absl::string_view key = segments_key->GetKey(seg_idx, seg_size);
       const LengthArray length_array =
           segments_key->GetLengthArray(seg_idx, seg_size);
-      MOZC_VLOG(2) << "InserteSegment key: " << key << " " << seg_idx << " "
+      // Oshiruko: no typed text in logs, sizes only.
+      MOZC_VLOG(2) << "InserteSegment key bytes: " << key.size() << " "
+                   << seg_idx << " "
                     << seg_size << " "
                     << absl::StrJoin(length_array.ToUint8Array(), " ");
 

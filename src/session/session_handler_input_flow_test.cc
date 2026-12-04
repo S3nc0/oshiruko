@@ -67,6 +67,7 @@
 #include "session/session_handler_tool.h"
 #include "testing/gmock.h"
 #include "testing/gunit.h"
+#include "testing/log_capture.h"
 #include "testing/mozctest.h"
 
 ABSL_DECLARE_FLAG(bool, use_history_rewriter);
@@ -258,6 +259,50 @@ TEST_F(InputFlowBase, NumberKeyWithoutCandidateWindowTypesADigit) {
   ASSERT_TRUE(Run("SEND_KEYS\t7").ok());
   EXPECT_EQ(Preedit(), "７");
   EXPECT_FALSE(handler_->LastOutput().has_candidate_window());
+}
+
+// No log line carries typed text, also at --v=2: type, convert, resize,
+// move through the candidates, commit, undo and predict with the real
+// dictionary and history learning on, and look for the typed text in
+// everything that was logged. The candidate window client and server are
+// tested in renderer/renderer_server_test.cc, English mode in
+// session_english_test.cc; tools/check_log_privacy.py checks the code.
+TEST_F(InputFlowBase, VerboseLogsHoldNoTypedText) {
+  testing::ScopedLogCapture logs(/*verbose_level=*/2);
+  for (const char* line : {
+           // With history learning on, so that the learning code runs too.
+           "SET_CONFIG\thistory_learning_level\tDEFAULT_HISTORY",
+           "SEND_KEY\tON",
+           "SWITCH_COMPOSITION_MODE\tHIRAGANA",
+           "SEND_KEYS\tkishanokishagakishadekita",
+           "SEND_KEY\tSPACE",
+           "SEND_KEY\tShift Right",
+           "SEND_KEY\tShift Left",
+           "SEND_KEY\tRight",
+           "SEND_KEY\tSPACE",
+           "SEND_KEY\tDOWN",
+           "SEND_KEY\tENTER",
+           "UNDO_OR_REWIND",
+           "SEND_KEY\tENTER",
+           "SEND_KEYS\tkishano",
+           "SEND_KEY\tTAB",
+           "SEND_KEY\tENTER",
+           "SEND_KEYS\tnihyakugojuu",
+           "SEND_KEY\tSPACE",
+           "SEND_KEY\tENTER",
+       }) {
+    ASSERT_TRUE(Run(line).ok()) << line;
+  }
+  const std::string logged = logs.text();
+  // --v=2 was on: the converter logs sizes, and learning ran.
+  EXPECT_TRUE(absl::StrContains(logged, "key chars")) << logged;
+  EXPECT_TRUE(absl::StrContains(logged, "An entry has been inserted"))
+      << logged;
+  for (const absl::string_view typed :
+       {"kisha", "きしゃ", "貴社", "記者", "汽車", "できた", "出来た",
+        "にひゃく", "二百五十"}) {
+    EXPECT_FALSE(absl::StrContains(logged, typed)) << typed << "\n" << logged;
+  }
 }
 
 // The opt-in typing log, from key presses to the file in the (temporary)
