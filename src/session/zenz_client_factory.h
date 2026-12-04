@@ -2,6 +2,8 @@
 #define MOZC_SESSION_ZENZ_CLIENT_FACTORY_H_
 
 #include <memory>
+
+#include "absl/strings/string_view.h"
 #include <string>
 
 #if defined(__APPLE__)
@@ -25,6 +27,13 @@ class ZenzClient;
 // launcher. Other platforms retain the unavailable named-pipe fallback.
 std::unique_ptr<ZenzClient> CreateZenzClient();
 
+// The transport to the English next-word scorer: on macOS the same scorer
+// started with --english-next-word on its own socket, and only if its model is
+// installed. Only the installed converter (an executable under the server
+// directory) gets one; tests and other builds, and other platforms, get a
+// client that is never available and never connects or launches anything.
+std::unique_ptr<ZenzClient> CreateEnglishNextWordClient();
+
 #if defined(__linux__) && !defined(__ANDROID__)
 namespace internal {
 // Test-only explicit path seam. Production never calls this entry point and
@@ -40,6 +49,10 @@ namespace internal {
 // Exposed for the macOS process-lifecycle regression tests; callers must pass
 // only a positive PID returned by a successful child spawn.
 void ReapScorerAsync(pid_t pid);
+
+// Whether `path` is `directory` or lies below it (plain string check, both
+// already resolved).
+bool IsInsideDirectory(absl::string_view path, absl::string_view directory);
 }  // namespace internal
 #endif  // __APPLE__ && TARGET_OS_OSX
 

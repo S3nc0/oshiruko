@@ -29,6 +29,15 @@ constexpr int kDefaultThreads = 4;
 constexpr int kDefaultNPredict = 64;
 constexpr char kModelFileName[] = "zenz-v3.2-small-Q5_K_M.gguf";
 
+// `--english-next-word`: the same runtime with the English model. It answers
+// with the most likely next tokens (llama_http_client.h) on its own socket.
+constexpr char kEnglishNextWordFlag[] = "--english-next-word";
+constexpr char kEnglishModelFileName[] = "smollm2-135m-Q8_0.gguf";
+constexpr int kEnglishNextTokens = 20;
+// The model was trained on documents that begin with this token. Without it a
+// short text is read as the middle of a document.
+constexpr char kEnglishPromptPrefix[] = "<|endoftext|>";
+
 volatile std::sig_atomic_t g_shutdown_requested = 0;
 
 void HandleSignal(int) { g_shutdown_requested = 1; }
@@ -89,7 +98,8 @@ std::string DirectoryName(std::string_view path) {
 }
 
 mozc::zenz_scorer::PosixScorerRuntimeOptions LoadRuntimeOptions(
-    std::string_view executable_directory, std::string_view socket_path) {
+    std::string_view executable_directory, std::string_view socket_path,
+    bool english_next_word) {
   mozc::zenz_scorer::PosixScorerRuntimeOptions options;
   options.socket_path = std::string(socket_path);
   options.llama_server.executable_path =
@@ -97,7 +107,8 @@ mozc::zenz_scorer::PosixScorerRuntimeOptions LoadRuntimeOptions(
   options.llama_server.guard_executable_path =
       JoinPath(executable_directory, "mozc_zenz_guard");
   options.llama_server.model_path =
-      JoinPath(JoinPath(executable_directory, "models"), kModelFileName);
+      JoinPath(JoinPath(executable_directory, "models"),
+               english_next_word ? kEnglishModelFileName : kModelFileName);
   options.llama_server.context_size = kDefaultContextSize;
 #if defined(__linux__) && !defined(__ANDROID__)
   options.llama_server.threads =
@@ -110,12 +121,26 @@ mozc::zenz_scorer::PosixScorerRuntimeOptions LoadRuntimeOptions(
   // use. Request-level cache_prompt remains enabled for current-prefix reuse.
   options.llama_server.disable_global_prompt_cache = true;
   options.n_predict = kDefaultNPredict;
+  if (english_next_word) {
+    options.next_token_count = kEnglishNextTokens;
+    options.prompt_prefix = kEnglishPromptPrefix;
+    options.llama_server.readiness_next_token_count = kEnglishNextTokens;
+  }
   return options;
 }
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  bool english_next_word = false;
+  for (int i = 1; i < argc; ++i) {
+    if (std::string_view(argv[i]) == kEnglishNextWordFlag) {
+      english_next_word = true;
+    } else {
+      std::cerr << "[mozc-zenz-scorer] unknown argument\n";
+      return 1;
+    }
+  }
   std::signal(SIGINT, HandleSignal);
   std::signal(SIGTERM, HandleSignal);
 
@@ -124,7 +149,9 @@ int main() {
     std::cerr << "[mozc-zenz-scorer] executable_path_unavailable\n";
     return 1;
   }
-  const std::string socket_path = mozc::zenz::GetZenzUnixSocketPath();
+  const std::string socket_path =
+      english_next_word ? mozc::zenz::GetEnglishNextWordUnixSocketPath()
+                        : mozc::zenz::GetZenzUnixSocketPath();
   if (socket_path.empty()) {
     // Do not start the model or guard when the user runtime root is invalid.
     std::cerr << "[mozc-zenz-scorer] socket_path_unavailable\n";
@@ -132,7 +159,8 @@ int main() {
   }
 
   mozc::zenz_scorer::PosixScorerRuntime runtime(
-      LoadRuntimeOptions(DirectoryName(executable_path), socket_path));
+      LoadRuntimeOptions(DirectoryName(executable_path), socket_path,
+                         english_next_word));
   std::string error;
   if (!runtime.Start(&error)) {
     std::cerr << "[mozc-zenz-scorer] start failed: " << error << '\n';

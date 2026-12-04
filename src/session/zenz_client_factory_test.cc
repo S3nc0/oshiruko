@@ -22,6 +22,7 @@
 #endif  // TARGET_OS_OSX
 #endif  // __APPLE__
 
+#include "absl/strings/string_view.h"
 #include "session/zenz_live_corrector.h"
 #include "testing/gunit.h"
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -47,7 +48,34 @@ TEST(ZenzClientFactoryTest, CreatesCurrentPlatformClient) {
 #endif
 }
 
+TEST(ZenzClientFactoryTest, TestsNeverGetTheEnglishNextWordScorer) {
+  // This test binary is not the installed converter: the client must be
+  // unavailable, so nothing connects to the installed scorer's socket or
+  // starts it.
+  std::unique_ptr<ZenzClient> client = CreateEnglishNextWordClient();
+  ASSERT_NE(client, nullptr);
+  EXPECT_FALSE(client->IsAvailable());
+}
+
 #if defined(__APPLE__) && TARGET_OS_OSX
+
+TEST(ZenzClientFactoryTest, IsInsideDirectory) {
+  constexpr absl::string_view kResources =
+      "/Library/Input Methods/Mozc.app/Contents/Resources";
+  EXPECT_TRUE(internal::IsInsideDirectory(
+      "/Library/Input Methods/Mozc.app/Contents/Resources/"
+      "MozcConverter.app/Contents/MacOS/MozcConverter",
+      kResources));
+  EXPECT_TRUE(internal::IsInsideDirectory(
+      "/Library/Input Methods/Mozc.app/Contents/Resources/x",
+      "/Library/Input Methods/Mozc.app/Contents/Resources/"));
+  EXPECT_FALSE(internal::IsInsideDirectory(
+      "/Library/Input Methods/Mozc.app/Contents/ResourcesX/x", kResources));
+  EXPECT_FALSE(internal::IsInsideDirectory(
+      "/private/var/tmp/_bazel/bin/session/zenz_client_factory_test",
+      kResources));
+  EXPECT_FALSE(internal::IsInsideDirectory("/anything", ""));
+}
 
 // These tests launch only test-owned child processes; they do not start the
 // installed Zenz service or send signals to unrelated system processes.

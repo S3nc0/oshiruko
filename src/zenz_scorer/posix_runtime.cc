@@ -57,6 +57,8 @@ bool PosixScorerRuntime::Start(std::string* error) {
   backend_options.port = llama_process_.port();
   backend_options.api_key = llama_process_.api_key();
   backend_options.n_predict = options_.n_predict;
+  backend_options.next_token_count = options_.next_token_count;
+  backend_options.prompt_prefix = options_.prompt_prefix;
   PosixZenzBackend http_backend =
       CreateLlamaHttpBackend(std::move(backend_options));
 

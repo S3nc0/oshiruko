@@ -1242,6 +1242,39 @@ TEST_F(ClientTest, HistorySnapshotLeavesOutEnglishTyping) {
   EXPECT_TRUE(FileUtil::FileExists(path).ok());
 }
 
+// The text around the cursor is sent for one request and not kept for
+// playback, also for a Space that goes to the app and asks for next words.
+TEST_F(SessionPlaybackTest, HistoryKeepsNoAppText) {
+  const int mock_id = 123;
+  EXPECT_TRUE(SetupConnection(mock_id));
+
+  commands::KeyEvent key_event;
+  key_event.set_special_key(commands::KeyEvent::SPACE);
+  key_event.set_mode(commands::ENGLISH);
+  commands::Context context;
+  context.set_zenz_preceding_text("Thank you very");
+  context.set_zenz_following_text(" much");
+  context.set_cursor_behind_letter(true);
+
+  commands::Output mock_output;
+  mock_output.set_id(mock_id);
+  mock_output.set_consumed(true);
+  mock_output.set_pass_key_to_application(true);
+  mock_output.set_mode(commands::ENGLISH);
+  SetMockOutput(mock_output);
+
+  commands::Output output;
+  EXPECT_TRUE(client_->SendKeyWithContext(key_event, context, &output));
+
+  std::vector<commands::Input> history;
+  client_peer().GetHistoryInputs(&history);
+  ASSERT_EQ(history.size(), 1);
+  EXPECT_FALSE(history[0].context().has_zenz_preceding_text());
+  EXPECT_FALSE(history[0].context().has_zenz_following_text());
+  // The rest of the context is kept.
+  EXPECT_TRUE(history[0].context().cursor_behind_letter());
+}
+
 // b/2797557
 TEST_F(SessionPlaybackTest, PushAndResetHistoryWithNoModeTest) {
   const int mock_id = 123;

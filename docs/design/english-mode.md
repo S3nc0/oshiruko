@@ -2,7 +2,9 @@
 
 Status: **approved on 2026-12-03.** It covers completion and spelling, and the
 parts of the AI next-word step that they must leave room for. Line numbers are
-from commit a8d02ec49. The text below is the approved proposal.
+from commit a8d02ec49. The text below is the approved proposal. Next-word
+suggestions were built on 2026-12-04; see
+[Next-word suggestions (as built)](#next-word-suggestions-as-built).
 
 ## Decided (2026-12-03)
 
@@ -132,17 +134,17 @@ call to it fails, the key still goes to the app (existing behaviour).
 
 ## Keys
 
-| Key | While typing a word | List entered (Tab or ↓) | Next-word list (AI, later) |
+| Key | While typing a word | List entered (Tab or ↓) | Next-word list (AI) |
 | --- | --- | --- | --- |
 | Letter, apostrophe, hyphen inside a word | Add to preedit | Add to preedit, leave the list | Start a word |
-| Digit | Add to preedit | Choose that row (decision 2) | Typed text |
+| Digit | Add to preedit | Choose that row (decision 2) | Typed text; chooses a row once the list is entered |
 | Tab | Enter the list at the first suggestion | Next row | Enter the list |
-| ↓ / ↑ | ↓ enters the list | Move | Goes to the app |
+| ↓ / ↑ | ↓ enters the list | Move | ↓ enters the list; ↑ goes to the app |
 | Space | Commit typed word plus a space | Same (decision 4) | Close, pass Space |
 | Enter | Commit typed word, pass Enter (decision 3) | Commit the row, no newline | Goes to the app until the list is entered |
 | Punctuation | Commit typed word plus the mark | Same | Close, pass the key |
 | Backspace | Delete one letter | Same, leave the list | Close, pass the key |
-| Esc | Close the window, keep the preedit; a second Esc commits and passes | Leave the list | Close |
+| Esc | Close the window, keep the preedit; a second Esc commits and passes | Leave the list | Close and pass; once the list is entered, close only |
 | ←, →, shortcuts, 英数/かな, focus change | Commit typed word first, then act | Same | Close |
 
 - **Nothing typed and no list open**: only a letter starts a preedit. Every other key
@@ -243,6 +245,92 @@ tables together take 14.0 MB instead of 26 MB. Details the table left open:
 - **Next-word risk**: next-word rows have no preedit to hang on. Some apps may report a
   wrong position, and a mouse click sends us nothing, so the window also closes
   after 5 s. Not yet tested in real apps; that comes before the AI step is called done.
+
+## Next-word suggestions (as built)
+
+**What you see.** After a word and a space, or after a mark (`, . ! ? ; :`) typed
+straight after a word, up to 3 next words appear in the candidate window with the AI
+label (`ai_chosen`). The list is not entered: no numbers, footer "Tabキーで選択".
+
+- Tab or ↓ enters the list; then Enter, a number or a click commits the word. Tab,
+  Shift+Tab, ↓ and ↑ move round; Esc leaves the list.
+- Before the list is entered, every other key closes it and does exactly what it does
+  without a list: a letter starts a word, Space, Enter and Esc go to the app. A shown
+  list never makes one of these keys commit a suggestion.
+- The word goes in as it is, with no space after it. After a mark the space comes with
+  the word (", how").
+- An unused list closes after 5 s; an entered list stays until you act.
+- Switching to Japanese or direct input, leaving the app, a click elsewhere
+  (`commitComposition:`) and Secure Event Input close the list and stop its poll at
+  once, and tell the converter to drop it (`REVERT`); coming back never shows an
+  old list.
+- No request after two spaces, a space alone, a mark after a non-letter, a word with a
+  digit, or a word that joins a digit or `.`, `@`, `/`, `_`, `\`.
+
+**Flow.**
+
+1. The Mac controller sends Space or the mark as a test key first. Only when the session
+   answers with a context length (128) does it read the text before the word, or before
+   the cursor, in the same way as Zenz (`zenz_preceding_text`), and send the key with it.
+   No other key reads app text.
+2. The session checks the text with the Zenz context filter
+   (`ZenzTextPrivacyAnalyzer`, `kContext`), once on the app text and once on the app
+   text with the typed word, so a word that is sensitive alone ("password") or only
+   together with the text before it ("example." + "com") is caught too: a URL, email
+   address, path, token, secret or long number means no request. `english/next_word.cc` keeps the last 128 characters,
+   turns control characters into spaces, breaks up `<|`, and adds the typed word and
+   space.
+3. `EnglishNextWordService` (one worker thread for the process, `ZenzLiveCorrector`)
+   takes the request and returns at once. A newer request replaces the waiting one and
+   cancels the running one. Every key, command, focus change and mode change drops the
+   pending request; a result for an old generation is never handed out.
+4. The Mac side asks again every 24 ms (`APPLY_ENGLISH_NEXT_WORD`, 5150) for at most
+   1 s. An answer that comes later is dropped.
+5. `mozc_zenz_scorer --english-next-word` serves `next_word.sock` next to the Zenz
+   socket. It runs its own `llama-server` with `smollm2-135m-Q8_0.gguf` and asks for one
+   token with the 20 most likely tokens. It starts on the first request and only when
+   the model file is in the app; without it there are no suggestions and nothing else
+   changes.
+6. A token is shown only if it is a whole word from the English word list. After a
+   space it must start with its own space. Duplicates are removed, case-insensitively.
+
+**Limit.** One token is asked for, so only words that are a single token can be
+suggested. In the test set 205 of 207 expected words are single tokens; "can't" and
+"o'clock" are not.
+
+**Privacy.** Nothing is read or sent to the model when English suggestions are off, in
+apps on the direct-input list, in password fields, during Secure Event Input, in
+incognito or private input. The text stays in memory: the request and the model's
+answer are dropped when done, never saved or logged, and English input is never written
+to crash dumps (`Client::DumpHistorySnapshot`). The client's replay history keeps the
+key but not the app text sent with it. A field that became a password field by
+`SWITCH_INPUT_FIELD_TYPE` counts as one, and shortcuts (Ctrl+Space, Cmd+,) never ask.
+Only the installed converter connects to the English scorer or starts it; tests and
+other builds get a client that is never available. The model runs on the Mac on
+`127.0.0.1` with a random key.
+
+**Model choice.** SmolLM2-135M and -360M from pinned revisions, converted and
+quantized with the bundled llama.cpp v0.7.0, on 207 made-up lines
+(`src/data/english/next_word_test.tsv`, scored by `tools/english/eval_next_word.py`):
+
+| Model | File | Top-1 | Top-3 | Median request | p95 |
+| --- | --- | --- | --- | --- | --- |
+| **135M Q8_0 (chosen)** | 145 MB | 48.8 % | 65.7 % | 6.5 ms | 7.3 ms |
+| 135M Q4_K_M | 105 MB | 46.9 % | 61.8 % | | |
+| 360M Q8_0 | 386 MB | 53.1 % | 66.7 % | 6.2 ms | 11.0 ms |
+| 360M Q4_K_M | 271 MB | 51.2 % | 68.1 % | 5.6 ms | 6.4 ms |
+
+Apple M5, idle, 4 threads; the Q4_K_M 135M row is accuracy only. The 360M models are
+1 to 5 lines better on top-3 out of 207, at 2 to 2.7 times the size, so 135M Q8_0 was
+chosen. Starting the prompt with `<|endoftext|>` raised 135M top-3 from 60.4 % to
+65.7 %. The package grows by 144.8 MB.
+
+**Model build.** `tools/english/prepare_next_word_model.sh` downloads the pinned
+revision without an account, checks every file by SHA-256, converts and quantizes it
+offline and checks the result
+(`698cd0168a9b28c2b899215a9184d1d4d993e90a4157ae488ac3cc514d3df5f9`). The package build
+checks the hash again, and the model is never committed
+([runtime README](../../src/mac/installer/zenz_runtime/README.md#english-next-word-model)).
 
 ## Passwords, incognito, recording
 
@@ -352,7 +440,12 @@ treat it as a hint. The plain scan is too close to 10 ms, so the index is worth 
 - **Controller** (`mozc_imk_input_controller_test.mm`): suggestions off means no key is
   sent; app list; live conversion on still shows the list; commit-and-pass key.
 - **Next-word AI**: a fake model that answers late, never, or after a key; the result is
-  dropped and the key returns without waiting.
+  dropped and the key returns without waiting. As built in
+  `session_english_next_word_test.cc`: every key in the table, stale and replaced
+  answers, the 1 s limit, the 5 s close, and that nothing reaches the model for a
+  password field, private input, incognito, a sensitive context, the setting off or a
+  letter key. The app list and Secure Event Input are covered in
+  `mozc_imk_input_controller_test.mm`, where no key reaches the converter.
 - **Speed**: a benchmark next to `session_handler_benchmark_test.cc`, `-c opt`, on an idle
   Mac. It times a whole `SendKey` in English mode (lookup plus filling the `Output`)
   for every prefix of the 20,000 most frequent words and for fixed typos. Report
@@ -369,6 +462,10 @@ treat it as a hint. The plain scan is too close to 10 ms, so the index is worth 
   | Lookup only, every prefix of the 20,000 words | 49,566 | 6 µs | 42 µs | 0.08 ms |
   | Lookup only, made-up typos | 5,000 | 9 µs | 44 µs | 0.08 ms |
   | Message round trip between two threads, without the work | 5,000 | 21 µs | 31 µs | 0.10 ms |
+  | Whole `SendKey` while next-word requests are pending (model answers in 30 ms), 5,000 words | 37,984 | 26 µs | 209 µs | 4.6 ms |
+  | Poll, Tab and Enter of a shown next-word list | 399 | 6 µs | 54 µs | 0.09 ms |
+
+  The next-word rows were measured on the same day with one run, load about 3.7.
 
   Loading takes 0.13 s on the background thread; the tables use 14.0 MB. The right word is
   among the first 3 fixes for 86.4 % of the typos. The round trip is between threads, so

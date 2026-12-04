@@ -40,6 +40,11 @@ cd ..
 # 3. Zenz runtime. The output directory must be new or empty.
 src/mac/installer/zenz_runtime/build_universal_runtime.zsh "$HOME/mozkey-zenz-runtime"
 src/mac/installer/zenz_runtime/stage_runtime_assets.zsh "$HOME/mozkey-zenz-runtime"
+#    English next-word model, needed with the Zenz runtime. LLAMA_CPP_DIR is a
+#    llama.cpp v0.7.0 checkout with llama-quantize built; PYTHON has the packages
+#    for its convert_hf_to_gguf.py.
+LLAMA_CPP_DIR=/path/to/llama.cpp PYTHON=/path/to/python \
+  tools/english/prepare_next_word_model.sh "$HOME/oshiruko-next-word"
 
 # 4. Package. The check stops here if Bazel would reuse old objects.
 tools/check_incremental_build.sh --config=oss_macos --config=release_build \
@@ -53,7 +58,8 @@ cd ..
 
 The result is `src/bazel-bin/mac/Mozc.pkg`, about 131 MB with the daily
 dictionary only and roughly 10 MB more with the optional jawiki + neologd
-dictionary. Do not commit it.
+dictionary, before the English next-word model, which adds 144.8 MB
+uncompressed. Do not commit it.
 
 *   **After a dictionary script**: no `bazelisk clean` is needed as long as the
     check in step 4 passes. See [Stale objects](#stale-objects).
@@ -64,6 +70,12 @@ dictionary. Do not commit it.
     model. A runtime built once can be staged into other checkouts, as long as
     `build_universal_runtime.zsh` has not changed. See
     [the runtime README](../src/mac/installer/zenz_runtime/README.md).
+*   **English next-word model**: the script downloads SmolLM2-135M from a pinned
+    revision without an account, checks each file and the converted model by
+    SHA-256, and stages it next to the Zenz model. With
+    `--define=macos_zenz_runtime=1` the package build fails without it or with
+    any other file. See
+    [the runtime README](../src/mac/installer/zenz_runtime/README.md#english-next-word-model).
 *   **`SSL_CERT_FILE`**: Python from python.org may fail in `update_deps.py` with
     `CERTIFICATE_VERIFY_FAILED ... unable to get local issuer certificate`. The
     variable points it at the certificates that come with macOS; verification

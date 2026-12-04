@@ -28,28 +28,30 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 - **Understands context**: a small AI model picks 貴社 in a job email and 汽車 in a train story.
 - **Learns your writing** *(planned)*: fine-tuned on your own reports and stories, kept only if it scores better.
 - **Looks the way you want**: a Material 3 candidate window in light, dark or your own colours, with five base colours, corner radius, opacity and a live preview on the Appearance page of the settings ([details](docs/oshiruko_appearance.md)).
-- **Types English too**: completion and spelling fixes in the same window. *Planned:* next-word ideas.
+- **Types English too**: completion and spelling fixes in the same window, and next-word ideas from a small AI model after each word.
 
 > The name: *oshiruko* is sweet red bean soup with mochi, a cousin of *zenzai* (ぜんざい). Zenzai is the name of the AI conversion system inside, so Oshiruko is the bowl it's served in.
 
 ## Features
 
-| | Japanese mode (あ), working | English mode (A), working without the AI |
+| | Japanese mode (あ), working | English mode (A), working |
 | --- | --- | --- |
 | **Engine** | Mozc + UT dictionaries + your user dictionary | SymSpell word list (82,834 words) + your own words |
-| **AI** | Zenz v3.2-small picks by context (your fine-tune: planned) | SmolLM2 suggests the next word (planned) |
+| **AI** | Zenz v3.2-small picks by context (your fine-tune: planned) | SmolLM2-135M suggests up to 3 next words after a space or punctuation, without slowing typing |
 | **You choose** | Number keys, arrows, Tab, Enter | Space types exactly what you wrote; nothing is auto-replaced |
 | **Speed** | The normal result shows first, the AI correction follows | Completions under 10 ms |
 
 **English mode** replaces direct input in "A". Letters are underlined until you commit the word; Tab or ↓ enters the list. Terminals, VS Code and Xcode keep direct input by default, and the setting `english_suggestions` turns English mode off everywhere. It can also put the words you use often first (`english_learn_words`, off by default). All three settings, including the list of apps that keep direct input, are on the English tab of the settings ([details](docs/english_settings.md)). The word list is an optional build step ([details](docs/build_oshiruko_macos.md)).
 
+**Next-word ideas** appear after a space or punctuation, marked with the AI label. They never delay a key: the model answers in the background, and an answer for text that has changed since is dropped. Tab or ↓ enters the list, then Enter, a number or a click adds the word; any other key works exactly as if no list were shown. Only words that are a single model token can be suggested. The model is built by an optional script ([details](src/mac/installer/zenz_runtime/README.md#english-next-word-model)).
+
 **Also working:** a usage panel, a conversion status indicator, adjustable corner radius and opacity for the candidate window, and an opt-in [typing log](docs/typing_logger.md) for training.
 
-**Also planned:** an "AI" label on AI-picked candidates (drawn, but nothing marks those candidates yet).
+**The "AI" label** marks English next-word suggestions today. On Japanese (Zenz) candidates it is still planned: the label is drawn, but nothing marks those candidates yet.
 
 ## How it works
 
-The full design. Today the あ path and the A path up to the committed text, and the typing log, work; SmolLM2 is planned.
+The full design. Today the あ path, the whole A path including the SmolLM2 next-word suggestions, and the typing log work; only the Colab training runs are still planned.
 
 ```mermaid
 flowchart LR
@@ -72,7 +74,7 @@ flowchart LR
 | zenz-v3.2-small | 95M | Daily Japanese model (working) |
 | zenz-v3.1-small (fine-tune A) | 90M | Your writing, from clean weights (planned) |
 | zenz-v3.2-small (fine-tune B) | 95M | Your writing, unpacked from GGUF (planned) |
-| SmolLM2-135M / 360M | 135M / 360M | English next-word suggestions (planned) |
+| SmolLM2-135M | 135M | English next-word suggestions (working; 360M tested, not better enough for its size) |
 
 Training runs on Google Colab with [tools/ai/colab/finetune_zenz.ipynb](tools/ai/colab/finetune_zenz.ipynb) ([guide](docs/fine_tune_colab.md)); your Mac only runs the models. Full training runs and a three-way test on your own sentences are still planned.
 
@@ -120,7 +122,7 @@ Inside `src/`, files, bundle IDs and install paths keep their Mozc names, so tha
 ## Privacy
 
 - Conversion and AI run on your Mac. No network calls while typing.
-- English typing is not logged. In "A", every key goes to the converter process on your Mac and is kept in memory only, except in password fields, during Secure Event Input, in the listed apps and with the setting off. Learning your English words is off until you turn it on. It keeps single words and their counts in an encrypted file on your Mac, and nothing from incognito mode or password fields. Clearing the history deletes it.
+- English typing is not logged. In "A", every key goes to the converter process on your Mac and is kept in memory only, except in password fields, during Secure Event Input, in the listed apps and with the setting off. For next-word ideas the model on your Mac reads at most 128 characters before the cursor, after the same filter Zenz uses (URLs, emails, paths and long numbers mean no request), in memory only; nothing is read in incognito or private input. Learning your English words is off until you turn it on. It keeps single words and their counts in an encrypted file on your Mac, and nothing from incognito mode or password fields. Clearing the history deletes it.
 - The typing log is off until you turn it on and stays on your Mac. It skips incognito mode, password fields, emails, long numbers and ASCII-only text; [the guide](docs/typing_logger.md) lists the exact rules and limits.
 - Only cleaned training pairs (`train.jsonl` and `check.jsonl`) go to Colab, never raw logs or your writing folder; delete them from Drive after downloading the `.gguf`.
 - Generated dictionaries, models, logs and your corpus are never pushed to GitHub.
@@ -136,7 +138,7 @@ Oshiruko stands on these projects; the ones marked *planned* are not used in the
 | [merge-ut-dictionaries](https://github.com/utuhiro78/merge-ut-dictionaries) | UT dictionaries | Apache 2.0 (code), mixed (data) |
 | [Zenz](https://huggingface.co/Miwa-Keita) | Japanese AI models | CC BY-SA 4.0 |
 | [SymSpell](https://github.com/wolfgarbe/symspell) | Word list and algorithm for English completion and spelling | MIT |
-| [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) | English next-word model *(planned)* | Apache 2.0 |
+| [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) | English next-word model | Apache 2.0 |
 | [Codixel](https://github.com/mankidev/codixel) | Pixel-art logo | MIT |
 | [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Generated the M3 colour schemes | Apache 2.0 |
 

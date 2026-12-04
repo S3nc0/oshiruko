@@ -21,8 +21,9 @@ list), it switches "A" to direct input right then. The other direction, from
 direct input to English mode, happens only when you switch to "A" or change
 input source, so turning suggestions on or removing an app waits for that.
 
-- **English suggestions** is the switch for English mode. Off gives plain typing in
-  "A", exactly as before: no key reaches the converter.
+- **English suggestions** is the switch for English mode, including the
+  next-word suggestions. Off gives plain typing in "A", exactly as before: no key
+  reaches the converter and no text is read for the next-word model.
 - **Keep direct input in these apps** is a list of bundle IDs, one per row, shown
   as they are (for example `com.apple.Terminal`); there are no app icons or name
   lookups. In these apps "A" stays direct input even when English suggestions

@@ -17,6 +17,7 @@ EXPECTED_PATCHED_LLAMA_MAIN_SHA="2197ffc83775b865b97b35528a99f1daa692cf25eb4e952
 EXPECTED_MODEL_REPOSITORY="Miwa-Keita/zenz-v3.2-small-gguf"
 EXPECTED_MODEL_REVISION="c67e03e07d215c869f591b274c1631170d3e11fe"
 EXPECTED_MODEL_SHA="29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673"
+EXPECTED_ENGLISH_MODEL_SHA="698cd0168a9b28c2b899215a9184d1d4d993e90a4157ae488ac3cc514d3df5f9"
 EXPECTED_MINIMUM_MACOS="12.0"
 EXPECTED_ARCHITECTURES="x86_64,arm64"
 
@@ -209,6 +210,7 @@ llama="$runtime/llama-server"
 scorer="$runtime/mozc_zenz_scorer"
 guard="$runtime/mozc_zenz_guard"
 model="$runtime/models/zenz-v3.2-small-Q5_K_M.gguf"
+english_model="$runtime/models/smollm2-135m-Q8_0.gguf"
 contract="$runtime/BUILD-CONTRACT.txt"
 license_dir="$runtime/licenses"
 
@@ -279,6 +281,7 @@ required_payload=(
   "$scorer"
   "$guard"
   "$model"
+  "$english_model"
   "$contract"
   "$app/Contents/Resources/DICTIONARY_NOTICES.md"
   "$app/Contents/Resources/SudachiDict-LEGAL.txt"
@@ -286,6 +289,7 @@ required_payload=(
   "$license_dir/llama.cpp-MIT.txt"
   "$license_dir/THIRD_PARTY_NOTICES.md"
   "$license_dir/zenz-v3.2-small-gguf.txt"
+  "$license_dir/smollm2-135m.txt"
 )
 
 for payload_file in "${required_payload[@]}"; do
@@ -411,11 +415,19 @@ echo "Model SHA256 = $actual_model_sha"
 [[ "$actual_model_sha" == "$EXPECTED_MODEL_SHA" ]] ||
   die "Final model identity mismatch"
 
+actual_english_model_sha="$(sha256_file "$english_model")"
+
+echo "English model SHA256 = $actual_english_model_sha"
+
+[[ "$actual_english_model_sha" == "$EXPECTED_ENGLISH_MODEL_SHA" ]] ||
+  die "Final English model identity mismatch"
+
 for license_name in \
   Apache-2.0.txt \
   llama.cpp-MIT.txt \
   THIRD_PARTY_NOTICES.md \
-  zenz-v3.2-small-gguf.txt; do
+  zenz-v3.2-small-gguf.txt \
+  smollm2-135m.txt; do
 
   source_license="$script_dir/licenses/$license_name"
   payload_license="$license_dir/$license_name"
@@ -625,6 +637,7 @@ echo "===== WRITE VERIFIER AUDIT ====="
   echo "Final signed scorer SHA256 = $(sha256_file "$scorer")"
   echo "Final signed guard SHA256 = $(sha256_file "$guard")"
   echo "Model SHA256 = $actual_model_sha"
+  echo "English model SHA256 = $actual_english_model_sha"
   echo "Mozc architectures = $(/usr/bin/lipo -archs "$app_exec")"
   echo "Scorer architectures = $(/usr/bin/lipo -archs "$scorer")"
   echo "Guard architectures = $(/usr/bin/lipo -archs "$guard")"

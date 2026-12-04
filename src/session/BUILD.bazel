@@ -197,6 +197,7 @@ mozc_cc_library(
 mozc_cc_library(
     name = "session",
     srcs = [
+        "english_next_word_service.cc",
         "session.cc",
         "session_english.cc",
         "zenz_client_factory.cc",
@@ -205,6 +206,7 @@ mozc_cc_library(
         "zenz_unix_socket_client.cc",
     ],
     hdrs = [
+        "english_next_word_service.h",
         "session.h",
         "zenz_client_factory.h",
         "zenz_live_corrector.h",
@@ -242,6 +244,7 @@ mozc_cc_library(
         "//english:english_engine_loader",
         "//english:english_handler",
         "//english:learned_words",
+        "//english:next_word",
         "//protocol:commands_cc_proto",
         "//protocol:config_cc_proto",
         "//transliteration",
@@ -272,6 +275,7 @@ mozc_cc_test(
     deps = [
         ":session",
         "//testing:gunit_main",
+        "@com_google_absl//absl/strings",
         "//zenz:unix_socket_path",
     ] + mozc_select(
         macos = [
@@ -635,6 +639,7 @@ mozc_cc_test(
         "noandroid",
     ],
     deps = [
+        ":session",
         ":session_handler",
         "//base:file_util",
         "//data_manager/oss:oss_data_manager",
@@ -648,6 +653,31 @@ mozc_cc_test(
         "//testing:gunit_main",
         "//testing:mozctest",
         "@com_google_absl//absl/status:statusor",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_test(
+    name = "session_english_next_word_test",
+    size = "small",
+    srcs = ["session_english_next_word_test.cc"],
+    deps = [
+        ":session",
+        ":zenz_text_privacy_analyzer",
+        "//base:file_util",
+        "//base/file:temp_dir",
+        "//composer:table",
+        "//config:config_handler",
+        "//engine",
+        "//engine:mock_data_engine_factory",
+        "//english:english_engine_loader",
+        "//english:learned_words",
+        "//protocol:candidate_window_cc_proto",
+        "//protocol:commands_cc_proto",
+        "//protocol:config_cc_proto",
+        "//testing:gunit_main",
+        "//testing:mozctest",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/time",
     ],

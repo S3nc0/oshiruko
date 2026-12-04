@@ -1825,6 +1825,10 @@ TEST_F(MozcImkInputControllerTest, EnglishSuggestionsOffSendsNothing) {
   [controller_ selectInputModeWithValue:@"com.apple.inputmethod.Roman" client:mock_client_];
   EXPECT_EQ(controller_.mode, commands::DIRECT);
   EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
+  // Nor the keys that ask for next words: nothing is read for the model. The
+  // app list gives the same direct input (EnglishSettingAndAppList).
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE(SendKeyEvent(kVK_Space, controller_, mock_client_));
   EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 0);
 }
 
@@ -1982,6 +1986,263 @@ TEST_F(MozcImkInputControllerTest, EnglishListIsShownWithLiveConversionOn) {
   [controller_ updateCandidates:&output];
   [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
   EXPECT_FALSE(controller_.rendererCommand.visible());
+}
+
+// Next-word suggestions: Space reads the text before the typed word, as much
+// as the converter asks for, and nothing else.
+TEST_F(MozcImkInputControllerTest, EnglishSpaceReadsTheTextBeforeTheWord) {
+  controller_.mode = commands::ENGLISH;
+  [mock_client_ setAttributedString:[[NSAttributedString alloc]
+                                        initWithString:@"Thank you very after"]];
+  // The word "very" is the marked text.
+  mock_client_.expectedRange = NSMakeRange(10, 4);
+  [controller_ updateComposedString:&EnglishOutput("very").preedit()];
+
+  commands::Output testOutput;
+  testOutput.set_zenz_preceding_text_request_length(6);
+  commands::Context testContext;
+  commands::Context sendContext;
+  {
+    InSequence sequence;
+    EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(
+                                        HasSpecialKey(commands::KeyEvent::SPACE), _, NotNull()))
+        .WillOnce(DoAll(SaveArg<1>(&testContext), SetArgPointee<2>(testOutput), Return(true)));
+    EXPECT_CALL(*mock_mozc_client_,
+                SendKeyWithContext(HasSpecialKey(commands::KeyEvent::SPACE), _, NotNull()))
+        .WillOnce(DoAll(SaveArg<1>(&sendContext), SetArgPointee<2>(EnglishOutput("")),
+                        Return(true)));
+  }
+  EXPECT_TRUE(SendKeyEvent(kVK_Space, controller_, mock_client_));
+  EXPECT_EQ(testContext.ByteSizeLong(), 0);
+  commands::Context expected;
+  // The six characters before the word; "very" is not among them.
+  expected.set_zenz_preceding_text("k you ");
+  EXPECT_EQ(sendContext.SerializeAsString(), expected.SerializeAsString());
+  EXPECT_EQ([mock_client_ getCounter:"markedRange"], 1);
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 1);
+}
+
+TEST_F(MozcImkInputControllerTest, EnglishPunctuationWithNothingTypedReadsBeforeTheCursor) {
+  controller_.mode = commands::ENGLISH;
+  [mock_client_ setAttributedString:[[NSAttributedString alloc] initWithString:@"Hello there"]];
+  mock_client_.expectedRange = NSMakeRange(5, 0);
+  commands::Output testOutput;
+  testOutput.set_zenz_preceding_text_request_length(128);
+  commands::Context sendContext;
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(testOutput), Return(true)));
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SaveArg<1>(&sendContext), SetArgPointee<2>(EnglishOutput("")),
+                      Return(true)));
+  NSEvent *comma = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:0
+                                   timestamp:0
+                                windowNumber:0
+                                     context:nil
+                                  characters:@","
+                 charactersIgnoringModifiers:@","
+                                   isARepeat:NO
+                                     keyCode:kVK_ANSI_Comma];
+  [controller_ handleEvent:comma client:mock_client_];
+  EXPECT_EQ(sendContext.zenz_preceding_text(), "Hello");
+  EXPECT_FALSE(sendContext.has_zenz_following_text());
+  EXPECT_EQ([mock_client_ getCounter:"markedRange"], 0);
+}
+
+// The converter decides: with a zero length (password field, incognito,
+// private input, setting off) nothing is read.
+TEST_F(MozcImkInputControllerTest, EnglishSpaceReadsNothingWithoutARequest) {
+  controller_.mode = commands::ENGLISH;
+  [mock_client_ setAttributedString:[[NSAttributedString alloc] initWithString:@"Thank you"]];
+  mock_client_.expectedRange = NSMakeRange(9, 0);
+  commands::Context sendContext;
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SaveArg<1>(&sendContext), SetArgPointee<2>(EnglishOutput("")),
+                      Return(true)));
+  SendKeyEvent(kVK_Space, controller_, mock_client_);
+  EXPECT_EQ(sendContext.ByteSizeLong(), 0);
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 0);
+}
+
+// Letters and Secure Event Input: no request, no reading.
+TEST_F(MozcImkInputControllerTest, EnglishOnlySpaceAndPunctuationAsk) {
+  controller_.mode = commands::ENGLISH;
+  [mock_client_ setAttributedString:[[NSAttributedString alloc] initWithString:@"Thank you "]];
+  mock_client_.expectedRange = NSMakeRange(10, 0);
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillRepeatedly(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  SendLetter(@"a", controller_, mock_client_);
+  // Only the one character of the letter check.
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 1);
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  controller_.secureEventInputStateForTest = 1;
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE(SendKeyEvent(kVK_Space, controller_, mock_client_));
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 1);
+}
+
+// The poll callback is sent back as a command; its list is drawn.
+TEST_F(MozcImkInputControllerTest, EnglishNextWordPollShowsTheList) {
+  controller_.mode = commands::ENGLISH;
+  commands::Output poll = EnglishOutput("");
+  poll.mutable_callback()->mutable_session_command()->set_type(
+      commands::SessionCommand::APPLY_ENGLISH_NEXT_WORD);
+  poll.mutable_callback()->mutable_session_command()->set_live_conversion_generation(3);
+  poll.mutable_callback()->set_delay_millisec(1);
+  commands::Output list = EnglishOutput("");
+  commands::CandidateWindow *window = list.mutable_candidate_window();
+  window->set_category(commands::SUGGESTION);
+  window->set_size(1);
+  window->set_position(0);
+  commands::CandidateWindow::Candidate *candidate = window->add_candidate();
+  candidate->set_index(0);
+  candidate->set_value("much");
+  candidate->set_ai_chosen(true);
+  commands::SessionCommand sent;
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::APPLY_ENGLISH_NEXT_WORD), _,
+                                     NotNull()))
+      .WillOnce(DoAll(SaveArg<0>(&sent), SetArgPointee<2>(list), Return(true)));
+  mock_client_.expectedCursor = NSMakeRect(50, 50, 1, 10);
+  mock_client_.expectedAttributes =
+      @{@"IMKBaseline" : [NSValue valueWithPoint:NSMakePoint(50, 718)]};
+  [controller_ processOutput:&poll client:mock_client_];
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+  EXPECT_EQ(sent.live_conversion_generation(), 3);
+  EXPECT_TRUE(controller_.rendererCommand.visible());
+  EXPECT_EQ([mock_client_ getCounter:"setMarkedText:selectionRange:replacementRange:"], 0);
+}
+
+// Puts the controller in English mode with next words on screen (with their
+// 5 s close timer), or with only a pending poll.
+enum class NextWordState { kList, kPoll };
+
+void SetUpNextWords(MozcImkInputController *controller, MockClient *client,
+                    NextWordState state) {
+  controller.mode = commands::ENGLISH;
+  commands::Output output = EnglishOutput("");
+  commands::SessionCommand *callback = output.mutable_callback()->mutable_session_command();
+  callback->set_type(commands::SessionCommand::APPLY_ENGLISH_NEXT_WORD);
+  callback->set_live_conversion_generation(7);
+  // Long enough never to fire during the test.
+  output.mutable_callback()->set_delay_millisec(state == NextWordState::kList ? 5000 : 60000);
+  if (state == NextWordState::kList) {
+    commands::CandidateWindow *window = output.mutable_candidate_window();
+    window->set_category(commands::SUGGESTION);
+    window->set_size(1);
+    window->set_position(0);
+    commands::CandidateWindow::Candidate *candidate = window->add_candidate();
+    candidate->set_index(0);
+    candidate->set_value("much");
+    candidate->set_ai_chosen(true);
+  }
+  client.expectedCursor = NSMakeRect(50, 50, 1, 10);
+  client.expectedAttributes = @{@"IMKBaseline" : [NSValue valueWithPoint:NSMakePoint(50, 718)]};
+  [controller processOutput:&output client:client];
+  // The window is drawn on the next turn of the run loop.
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+}
+
+class EnglishNextWordCleanupTest : public MozcImkInputControllerTest,
+                                   public testing::WithParamInterface<NextWordState> {
+ protected:
+  void SetUpNextWordsForTest() {
+    SetUpNextWords(controller_, mock_client_, GetParam());
+    ASSERT_TRUE(controller_.hasDelayedSessionCommandForTest);
+    ASSERT_EQ(controller_.rendererCommand.visible(), GetParam() == NextWordState::kList);
+  }
+  void ExpectGone() {
+    EXPECT_FALSE(controller_.hasDelayedSessionCommandForTest);
+    EXPECT_FALSE(controller_.rendererCommand.visible());
+    if (mock_renderer_->counter_ExecCommand() > 0) {
+      EXPECT_FALSE(mock_renderer_->CalledCommand().visible());
+    }
+  }
+};
+
+INSTANTIATE_TEST_SUITE_P(ListAndPoll, EnglishNextWordCleanupTest,
+                         testing::Values(NextWordState::kList, NextWordState::kPoll));
+
+TEST_P(EnglishNextWordCleanupTest, SwitchToDirect) {
+  SetUpNextWordsForTest();
+  commands::Output off;
+  off.set_consumed(true);
+  off.set_mode(commands::DIRECT);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendKeyWithContext(HasSpecialKey(commands::KeyEvent::OFF), _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(off), Return(true)));
+  [controller_ switchMode:commands::DIRECT client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::DIRECT);
+  ExpectGone();
+}
+
+TEST_P(EnglishNextWordCleanupTest, SwitchToHiragana) {
+  SetUpNextWordsForTest();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+      .WillRepeatedly(Return(true));
+  [controller_ switchMode:commands::HIRAGANA client:mock_client_];
+  ExpectGone();
+}
+
+TEST_P(EnglishNextWordCleanupTest, DeactivateThenActivate) {
+  SetUpNextWordsForTest();
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, NotNull()))
+      .WillOnce(Return(true));
+  [controller_ deactivateServer:mock_client_];
+  ExpectGone();
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  // Coming back to the app shows nothing old.
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  [controller_ activateServer:mock_client_];
+  ExpectGone();
+}
+
+TEST_P(EnglishNextWordCleanupTest, ActivateNeverShowsAnOldList) {
+  SetUpNextWordsForTest();
+  // Activated again without a deactivation first.
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, NotNull()))
+      .WillOnce(Return(true));
+  [controller_ activateServer:mock_client_];
+  ExpectGone();
+}
+
+TEST_P(EnglishNextWordCleanupTest, SecureEventInput) {
+  SetUpNextWordsForTest();
+  controller_.secureEventInputStateForTest = 1;
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_, TestSendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, NotNull()))
+      .WillOnce(Return(true));
+  EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
+  ExpectGone();
+  EXPECT_EQ([mock_client_ getCounter:"attributedSubstringFromRange:"], 0);
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  // Later keys under Secure Event Input send nothing at all.
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE(SendLetter(@"b", controller_, mock_client_));
+}
+
+TEST_P(EnglishNextWordCleanupTest, CommitComposition) {
+  SetUpNextWordsForTest();
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, NotNull()))
+      .WillOnce(Return(true));
+  [controller_ commitComposition:mock_client_];
+  ExpectGone();
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
 }
 
 // A converter that does not answer must not lose the typed word.

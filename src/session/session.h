@@ -318,6 +318,13 @@ class Session {
 
   const ImeContext& context() const;
 
+  // English mode: how many characters before the cursor the client should
+  // send with this key for a next-word suggestion (Context.zenz_preceding_text),
+  // or 0. Nonzero only in English mode, for a key that may be followed by a
+  // next word, and where the model may read the text (session_english.cc).
+  uint32_t EnglishNextWordContextLength(
+      const mozc::commands::Input& input) const;
+
  private:
   friend class SessionTestPeer;
 
@@ -999,6 +1006,11 @@ class Session {
   bool SendKeyEnglish(mozc::commands::Command* command);
   bool TestSendKeyEnglish(mozc::commands::Command* command) const;
   bool SendCommandEnglish(mozc::commands::Command* command);
+  // Asks the model for next words after a key that ended in a space or
+  // punctuation, and sets the poll callback. Never waits for the model.
+  void RequestEnglishNextWord(mozc::commands::Command* command);
+  // The poll callback, and the timer that closes an unused list.
+  bool ApplyEnglishNextWord(mozc::commands::Command* command);
 
   // Exists only in English mode; the state of context_ is then DIRECT.
   std::unique_ptr<english::EnglishHandler> english_;

@@ -93,6 +93,19 @@ std::string GetZenzUnixSocketPath() {
 #endif  // _WIN32
 }
 
+std::string GetEnglishNextWordUnixSocketPath() {
+#if defined(_WIN32)
+  return "";
+#else
+  const std::string directory = GetZenzUnixSocketDirectory();
+  if (directory.empty()) {
+    return "";
+  }
+  const std::string socket_path = absl::StrCat(directory, "/next_word.sock");
+  return IsValidZenzUnixSocketPath(socket_path) ? socket_path : std::string();
+#endif  // _WIN32
+}
+
 bool IsValidZenzUnixSocketPath(const absl::string_view socket_path) {
 #if defined(_WIN32)
   return false;

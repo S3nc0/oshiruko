@@ -478,6 +478,11 @@ message SessionCommand {
     // Explicit user preference; does not commit a candidate.
     PIN_CANDIDATE = 32;
     UNPIN_CANDIDATE = 33;
+
+    // English mode: polls a pending next-word request, or closes an unused
+    // next-word list. Sent from Output::Callback with the request's number in
+    // live_conversion_generation; a stale one is answered with consumed=false.
+    APPLY_ENGLISH_NEXT_WORD = 5150;
   }
   required CommandType type = 1;
 

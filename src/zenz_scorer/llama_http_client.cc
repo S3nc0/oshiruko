@@ -38,6 +38,7 @@ constexpr uint32_t kMaxOutputChars = 256;
 constexpr int kDefaultNPredict = 64;
 constexpr int kMaxNPredict = 256;
 constexpr size_t kMaxPromptBytes = 8192;
+constexpr int kMaxNextTokens = 50;
 constexpr size_t kMaxApiKeyBytes = 256;
 constexpr size_t kMaxHttpHeaderBytes = 16 * 1024;
 constexpr size_t kMaxHttpResponseBytes = 64 * 1024;
@@ -563,12 +564,16 @@ bool ParseUnicodeEscape(const std::string& json, size_t* position,
   return true;
 }
 
-bool ExtractJsonStringField(const std::string& json, std::string_view field,
-                            std::string* output) {
+// Reads the string value of the first `field` at or after `start` and before
+// `limit`. On success `*end` is the position just behind the value.
+bool ExtractJsonStringFieldInRange(const std::string& json,
+                                   std::string_view field, size_t start,
+                                   size_t limit, std::string* output,
+                                   size_t* end) {
   output->clear();
   const std::string needle = "\"" + std::string(field) + "\"";
-  size_t position = json.find(needle);
-  if (position == std::string::npos) {
+  size_t position = json.find(needle, start);
+  if (position == std::string::npos || position >= limit) {
     return false;
   }
   position = json.find(':', position + needle.size());
@@ -589,6 +594,7 @@ bool ExtractJsonStringField(const std::string& json, std::string_view field,
   while (position < json.size()) {
     const char c = json[position++];
     if (c == '"') {
+      *end = position;
       return true;
     }
     if (c != '\\') {
@@ -636,6 +642,84 @@ bool ExtractJsonStringField(const std::string& json, std::string_view field,
     }
   }
   return false;
+}
+
+bool ExtractJsonStringField(const std::string& json, std::string_view field,
+                            std::string* output) {
+  size_t end = 0;
+  return ExtractJsonStringFieldInRange(json, field, 0, json.size(), output,
+                                       &end);
+}
+
+// Finds the array value of the first `field` and returns the positions of its
+// '[' and of the matching ']'.
+bool FindJsonArrayField(const std::string& json, std::string_view field,
+                        size_t* begin, size_t* end) {
+  const std::string needle = "\"" + std::string(field) + "\"";
+  size_t position = json.find(needle);
+  if (position == std::string::npos) {
+    return false;
+  }
+  position = json.find_first_not_of(" \t\r\n", position + needle.size());
+  if (position == std::string::npos || json[position] != ':') {
+    return false;
+  }
+  position = json.find_first_not_of(" \t\r\n", position + 1);
+  if (position == std::string::npos || json[position] != '[') {
+    return false;
+  }
+  *begin = position;
+  int depth = 0;
+  bool in_string = false;
+  for (; position < json.size(); ++position) {
+    const char c = json[position];
+    if (in_string) {
+      if (c == '\\') {
+        ++position;
+      } else if (c == '"') {
+        in_string = false;
+      }
+    } else if (c == '"') {
+      in_string = true;
+    } else if (c == '[' || c == '{') {
+      ++depth;
+    } else if (c == ']' || c == '}') {
+      if (--depth == 0) {
+        *end = position;
+        return c == ']';
+      }
+    }
+  }
+  return false;
+}
+
+// The "token" of each entry of the first "top_logprobs" array, in order.
+std::string ExtractTopTokens(const std::string& json, int max_tokens) {
+  size_t begin = 0;
+  size_t end = 0;
+  if (!FindJsonArrayField(json, "top_logprobs", &begin, &end)) {
+    return "";
+  }
+  std::string lines;
+  int count = 0;
+  std::string token;
+  size_t position = begin;
+  while (count < max_tokens &&
+         ExtractJsonStringFieldInRange(json, "token", position, end, &token,
+                                       &position)) {
+    if (token.empty() ||
+        std::any_of(token.begin(), token.end(), [](char c) {
+          return static_cast<unsigned char>(c) < 0x20 || c == 0x7F;
+        })) {
+      continue;
+    }
+    if (!lines.empty()) {
+      lines.push_back('\n');
+    }
+    lines += token;
+    ++count;
+  }
+  return lines;
 }
 
 std::string TrimAsciiWhitespace(std::string text) {
@@ -709,6 +793,16 @@ std::string BuildJsonBody(const LlamaHttpCompletionRequest& request,
                           int n_predict) {
   std::string body;
   body.reserve(request.prompt.size() + 512);
+  if (request.next_token_count > 0) {
+    // Probabilities before sampling, so the list is the model's own ranking.
+    body += "{\"prompt\":\"";
+    body += JsonEscapeUtf8(request.prompt);
+    body += "\",\"n_predict\":1,\"n_probs\":";
+    body += std::to_string(request.next_token_count);
+    body += ",\"temperature\":0.0,\"top_k\":1,\"top_p\":1.0,"
+            "\"stream\":false,\"cache_prompt\":true}";
+    return body;
+  }
   body += "{";
   body += "\"prompt\":\"";
   body += JsonEscapeUtf8(request.prompt);
@@ -952,6 +1046,19 @@ LlamaHttpCompletionResponse PostLlamaHttpCompletion(
 
   const std::string& response_body = parts.chunked ? chunked_body
                                                     : parts.body_prefix;
+  if (request.next_token_count > 0) {
+    std::string tokens = ExtractTopTokens(
+        response_body, std::min(request.next_token_count, kMaxNextTokens));
+    if (tokens.empty()) {
+      return Error("top_tokens_not_found");
+    }
+    LlamaHttpCompletionResponse response;
+    response.status = LlamaHttpCompletionStatus::kOk;
+    response.value = std::move(tokens);
+    response.debug = "ok";
+    return response;
+  }
+
   std::string content;
   if (!ExtractJsonStringField(response_body, "content", &content)) {
     return Error("content_field_not_found");

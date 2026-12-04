@@ -610,10 +610,18 @@ bool SessionHandler::TestSendKey(commands::Command* command) {
       state == session::ImeContext::DIRECT ||
       state == session::ImeContext::PRECOMPOSITION;
 
-  const session::ZenzContextRequest request = session::GetZenzContextRequest(
+  session::ZenzContextRequest request = session::GetZenzContextRequest(
       (*session)->context().GetConfig(),
       (*session)->context().composer().GetInputFieldType(),
       may_snapshot_client_context);
+  if (command->output().mode() == commands::ENGLISH ||
+      command->input().key().mode() == commands::ENGLISH) {
+    // English mode reads text only for next-word suggestions, and then only
+    // what is before the cursor.
+    request.preceding_length =
+        (*session)->EnglishNextWordContextLength(command->input());
+    request.following_length = 0;
+  }
   session::AttachZenzContextRequest(request, command->mutable_output());
 
   return true;

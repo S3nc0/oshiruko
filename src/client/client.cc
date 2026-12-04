@@ -301,6 +301,14 @@ void Client::PushHistory(const commands::Input &input,
   // reaches to the maximum size. This prevents DOS attack.
   if (history_inputs_.size() < kMaxPlayBackSize) {
     history_inputs_.push_back(input);
+    // App text around the cursor was for this one request only (Zenz and
+    // English next words). Do not keep it for playback.
+    commands::Context* context = history_inputs_.back().mutable_context();
+    context->clear_zenz_preceding_text();
+    context->clear_zenz_following_text();
+    if (context->ByteSizeLong() == 0) {
+      history_inputs_.back().clear_context();
+    }
   }
 
   // found context boundary.

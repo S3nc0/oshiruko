@@ -146,6 +146,7 @@
 @property(readwrite, assign) bool useEnglishModeForTest;
 @property(readwrite, assign) bool useZenzContextAcquisitionForTest;
 @property(readwrite, assign) int secureEventInputStateForTest;
+@property(readonly) bool hasDelayedSessionCommandForTest;
 
 /** Sets the RendererReceiver used by all instances of the controller.
  * the RendererReceiver is a singleton object used as a proxy to receive messages from

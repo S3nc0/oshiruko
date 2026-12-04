@@ -41,6 +41,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -57,14 +58,36 @@
 #include "ipc/ipc.h"
 #include "ipc/ipc_test_util.h"
 #include "protocol/commands.pb.h"
+#include "session/english_next_word_service.h"
 #include "session/session_handler.h"
+#include "session/zenz_live_corrector.h"
 #include "testing/gunit.h"
 #include "testing/mozctest.h"
 
 namespace mozc {
 namespace {
 
-class SessionEnglishBenchmark : public testing::TestWithTempUserProfile {};
+// No next-word model: Space must never reach the installed English scorer.
+class NoModel final : public session::ZenzClient {
+ public:
+  bool IsAvailable() const override { return false; }
+  session::ZenzLiveResponse Convert(
+      const session::ZenzLiveRequest& request) override {
+    return session::ZenzLiveResponse();
+  }
+};
+
+class SessionEnglishBenchmark : public testing::TestWithTempUserProfile {
+ protected:
+  void SetUp() override {
+    session::EnglishNextWordService::SetClientForTesting(
+        std::make_unique<NoModel>());
+  }
+  void TearDown() override {
+    session::EnglishNextWordService::SetClientForTesting(
+        std::make_unique<NoModel>());
+  }
+};
 
 // Prints the percentiles and returns the 99th.
 absl::Duration Report(absl::string_view name,
@@ -147,6 +170,151 @@ TEST_F(SessionEnglishBenchmark, EveryKey) {
     EXPECT_LT(Report("SendKey", std::move(times)), absl::Milliseconds(10));
   }
   english::EnglishEngineLoader::SetForTesting(nullptr);
+}
+
+// Stands in for the English scorer: answers after `delay` unless the request
+// is cancelled first, like the real one waiting on its socket.
+class SlowModel final : public session::ZenzClient {
+ public:
+  explicit SlowModel(absl::Duration delay) : delay_(delay) {}
+  bool IsAvailable() const override { return true; }
+  session::ZenzLiveResponse Convert(
+      const session::ZenzLiveRequest& request) override {
+    session::ZenzLiveResponse response;
+    response.generation = request.generation;
+    const absl::Time end = absl::Now() + delay_;
+    while (absl::Now() < end) {
+      if (IsCancelRequested() || IsStopRequested()) {
+        return response;
+      }
+      absl::SleepFor(absl::Milliseconds(1));
+    }
+    response.ok = true;
+    response.value = " the\n of\n and\n to";
+    return response;
+  }
+
+ private:
+  const absl::Duration delay_;
+};
+
+// SendKey while next-word requests are on their way: every Space asks the
+// model (30 ms per answer here), and the next letters arrive before it
+// answers. For every 50th word the list is waited for, entered and used.
+TEST_F(SessionEnglishBenchmark, KeysWhileASuggestionIsPending) {
+  const absl::StatusOr<std::string> path = testing::GetSourceFile(
+      {"data", "english", "generated", "frequency_dictionary_en_82_765.txt"});
+  if (!path.ok()) {
+    GTEST_SKIP() << "Run tools/english/prepare_word_list.sh first.";
+  }
+  const absl::StatusOr<std::string> data = FileUtil::GetContents(*path);
+  ASSERT_TRUE(data.ok());
+  std::vector<english::Word> words = english::ParseFrequencyList(*data);
+  std::sort(words.begin(), words.end(),
+            [](const auto& a, const auto& b) { return a.count > b.count; });
+  words.resize(std::min<size_t>(words.size(), 5000));
+
+  session::EnglishNextWordService::SetClientForTesting(
+      std::make_unique<SlowModel>(absl::Milliseconds(30)));
+  english::EnglishEngineLoader loader(*path, "");
+  english::EnglishEngineLoader::SetForTesting(&loader);
+  auto engine = Engine::CreateEngine(std::make_unique<oss::OssDataManager>());
+  ASSERT_TRUE(engine.ok());
+  {
+    SessionHandler handler(*std::move(engine));
+    commands::Command command;
+    command.mutable_input()->set_type(commands::Input::CREATE_SESSION);
+    ASSERT_TRUE(handler.EvalCommand(&command));
+    const uint64_t id = command.output().id();
+
+    std::string text;  // What the app would hold before the cursor.
+    const auto send = [&](const commands::KeyEvent& key) {
+      command.Clear();
+      command.mutable_input()->set_type(commands::Input::SEND_KEY);
+      command.mutable_input()->set_id(id);
+      *command.mutable_input()->mutable_key() = key;
+      if (key.special_key() == commands::KeyEvent::SPACE) {
+        command.mutable_input()->mutable_context()->set_zenz_preceding_text(
+            text.size() > 128 ? text.substr(text.size() - 128) : text);
+      }
+      const absl::Time begin = absl::Now();
+      EXPECT_TRUE(handler.EvalCommand(&command));
+      return absl::Now() - begin;
+    };
+    const auto run = [&](const commands::SessionCommand& session_command) {
+      command.Clear();
+      command.mutable_input()->set_type(commands::Input::SEND_COMMAND);
+      command.mutable_input()->set_id(id);
+      *command.mutable_input()->mutable_command() = session_command;
+      const absl::Time begin = absl::Now();
+      EXPECT_TRUE(handler.EvalCommand(&command));
+      return absl::Now() - begin;
+    };
+
+    commands::KeyEvent key;
+    key.set_mode(commands::ENGLISH);
+    key.set_special_key(commands::KeyEvent::ON);
+    send(key);
+    loader.WaitForTesting();
+
+    std::vector<absl::Duration> times;
+    std::vector<absl::Duration> list_times;
+    size_t requests = 0;
+    size_t lists = 0;
+    for (size_t i = 0; i < words.size(); ++i) {
+      const std::string& word = words[i].text;
+      for (const char c : word) {
+        key.clear_special_key();
+        key.set_key_code(c);
+        times.push_back(send(key));
+      }
+      key.clear_key_code();
+      key.set_special_key(commands::KeyEvent::SPACE);
+      times.push_back(send(key));
+      text += word + " ";
+      if (!command.output().has_callback()) {
+        continue;
+      }
+      ++requests;
+      if (i % 50 != 0) {
+        continue;  // The next letter comes before the answer.
+      }
+      // Wait for the answer the way the client polls.
+      commands::SessionCommand poll = command.output().callback().session_command();
+      for (int n = 0; n < 100; ++n) {
+        absl::SleepFor(absl::Milliseconds(24));
+        list_times.push_back(run(poll));
+        if (command.output().has_candidate_window() ||
+            !command.output().has_callback()) {
+          break;
+        }
+        poll = command.output().callback().session_command();
+      }
+      if (!command.output().has_candidate_window()) {
+        continue;
+      }
+      ++lists;
+      key.set_special_key(commands::KeyEvent::TAB);
+      list_times.push_back(send(key));
+      key.set_special_key(commands::KeyEvent::ENTER);
+      list_times.push_back(send(key));
+      EXPECT_EQ(command.output().result().value(), "the");
+      key.set_special_key(commands::KeyEvent::SPACE);
+      times.push_back(send(key));  // Asks again, after "the".
+      text += "the ";
+    }
+    std::cout << requests << " requests, " << lists << " lists shown"
+              << std::endl;
+    EXPECT_GT(requests, words.size() / 2);
+    EXPECT_GT(lists, 0);
+    EXPECT_LT(Report("SendKey with a request pending", std::move(times)),
+              absl::Milliseconds(10));
+    EXPECT_LT(Report("poll, Tab and Enter of the list", std::move(list_times)),
+              absl::Milliseconds(10));
+  }
+  english::EnglishEngineLoader::SetForTesting(nullptr);
+  session::EnglishNextWordService::SetClientForTesting(
+      std::make_unique<NoModel>());
 }
 
 #ifdef __APPLE__
