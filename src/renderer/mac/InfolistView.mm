@@ -68,6 +68,22 @@ const char *UsageAiNote() {
       "Chosen by AI from the context", "AI が文脈から選んだ候補です");
 }
 
+// The height of the first line of |text|: its first font's line height.
+CGFloat FirstLineHeight(NSAttributedString *text) {
+  if (text.length == 0) {
+    return 0.0;
+  }
+  NSFont *font = [text attribute:NSFontAttributeName
+                         atIndex:0
+                  effectiveRange:nullptr];
+  if (font == nil) {
+    return text.size.height;
+  }
+  // One for the process: these files are built without ARC.
+  static NSLayoutManager *const layout = [[NSLayoutManager alloc] init];
+  return std::ceil([layout defaultLineHeightForFont:font]);
+}
+
 NSDictionary *VerticalFrameAttributes() {
   return @{
     (__bridge id)kCTFrameProgressionAttributeName :
@@ -745,11 +761,13 @@ NSRect NSRectFromMozcRect(const mozc::Rect &rect) {
   }
 
   // A block is drawn down to |bottom|: the lines that fit, the last one with
-  // an ellipsis when some are left out. Returns false when nothing fit.
+  // an ellipsis when some are left out. Returns false when it did not fit
+  // whole. Nothing is drawn when not even its first line fits (a block of
+  // many lines used to be left out whole as soon as all of it did not fit).
   auto draw_block = [&](NSAttributedString *text, CGFloat top,
                         CGFloat block_height) {
     const CGFloat room = std::min(block_height, bottom - top);
-    if (room < std::min(block_height, [text size].height)) {
+    if (room < std::min(block_height, FirstLineHeight(text))) {
       return false;
     }
     [text drawWithRect:NSMakeRect(left, top, content_width, room)

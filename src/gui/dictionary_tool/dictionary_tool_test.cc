@@ -11,7 +11,10 @@
 #include <QDialog>
 #include <QDir>
 #include <QEvent>
+#include <QFrame>
 #include <QGuiApplication>
+#include <QHeaderView>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
@@ -41,6 +44,7 @@
 #include "protocol/config.pb.h"
 #include "gui/base/ui_language_check.h"
 #include "gui/base/util.h"
+#include "gui/dictionary_tool/dictionary_content_table_widget.h"
 #include "gui/dictionary_tool/dictionary_tool.h"
 #include "gui/dictionary_tool/find_dialog.h"
 #include "testing/gunit.h"
@@ -370,6 +374,76 @@ TEST_F(DictionaryToolTest, FindDialogHighlightIsReadableInDarkMode) {
 
   dialog.close();
   EXPECT_TRUE(table.styleSheet().isEmpty());
+}
+
+// The empty area under the words keeps the row stripes in the colours of the
+// rows above, in Light and Dark Mode, with and without the Find highlight
+// (a style sheet on the table). It turned light grey in Dark Mode once Find
+// had set its style sheet.
+TEST_F(DictionaryToolTest, EmptyRowsAreStripedLikeTheWords) {
+  for (const bool dark : {false, true}) {
+    for (const bool highlight : {false, true}) {
+      SCOPED_TRACE(std::string(dark ? "dark" : "light") +
+                   (highlight ? ", find highlight" : ""));
+      SetDarkChrome(dark);
+      // On macOS the item views get a palette of their own (here: the
+      // stripe colour), different from the application palette.
+      QPalette item_view_palette = qApp->palette();
+      item_view_palette.setColor(QPalette::AlternateBase,
+                                 dark ? QColor(0x22, 0x22, 0x22)
+                                      : QColor(0xf1, 0xf2, 0xf2));
+      qApp->setPalette(item_view_palette, "QAbstractItemView");
+      // The application palette itself has another stripe colour, as the
+      // macOS one has (#8e8e8e in Dark Mode).
+      QPalette app_palette = qApp->palette();
+      app_palette.setColor(QPalette::AlternateBase, QColor(0x8e, 0x8e, 0x8e));
+      qApp->setPalette(app_palette);
+      qApp->setPalette(item_view_palette, "QAbstractItemView");
+      DictionaryContentTableWidget table(nullptr);
+      table.setColumnCount(4);
+      table.setRowCount(2);
+      PopulateRow(&table, 0, QStringLiteral("あるふぁ"), QStringLiteral("仮語"));
+      PopulateRow(&table, 1, QStringLiteral("べーた"), QStringLiteral("仮語"));
+      table.setAlternatingRowColors(true);
+      table.setShowGrid(false);
+      table.setFrameStyle(QFrame::NoFrame);
+      table.verticalHeader()->hide();
+      table.horizontalHeader()->hide();
+      table.verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+      table.verticalHeader()->setDefaultSectionSize(20);
+      table.resize(400, 200);
+      if (highlight) {
+        table.setStyleSheet(QStringLiteral(
+            "selection-background-color: #2d6a4f; selection-color: #ffffff;"));
+      }
+      table.show();
+      QCoreApplication::processEvents();
+
+      const QImage image = table.viewport()->grab().toImage();
+      const int h = table.rowHeight(0);
+      ASSERT_EQ(20, h);
+      // Column 3 (the comment) is empty in every row, so these pixels are
+      // the row background only.
+      const int x = table.viewport()->width() - 10;
+      const QColor word = image.pixelColor(x, h * 0 + h / 2);
+      const QColor word_alternate = image.pixelColor(x, h * 1 + h / 2);
+      ASSERT_NE(word.name(), word_alternate.name());
+      for (int row = 2; row < 8; ++row) {
+        const QColor empty = image.pixelColor(x, h * row + h / 2);
+        EXPECT_EQ((row % 2 == 1 ? word_alternate : word).name().toStdString(),
+                  empty.name().toStdString())
+            << "empty row " << row;
+      }
+    }
+  }
+  // Setting the application palette drops the item view palette again, so
+  // the later tests see the usual palette.
+  SetDarkChrome(false);
+  EXPECT_EQ(qApp->palette().color(QPalette::AlternateBase).name().toStdString(),
+            qApp->palette("QAbstractItemView")
+                .color(QPalette::AlternateBase)
+                .name()
+                .toStdString());
 }
 
 // BUG-12: ApplicationDeactivate delivered to qApp and multiple widgets must

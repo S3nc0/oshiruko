@@ -283,6 +283,58 @@ TEST_F(MacCandidateViewTest, UsagePanelHeightIsCapped) {
             LayOutUsage(one, WritingDirection::kHorizontal, 300).height);
 }
 
+// Pixels of text in the rows from |top| to |bottom| (fractions of the
+// height) of |view| drawn at its own size: pixels much darker than the
+// panel's left padding on the same row.
+int TextPixelsIn(NSView *view, CGFloat top, CGFloat bottom) {
+  const NSRect bounds = view.bounds;
+  NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:bounds];
+  [view cacheDisplayInRect:bounds toBitmapImageRep:rep];
+  const NSInteger width = rep.pixelsWide;
+  const NSInteger height = rep.pixelsHigh;
+  const auto brightness = [&](NSInteger x, NSInteger y) {
+    NSColor *color = [[rep colorAtX:x y:y]
+        colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    return (color.redComponent + color.greenComponent + color.blueComponent) /
+           3.0;
+  };
+  int count = 0;
+  for (NSInteger y = height * top; y < height * bottom; ++y) {
+    const CGFloat background = brightness(width / 50 + 2, y);
+    for (NSInteger x = width / 10; x < width * 9 / 10; ++x) {
+      if (background - brightness(x, y) > 0.25) {
+        ++count;
+      }
+    }
+  }
+  return count;
+}
+
+// A usage entry much taller than the height limit: the lines that fit are
+// drawn, the last one cut with an ellipsis. The examples were left out
+// whole, so the panel was empty below the meaning.
+TEST_F(MacCandidateViewTest, TallUsageEntryFillsThePanelAtTheHeightLimit) {
+  CandidateWindow window = UsageWindow(1, false);
+  std::string description = "意味の行です。";
+  for (int i = 1; i <= 60; ++i) {
+    description += "\n例文その" + std::to_string(i) + "。この行は例です。";
+  }
+  window.mutable_usages()->mutable_information(0)->set_description(
+      description);
+  InfolistView *view =
+      [[InfolistView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
+  [view setWritingDirection:WritingDirection::kHorizontal];
+  [view setCandidateWindow:&window];
+  [view setMaximumHeight:300];
+  const NSSize size = [view updateLayout];
+  ASSERT_EQ(300, size.height);
+  [view setFrameSize:size];
+  // The word and the meaning are at the top, so the capture works...
+  ASSERT_GT(TextPixelsIn(view, 0.0, 0.3), 100);
+  // ...and the examples fill the lower half of the panel.
+  EXPECT_GT(TextPixelsIn(view, 0.5, 0.95), 500);
+}
+
 // BUG-21: the vertical usage panel had no AI note. It now has the box, so an
 // AI-chosen entry takes more room across the columns.
 TEST_F(MacCandidateViewTest, VerticalUsagePanelShowsTheAiNote) {

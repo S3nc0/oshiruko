@@ -76,5 +76,10 @@
         <source>Could not open the user dictionary tool.</source>
         <translation>辞書ツールを起動できませんでした。</translation>
     </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>Another window is using the user dictionary. The word is not saved yet: close that window, then press OK again.</source>
+        <translation>別のウィンドウがユーザー辞書を使っています。単語はまだ登録されていません。そのウィンドウを閉じてから、もう一度 OK を押してください。</translation>
+    </message>
 </context>
 </TS>

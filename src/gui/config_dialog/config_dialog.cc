@@ -7708,17 +7708,24 @@ void ConfigDialog::ConvertToProto(config::Config *config) const {
   ConvertRendererAppearanceToProto(config);
   ConvertEnglishToProto(config);
 
-  // Mutual exclusion normalization, also kept when it writes a default: with
-  // the field absent the converter would apply its own product default again.
+  // Mutual exclusion: automatic conversion turns live conversion and direct
+  // commit off. Only a value that changes what the converter does is
+  // written, so OK on an unchanged profile stores nothing new (any field that
+  // differs makes the whole profile, as the converter fills it, be written).
+  // Live conversion is on when absent (a product default), so it is written
+  // as off when it is not stored off. The key fields are left alone: they are
+  // not read while their switch is off, and they keep the user's keys for
+  // when it is turned on again. With automatic conversion off, direct commit
+  // needs nothing: the automatic conversion fields are already off or absent.
   // Keep the Zenz live correction preference intact: it is only effective
   // when live conversion itself is enabled.
   if (config->use_auto_conversion()) {
-    config->set_use_live_conversion(false);
-    config->set_use_direct_commit(false);
-    config->set_direct_commit_key(0);
-  } else if (config->use_direct_commit()) {
-    config->set_use_auto_conversion(false);
-    config->set_auto_conversion_key(0);
+    if (!config->has_use_live_conversion() || config->use_live_conversion()) {
+      config->set_use_live_conversion(false);
+    }
+    if (config->use_direct_commit()) {
+      config->set_use_direct_commit(false);
+    }
   }
 }
 
@@ -8936,11 +8943,44 @@ bool SameEnglishRuleContent(const EnglishEntry& a, const EnglishEntry& b) {
          a.behavior() == b.behavior() && a.enabled() == b.enabled();
 }
 
+// A scroll area for wrapped text: as tall as its text at its width when the
+// window has room, and scrolled when it does not, so the text never runs into
+// what is below it (a wrapped label alone is squeezed then).
+class WrappedTextScrollArea : public QScrollArea {
+ public:
+  using QScrollArea::QScrollArea;
+
+  QSize sizeHint() const override {
+    const int text_height =
+        widget() != nullptr
+            ? widget()->heightForWidth(std::max(1, viewport()->width()))
+            : 0;
+    return QSize(QScrollArea::sizeHint().width(),
+                 std::max(text_height, 0) + 2 * frameWidth());
+  }
+  QSize minimumSizeHint() const override {
+    return QSize(QScrollArea::minimumSizeHint().width(),
+                 fontMetrics().lineSpacing() * 3 + 2 * frameWidth());
+  }
+
+ protected:
+  void resizeEvent(QResizeEvent* event) override {
+    QScrollArea::resizeEvent(event);
+    if (event->oldSize().width() != event->size().width()) {
+      updateGeometry();  // The text height depends on the width.
+    }
+  }
+};
+
 void ShowEnglishExceptionsInfo(QWidget* parent) {
   QDialog info(parent);
   info.setWindowTitle(UiText("About the English Spelling Dictionary", "英字表記辞書について"));
-  info.resize(780, 610);
   auto* layout = new QVBoxLayout(&info);
+  // The explanation scrolls on its own when the window is too short for it.
+  auto* text = new QWidget;
+  auto* text_layout = new QVBoxLayout(text);
+  // A little room under the last line, so it does not touch the prompt.
+  text_layout->setContentsMargins(0, 0, 0, 6);
   auto* guidance = new QLabel(UiText(
       "The Oshiruko English spelling dictionary links certain key sequences "
       "typed in romaji to an English spelling you choose.\n\n"
@@ -8974,7 +9014,7 @@ void ShowEnglishExceptionsInfo(QWidget* parent) {
       "インポートした規則はすべてカスタム語として管理します。"), &info);
   guidance->setWordWrap(true);
   guidance->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  layout->addWidget(guidance);
+  text_layout->addWidget(guidance);
   auto* ai_intro = new QLabel(UiText(
       "To add many English spellings from your own field at once, you can "
       "have an AI assistant write the dictionary file. Copy the prompt "
@@ -8985,7 +9025,14 @@ void ShowEnglishExceptionsInfo(QWidget* parent) {
       "次のプロンプトをコピーして対象分野を変更し、生成された規則を"
       "確認してからインポートしてください。"), &info);
   ai_intro->setWordWrap(true);
-  layout->addWidget(ai_intro);
+  text_layout->addWidget(ai_intro);
+  auto* text_area = new WrappedTextScrollArea(&info);
+  text_area->setFrameShape(QFrame::NoFrame);
+  text_area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  text_area->setWidgetResizable(true);
+  text_area->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+  text_area->setWidget(text);
+  layout->addWidget(text_area);
   auto* prompt = new QPlainTextEdit(&info);
   prompt->setReadOnly(true);
   prompt->setPlainText(UiText(R"MOZKEYAI(
@@ -9031,7 +9078,8 @@ ios	iOS	candidate	true
   // Convert the human-readable escape sequences in the example into tabs.
   prompt->setPlainText(prompt->toPlainText().replace(
       QStringLiteral("\\t"), QStringLiteral("\t")));
-  layout->addWidget(prompt);
+  // The prompt takes the room the explanation leaves.
+  layout->addWidget(prompt, 1);
   auto* controls = new QDialogButtonBox(QDialogButtonBox::Close, &info);
   auto* copy_prompt = controls->addButton(
       UiText("Copy Prompt for an AI Assistant", "AI用プロンプトをコピー"), QDialogButtonBox::ActionRole);
@@ -9044,6 +9092,23 @@ ios	iOS	candidate	true
   QObject::connect(controls, &QDialogButtonBox::rejected,
                    &info, &QDialog::reject);
   layout->addWidget(controls);
+  // Open tall enough for all of the explanation and a few lines of the
+  // prompt, within the screen.
+  constexpr int kWidth = 780;
+  const QMargins margins = layout->contentsMargins();
+  const int spacing = std::max(layout->spacing(), 6);
+  const int prompt_height = prompt->fontMetrics().lineSpacing() * 6 +
+                            2 * prompt->frameWidth() + 8;
+  int height = margins.top() + margins.bottom() +
+               text->heightForWidth(kWidth - margins.left() - margins.right()) +
+               prompt_height + controls->sizeHint().height() + spacing * 2;
+  height = std::max(height, 610);
+  if (const QScreen* screen = parent != nullptr
+                                  ? parent->screen()
+                                  : QGuiApplication::primaryScreen()) {
+    height = std::min(height, screen->availableGeometry().height() * 9 / 10);
+  }
+  info.resize(kWidth, height);
   info.exec();
 }
 

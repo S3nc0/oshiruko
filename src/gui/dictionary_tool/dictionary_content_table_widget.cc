@@ -31,6 +31,8 @@
 
 #include <QHeaderView>
 #include <QScrollBar>
+#include <QStyle>
+#include <QStyleOptionViewItem>
 #include <QtGui>
 
 #ifdef __APPLE__
@@ -68,12 +70,18 @@ void DictionaryContentTableWidget::paintEvent(QPaintEvent *event) {
 
   bool is_odd = rowCount() % 2 == 1;
   QPainter painter(viewport());
-  const QColor alternate_color =
-      viewport()->palette().color(QPalette::Active, QPalette::AlternateBase);
+  // Paint the stripes as the rows above are painted: with the table's own
+  // palette and style. The viewport's palette is not always the same: with a
+  // style sheet on the table (the Find highlight) it falls back to the
+  // application palette, which has light grey stripes in Dark Mode on macOS.
+  QStyleOptionViewItem option;
+  initViewItemOption(&option);
+  option.features |= QStyleOptionViewItem::Alternate;
   while (row_y < height()) {
     if (is_odd) {
-      QRect draw_rect(0, row_y, width(), row_height);
-      painter.fillRect(draw_rect, alternate_color);
+      option.rect = QRect(0, row_y, width(), row_height);
+      style()->drawPrimitive(QStyle::PE_PanelItemViewRow, &option, &painter,
+                             this);
     }
     row_y += row_height;
     is_odd = !is_odd;

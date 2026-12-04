@@ -139,6 +139,7 @@ WordRegisterDialog::WordRegisterDialog()
     is_available_ = false;
     return;
   }
+  locked_ = true;
 
   // Initialize ComboBox
   const std::vector<std::string> pos_set = pos_list_provider_.GetPosList();
@@ -248,6 +249,10 @@ void WordRegisterDialog::Clicked(QAbstractButton* button) {
           QMessageBox::warning(this, window_title_,
                                tr("Failed to update user dictionary."));
           break;
+        case DICTIONARY_IN_USE:
+          // Keep the dialog and the typed word: OK can be pressed again.
+          QMessageBox::warning(this, window_title_, WordNotSavedYetMessage());
+          return;
         case SAVE_SUCCESS:
           break;
         default:
@@ -282,6 +287,18 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
   if (!UserDictionary::PosType_IsValid(pos)) {
     LOG(ERROR) << "POS is invalid";
     return FATAL_ERROR;
+  }
+
+  // The dictionary was let go for the dictionary tool and could not be taken
+  // back then: take it now, with what another window may have saved meanwhile.
+  if (!locked_) {
+    if (!storage_->Lock()) {
+      return DICTIONARY_IN_USE;
+    }
+    locked_ = true;
+    if (!storage_->Load().ok()) {
+      LOG(WARNING) << "UserDictionaryStorage::Load() failed";
+    }
   }
 
   const int index = DictionarycomboBox->currentIndex();
@@ -330,16 +347,28 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
   return SAVE_SUCCESS;
 }
 
+QString WordRegisterDialog::WordNotSavedYetMessage() const {
+  return tr("Another window is using the user dictionary. The word is not "
+            "saved yet: close that window, then press OK again.");
+}
+
 void WordRegisterDialog::LaunchDictionaryTool() {
   storage_->UnLock();
+  locked_ = false;
   if (!client_->LaunchTool("dictionary_tool", "")) {
     LOG(ERROR) << "Failed to launch dictionary_tool";
-    const bool relocked = storage_->Lock();
-    QMessageBox::warning(this, window_title_,
-                         tr("Could not open the user dictionary tool."));
-    if (!relocked) {
-      QWidget::close();
+    // Take the dictionary back, with what another window may have saved
+    // while it was let go. If another window holds it now, the dialog stays
+    // open with the typed word and OK takes the dictionary then.
+    locked_ = storage_->Lock();
+    if (locked_ && !storage_->Load().ok()) {
+      LOG(WARNING) << "UserDictionaryStorage::Load() failed";
     }
+    QString message = tr("Could not open the user dictionary tool.");
+    if (!locked_) {
+      message += QStringLiteral("\n") + WordNotSavedYetMessage();
+    }
+    QMessageBox::warning(this, window_title_, message);
     return;
   }
   QWidget::close();

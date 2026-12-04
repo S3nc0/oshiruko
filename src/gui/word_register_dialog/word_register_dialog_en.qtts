@@ -71,5 +71,10 @@
         <source>Failed to update user dictionary.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>Another window is using the user dictionary. The word is not saved yet: close that window, then press OK again.</source>
+        <translation>Another window is using the user dictionary. The word is not saved yet: close that window, then press OK again.</translation>
+    </message>
 </context>
 </TS>
