@@ -394,6 +394,9 @@ ConfigDialog::ConfigDialog()
   make_scrollable_tab(suggestionsTab, "suggestionsScrollArea");
   make_scrollable_tab(privacyTab, "privacyScrollArea");
   make_scrollable_tab(miscTab, "miscScrollArea");
+  // The English tab follows the Appearance tab and scrolls like the others.
+  InitializeEnglishControls();
+  make_scrollable_tab(englishTab_, "englishScrollArea");
 
   // Move the existing TSF preedit widgets without recreating them. The
   // existing signal connections, config fields, and translations are reused.
@@ -6938,6 +6941,7 @@ void ConfigDialog::ConvertFromProto(const config::Config &config) {
       static_cast<int>(config.windows_ime_icon_style()));
 
   ConvertRendererAppearanceFromProto(config);
+  ConvertEnglishFromProto(config);
 
   // New window-specific fonts inherit the original shared font if absent.
   // An explicitly saved empty value selects the system font independently.
@@ -7301,7 +7305,7 @@ void ConfigDialog::ConvertToProto(config::Config *config) const {
   }
 
   ConvertRendererAppearanceToProto(config);
-
+  ConvertEnglishToProto(config);
 
   GET_CHECKBOX(dimPendingRomanInputCheckBox, dim_pending_roman_input);
   config->set_pending_roman_dimness_percent(
@@ -8547,7 +8551,9 @@ void ConfigDialog::ClearUserHistory() {
              "data and Zenz learning data itself are not cleared. To remove "
              "input history data, use \"Suggestion\" -> \"Clear all history\". "
              "To manage Zenz learning data, use "
-             "\"Advanced\" -> \"Zenz Learning\". Do you want to continue?"),
+             "\"Advanced\" -> \"Zenz Learning\". Do you want to continue?") +
+              QStringLiteral("\n\n") +
+              tr("Words learned in English mode are cleared too."),
           QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel)) {
     return;
   }
@@ -9943,6 +9949,7 @@ void ConfigDialog::UpdateDependentControls() {
   modeIndicatorThemeComboBox->setEnabled(useModeIndicator->isChecked());
 #endif  // _WIN32
   UpdateRendererAppearanceControls();
+  UpdateEnglishControls();
   SelectInputModeSetting(inputModeComboBox->currentIndex());
   SelectLiveConversionSetting(
       static_cast<int>(liveConversionCheckBox->isChecked()));

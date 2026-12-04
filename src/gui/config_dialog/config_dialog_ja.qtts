@@ -1903,6 +1903,76 @@ The active input method may require a sign-out or restart to update.</source>
         <source>Failed to restore the previous Windows default IME setting. The saved restore point has not been intentionally consumed. Some settings may have changed.</source>
         <translation>以前のWindowsの既定IME設定を復元できませんでした。復元用の設定情報は意図的に削除していませんが、一部の設定が変更された可能性があります。</translation>
     </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>English mode</source>
+        <translation>英語モード</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Reset the English settings to their defaults</source>
+        <translation>英語の設定を初期値に戻します</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>English suggestions</source>
+        <translation>英語の候補</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Off gives plain typing in &quot;A&quot;, exactly as before. Turning it off applies when you return to the app; turning it on applies when you next switch to &quot;A&quot; or change input source.</source>
+        <translation>オフにすると、「A」は従来どおりの直接入力になります。オフにした変更は、そのアプリに戻ったときに、オンにした変更は、次に「A」へ切り替えたとき、または入力ソースを切り替えたときに反映されます。</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Keep direct input in these apps</source>
+        <translation>次のアプリでは直接入力のままにする</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Bundle IDs, for example com.apple.Terminal. Adding the app you are typing in applies when you return to it; removing an app applies when you next switch to &quot;A&quot; or change input source.</source>
+        <translation>バンドル ID で指定します（例: com.apple.Terminal）。いま入力しているアプリを追加した変更は、そのアプリに戻ったときに、アプリを削除した変更は、次に「A」へ切り替えたとき、または入力ソースを切り替えたときに反映されます。</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>A bundle ID can't be empty or appear twice.</source>
+        <translation>バンドル ID は空にできず、重複もできません。</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Restore defaults</source>
+        <translation>初期値に戻す</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Learn my words</source>
+        <translation>自分の単語を学習する</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Keeps single words and how often you use them, encrypted on this Mac. &quot;Clear personalization data&quot; on the Dictionary tab deletes them.</source>
+        <translation>単語と使った回数だけを、この Mac 上で暗号化して保存します。「辞書」タブの「学習履歴のクリア」で削除できます。</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>English</source>
+        <translation>英語</translation>
+    </message>
+    <message>
+        <location filename="config_dialog_english.cc" line="0"/>
+        <source>Words learned in English mode are cleared too.</source>
+        <translation>英語モードで学習した単語も削除されます。</translation>
+    </message>
 </context>
 <context>
     <name>mozc::gui::GenericTableEditorDialog</name>

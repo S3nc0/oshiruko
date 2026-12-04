@@ -41,7 +41,7 @@ Google Japanese Input converts well but its UI can't be changed. Apple's IME loo
 | **You choose** | Number keys, arrows, Tab, Enter | Space types exactly what you wrote; nothing is auto-replaced |
 | **Speed** | The normal result shows first, the AI correction follows | Completions under 10 ms |
 
-**English mode** replaces direct input in "A". Letters are underlined until you commit the word; Tab or ↓ enters the list. Terminals, VS Code and Xcode keep direct input by default, and the setting `english_suggestions` turns English mode off everywhere. It can also put the words you use often first (`english_learn_words`, off by default). These settings have no settings page yet. The word list is an optional build step ([details](docs/build_oshiruko_macos.md)).
+**English mode** replaces direct input in "A". Letters are underlined until you commit the word; Tab or ↓ enters the list. Terminals, VS Code and Xcode keep direct input by default, and the setting `english_suggestions` turns English mode off everywhere. It can also put the words you use often first (`english_learn_words`, off by default). All three settings, including the list of apps that keep direct input, are on the English tab of the settings ([details](docs/english_settings.md)). The word list is an optional build step ([details](docs/build_oshiruko_macos.md)).
 
 **Also working:** a usage panel, a conversion status indicator, adjustable corner radius and opacity for the candidate window, and an opt-in [typing log](docs/typing_logger.md) for training.
 
