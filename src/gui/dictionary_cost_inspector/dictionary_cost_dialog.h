@@ -6,6 +6,11 @@
 #include <QDialog>
 #include <QPointer>
 #include <cstdint>
+#include <functional>
+
+#include "absl/strings/string_view.h"
+#include "absl/time/time.h"
+#include "gui/dictionary_cost_inspector/query_client.h"
 
 class QLabel;
 class QLineEdit;
@@ -21,9 +26,15 @@ class LookupThread;
 // Read-only inspector for the installed Mozkey server.
 class DictionaryCostDialog final : public QDialog {
  public:
+  using QueryFn = std::function<QueryOutcome(absl::string_view, uint32_t,
+                                             absl::Duration)>;
+
   // Product entry point: connects only when the user explicitly searches.
-  explicit DictionaryCostDialog(QWidget* parent = nullptr);
+  explicit DictionaryCostDialog(QWidget* parent = nullptr,
+                                QueryFn query_fn = {});
   ~DictionaryCostDialog() override;
+
+  void reject() override;
 
  protected:
   void closeEvent(QCloseEvent* event) override;
@@ -34,6 +45,7 @@ class DictionaryCostDialog final : public QDialog {
   void FillTable(const LookupThread& thread);
   void SetBusy(bool value);
 
+  QueryFn query_fn_;
   QLineEdit* reading_ = nullptr;
   QSpinBox* limit_ = nullptr;
   QPushButton* search_ = nullptr;

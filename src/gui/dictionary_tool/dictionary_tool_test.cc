@@ -1,0 +1,521 @@
+// Copyright 2026, Oshiruko contributors.
+// SPDX-License-Identifier: BSD-3-Clause
+
+// Tests for DictionaryTool and FindDialog. They run with a fake client and a
+// temporary user profile (only made-up entries are used; the owner's profile
+// and installed IME are never touched).
+
+#include <QApplication>
+#include <QColor>
+#include <QCoreApplication>
+#include <QDir>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
+#include <QMetaObject>
+#include <QPalette>
+#include <QPixmap>
+#include <QPoint>
+#include <QPushButton>
+#include <QStyleHints>
+#include <QTableWidget>
+#include <QTimer>
+#include <QTranslator>
+#include <cmath>
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "client/client.h"
+#include "client/client_interface.h"
+#include "client/client_mock.h"
+#include "dictionary/user_dictionary_storage.h"
+#include "gui/base/util.h"
+#include "gui/dictionary_tool/dictionary_tool.h"
+#include "gui/dictionary_tool/find_dialog.h"
+#include "testing/gunit.h"
+#include "testing/mozctest.h"
+
+void InitDictionaryToolResources() { Q_INIT_RESOURCE(qrc_dictionary_tool); }
+
+namespace mozc {
+namespace gui {
+namespace {
+
+struct FakeServer {
+  int ping_count = 0;
+  int check_version_count = 0;
+  int reload_count = 0;
+};
+
+class FakeClient : public client::ClientMock {
+ public:
+  explicit FakeClient(FakeServer* server) : server_(server) {}
+  bool PingServer() const override {
+    ++server_->ping_count;
+    return true;
+  }
+  bool CheckVersionOrRestartServer() override {
+    ++server_->check_version_count;
+    return true;
+  }
+  bool Reload() override {
+    ++server_->reload_count;
+    return true;
+  }
+
+ private:
+  FakeServer* server_;
+};
+
+class FakeClientFactory : public client::ClientFactoryInterface {
+ public:
+  explicit FakeClientFactory(FakeServer* server) : server_(server) {}
+  std::unique_ptr<client::ClientInterface> NewClient() override {
+    return std::make_unique<FakeClient>(server_);
+  }
+
+ private:
+  FakeServer* server_;
+};
+
+int g_argc = 1;
+char g_arg0[] = "dictionary_tool_test";
+char* g_argv[] = {g_arg0, nullptr};
+
+class QtEnvironment : public ::testing::Environment {
+ public:
+  void SetUp() override {
+    if (getenv("QT_QPA_PLATFORM") == nullptr) {
+      setenv("QT_QPA_PLATFORM", "offscreen", 1);
+    }
+    InitDictionaryToolResources();
+    app_ = GuiUtil::InitQt(g_argc, g_argv);
+  }
+  void TearDown() override { app_.reset(); }
+
+ private:
+  std::unique_ptr<QApplication> app_;
+};
+
+[[maybe_unused]] ::testing::Environment* const kQtEnvironment =
+    ::testing::AddGlobalTestEnvironment(new QtEnvironment);
+
+double LinearChannel(double c) {
+  return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+double RelativeLuminance(const QColor& color) {
+  return 0.2126 * LinearChannel(color.redF()) +
+         0.7152 * LinearChannel(color.greenF()) +
+         0.0722 * LinearChannel(color.blueF());
+}
+
+double ContrastRatio(const QColor& a, const QColor& b) {
+  const double l1 = RelativeLuminance(a);
+  const double l2 = RelativeLuminance(b);
+  return (std::max(l1, l2) + 0.05) / (std::min(l1, l2) + 0.05);
+}
+
+void SetDarkChrome(bool dark) {
+  QGuiApplication::styleHints()->setColorScheme(
+      dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+  if (dark) {
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor(0x25, 0x27, 0x24));
+    palette.setColor(QPalette::WindowText, QColor(0xe2, 0xe3, 0xdd));
+    palette.setColor(QPalette::Base, QColor(0x1a, 0x1c, 0x19));
+    palette.setColor(QPalette::AlternateBase, QColor(0x25, 0x27, 0x24));
+    palette.setColor(QPalette::Text, QColor(0xe2, 0xe3, 0xdd));
+    palette.setColor(QPalette::Button, QColor(0x33, 0x36, 0x32));
+    palette.setColor(QPalette::ButtonText, QColor(0xe2, 0xe3, 0xdd));
+    palette.setColor(QPalette::Highlight, QColor(0x2d, 0x6a, 0x4f));
+    palette.setColor(QPalette::HighlightedText, QColor(0xff, 0xff, 0xff));
+    qApp->setPalette(palette);
+  } else {
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor(0xec, 0xec, 0xec));
+    palette.setColor(QPalette::WindowText, QColor(0x1a, 0x1c, 0x19));
+    palette.setColor(QPalette::Base, QColor(0xff, 0xff, 0xff));
+    palette.setColor(QPalette::AlternateBase, QColor(0xf4, 0xf5, 0xf0));
+    palette.setColor(QPalette::Text, QColor(0x1a, 0x1c, 0x19));
+    palette.setColor(QPalette::Button, QColor(0xf0, 0xf0, 0xf0));
+    palette.setColor(QPalette::ButtonText, QColor(0x1a, 0x1c, 0x19));
+    palette.setColor(QPalette::Highlight, QColor(0x1b, 0x5e, 0x20));
+    palette.setColor(QPalette::HighlightedText, QColor(0xff, 0xff, 0xff));
+    qApp->setPalette(palette);
+  }
+}
+
+void PopulateRow(QTableWidget* table, int row, const QString& reading,
+                 const QString& word) {
+  if (row >= table->rowCount()) {
+    table->setRowCount(row + 1);
+  }
+  table->setItem(row, 0, new QTableWidgetItem(reading));
+  table->setItem(row, 1, new QTableWidgetItem(word));
+  table->setItem(row, 2, new QTableWidgetItem(QStringLiteral("名詞")));
+  table->setItem(row, 3, new QTableWidgetItem(QString()));
+}
+
+class DictionaryToolTest : public testing::TestWithTempUserProfile {
+ protected:
+  void SetUp() override {
+    TestWithTempUserProfile::SetUp();
+    SetDarkChrome(false);
+    factory_ = std::make_unique<FakeClientFactory>(&server_);
+    client::ClientFactory::SetClientFactory(factory_.get());
+  }
+
+  void TearDown() override {
+    client::ClientFactory::SetClientFactory(nullptr);
+    SetDarkChrome(false);
+    TestWithTempUserProfile::TearDown();
+  }
+
+  FakeServer server_;
+  std::unique_ptr<FakeClientFactory> factory_;
+};
+
+// BUG-02: FindDialog::Find(BACKWARD) must not crash on an empty table.
+TEST_F(DictionaryToolTest, FindBackwardOnEmptyTableDoesNotCrash) {
+  QTableWidget table(0, 4);
+  FindDialog dialog(nullptr, &table);
+  dialog.show();
+  QCoreApplication::processEvents();
+
+  auto* query = dialog.findChild<QLineEdit*>("QuerylineEdit");
+  auto* backward = dialog.findChild<QPushButton*>("FindBackwardpushButton");
+  ASSERT_NE(query, nullptr);
+  ASSERT_NE(backward, nullptr);
+
+  query->setText(QStringLiteral("テスト"));
+  int message_boxes = 0;
+  QTimer::singleShot(0, [&]() {
+    if (auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
+      ++message_boxes;
+      box->accept();
+    }
+  });
+  backward->click();
+  QCoreApplication::processEvents();
+
+  EXPECT_EQ(message_boxes, 1);
+  dialog.close();
+}
+
+// BUG-02 additional guard: null cell items inside a non-empty table must not
+// crash FindForward or FindBackward.
+TEST_F(DictionaryToolTest, FindWithNullTableItemsDoesNotCrash) {
+  QTableWidget table(2, 4);
+  // Row 0 intentionally has nullptr items; row 1 has valid items.
+  PopulateRow(&table, 1, QStringLiteral("てすと"), QStringLiteral("試験"));
+  table.setCurrentCell(0, 0);
+
+  FindDialog dialog(nullptr, &table);
+  dialog.show();
+  auto* query = dialog.findChild<QLineEdit*>("QuerylineEdit");
+  auto* forward = dialog.findChild<QPushButton*>("FindForwardpushButton");
+  auto* backward = dialog.findChild<QPushButton*>("FindBackwardpushButton");
+  ASSERT_NE(query, nullptr);
+  ASSERT_NE(forward, nullptr);
+  ASSERT_NE(backward, nullptr);
+
+  query->setText(QStringLiteral("試験"));
+  forward->click();
+  EXPECT_EQ(table.currentRow(), 1);
+  EXPECT_EQ(table.currentColumn(), 1);
+
+  // Backward search passes through row 0's nullptr items without crashing.
+  int message_boxes = 0;
+  QTimer::singleShot(0, [&]() {
+    if (auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
+      ++message_boxes;
+      box->accept();
+    }
+  });
+  backward->click();
+  QCoreApplication::processEvents();
+  EXPECT_EQ(message_boxes, 1);
+  dialog.close();
+}
+
+// BUG-13 part 1 check: verify whether FindBackward sets FindBackwardpushButton
+// as the default button.
+TEST_F(DictionaryToolTest, FindBackwardSetsBackwardAsDefaultButton) {
+  QTableWidget table(2, 4);
+  PopulateRow(&table, 0, QStringLiteral("あるふぁ"), QStringLiteral("Alpha1"));
+  PopulateRow(&table, 1, QStringLiteral("あるふぁ"), QStringLiteral("Alpha2"));
+  table.setCurrentCell(1, 0);
+
+  FindDialog dialog(nullptr, &table);
+  dialog.show();
+  QCoreApplication::processEvents();
+
+  auto* query = dialog.findChild<QLineEdit*>("QuerylineEdit");
+  auto* forward = dialog.findChild<QPushButton*>("FindForwardpushButton");
+  auto* backward = dialog.findChild<QPushButton*>("FindBackwardpushButton");
+  ASSERT_NE(query, nullptr);
+  ASSERT_NE(forward, nullptr);
+  ASSERT_NE(backward, nullptr);
+
+  EXPECT_TRUE(forward->isDefault());
+  query->setText(QStringLiteral("あるふぁ"));
+  backward->click();
+  QCoreApplication::processEvents();
+
+  EXPECT_TRUE(backward->isDefault());
+  EXPECT_FALSE(forward->isDefault());
+  dialog.close();
+}
+
+// BUG-13 part 2: deleting a matched item/row and inserting a new matching item
+// must not skip the new item due to a dangling QTableWidgetItem* pointer.
+TEST_F(DictionaryToolTest, FindDoesNotSkipNewItemAfterRowDeleted) {
+  QTableWidget table(1, 2);
+  table.setItem(0, 0, new QTableWidgetItem(QStringLiteral("あるふぁ")));
+  table.setItem(0, 1, new QTableWidgetItem(QStringLiteral("別")));
+  table.setCurrentCell(0, 0);
+
+  FindDialog dialog(nullptr, &table);
+  dialog.show();
+  QCoreApplication::processEvents();
+
+  auto* query = dialog.findChild<QLineEdit*>("QuerylineEdit");
+  auto* forward = dialog.findChild<QPushButton*>("FindForwardpushButton");
+  ASSERT_NE(query, nullptr);
+  ASSERT_NE(forward, nullptr);
+
+  query->setText(QStringLiteral("あるふぁ"));
+
+  int not_found_count = 0;
+  for (int iter = 0; iter < 8; ++iter) {
+    QTimer::singleShot(0, [&]() {
+      if (auto* box = qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
+        ++not_found_count;
+        box->accept();
+      }
+    });
+    forward->click();
+    QCoreApplication::processEvents();
+    ASSERT_EQ(not_found_count, 0)
+        << "Skipped newly inserted matching item on iteration " << iter;
+    EXPECT_EQ(table.currentRow(), 0);
+    EXPECT_EQ(table.currentColumn(), 0);
+
+    // Delete the matched item (freeing the pointer cached in last_item_) and
+    // place a brand-new matching item in the table.
+    table.setItem(0, 0, nullptr);
+    table.setItem(0, 0, new QTableWidgetItem(QStringLiteral("あるふぁ")));
+    table.setCurrentCell(0, 0);
+  }
+  dialog.close();
+}
+
+// BUG-27: FindDialog highlight must not hard-code yellow and must maintain
+// readable contrast (>= 4.5:1) in Dark Mode as well as Light Mode.
+TEST_F(DictionaryToolTest, FindDialogHighlightIsReadableInDarkMode) {
+  SetDarkChrome(true);
+  QTableWidget table(1, 4);
+  PopulateRow(&table, 0, QStringLiteral("くらやみ"), QStringLiteral("暗闇"));
+  table.setCurrentCell(0, 0);
+
+  FindDialog dialog(&table, &table);
+  dialog.show();
+  QCoreApplication::processEvents();
+
+  auto* query = dialog.findChild<QLineEdit*>("QuerylineEdit");
+  auto* forward = dialog.findChild<QPushButton*>("FindForwardpushButton");
+  ASSERT_NE(query, nullptr);
+  ASSERT_NE(forward, nullptr);
+
+  query->setText(QStringLiteral("暗闇"));
+  forward->click();
+  QCoreApplication::processEvents();
+
+  const QString sheet = table.styleSheet();
+  EXPECT_EQ(sheet.indexOf(QStringLiteral("yellow"), 0, Qt::CaseInsensitive), -1)
+      << "Hard-coded yellow stylesheet remains: " << sheet.toStdString();
+
+  const QColor bg = table.palette().color(QPalette::Active, QPalette::Highlight);
+  const QColor fg =
+      table.palette().color(QPalette::Active, QPalette::HighlightedText);
+  EXPECT_GE(ContrastRatio(bg, fg), 4.5);
+
+  // Live switch to Light Mode refreshes the highlight without recursing.
+  SetDarkChrome(false);
+  QCoreApplication::processEvents();
+  EXPECT_EQ(table.styleSheet().indexOf(QStringLiteral("yellow"), 0,
+                                       Qt::CaseInsensitive),
+            -1);
+  const QColor light_bg =
+      table.palette().color(QPalette::Active, QPalette::Highlight);
+  const QColor light_fg =
+      table.palette().color(QPalette::Active, QPalette::HighlightedText);
+  EXPECT_GE(ContrastRatio(light_bg, light_fg), 4.5);
+
+  dialog.close();
+  EXPECT_TRUE(table.styleSheet().isEmpty());
+}
+
+// BUG-12: ApplicationDeactivate delivered to qApp and multiple widgets must
+// trigger OnDeactivate() (sync + save + reload) only once, and preserve user
+// dictionary entries.
+TEST_F(DictionaryToolTest, ApplicationDeactivateTriggersSingleReload) {
+  DictionaryTool tool;
+  ASSERT_TRUE(tool.IsAvailable());
+  tool.show();
+  QCoreApplication::processEvents();
+
+  auto* table = tool.findChild<QTableWidget*>("dic_content_");
+  ASSERT_NE(table, nullptr);
+  ASSERT_GE(table->rowCount(), 1);
+  // Enter a made-up word in the temporary profile.
+  table->item(0, 0)->setText(QStringLiteral("てすと"));
+  table->item(0, 1)->setText(QStringLiteral("試験語"));
+  QCoreApplication::processEvents();
+
+  server_.ping_count = 0;
+  server_.reload_count = 0;
+
+  // Simulate Qt delivering ApplicationDeactivate to qApp and top-level widgets
+  // (DictionaryTool, FindDialog, ImportDialog).
+  QEvent deactivate_event(QEvent::ApplicationDeactivate);
+  QCoreApplication::sendEvent(qApp, &deactivate_event);
+  QCoreApplication::sendEvent(&tool, &deactivate_event);
+  for (QWidget* w : tool.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+    QCoreApplication::sendEvent(w, &deactivate_event);
+  }
+
+  // Wait longer than the 200 ms single-shot delay.
+  QEventLoop loop;
+  QTimer::singleShot(350, &loop, &QEventLoop::quit);
+  loop.exec();
+
+  EXPECT_EQ(server_.ping_count, 1);
+  EXPECT_EQ(server_.reload_count, 1);
+
+  // Verify the made-up entry was saved cleanly and not lost or rewritten.
+  UserDictionaryStorage verify_storage;
+  ASSERT_TRUE(verify_storage.Load().ok());
+  ASSERT_GE(verify_storage.dictionaries_size(), 1);
+  ASSERT_GE(verify_storage.dictionaries(0).entries_size(), 1);
+  EXPECT_EQ(verify_storage.dictionaries(0).entries(0).key(), "てすと");
+  EXPECT_EQ(verify_storage.dictionaries(0).entries(0).value(), "試験語");
+
+  tool.close();
+}
+
+// BUG-15: Right-click context menus in DictionaryTool must not leak QMenu
+// children on every invocation.
+TEST_F(DictionaryToolTest, ContextMenusDoNotLeakQMenuInstances) {
+  DictionaryTool tool;
+  ASSERT_TRUE(tool.IsAvailable());
+  tool.resize(640, 480);
+  tool.show();
+  QCoreApplication::processEvents();
+
+  auto* table = tool.findChild<QTableWidget*>("dic_content_");
+  auto* list = tool.findChild<QListWidget*>("dic_list_");
+  ASSERT_NE(table, nullptr);
+  ASSERT_NE(list, nullptr);
+  ASSERT_GE(table->rowCount(), 1);
+  ASSERT_GE(list->count(), 1);
+
+  const int initial_menus = tool.findChildren<QMenu*>().size();
+  const QPoint table_pt = table->visualItemRect(table->item(0, 0)).center();
+  const QPoint list_pt = list->visualItemRect(list->item(0)).center();
+
+  for (int i = 0; i < 3; ++i) {
+    QTimer::singleShot(0, []() {
+      if (QWidget* popup = qApp->activePopupWidget()) {
+        popup->close();
+      }
+    });
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        &tool, "OnContextMenuRequestedForContent", Qt::DirectConnection,
+        Q_ARG(QPoint, table_pt)));
+    QCoreApplication::processEvents();
+
+    QTimer::singleShot(0, []() {
+      if (QWidget* popup = qApp->activePopupWidget()) {
+        popup->close();
+      }
+    });
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        &tool, "OnContextMenuRequestedForList", Qt::DirectConnection,
+        Q_ARG(QPoint, list_pt)));
+    QCoreApplication::processEvents();
+  }
+
+  EXPECT_EQ(tool.findChildren<QMenu*>().size(), initial_menus);
+  tool.close();
+}
+
+TEST_F(DictionaryToolTest, Snapshots) {
+  const char* dir = getenv("OSHIRUKO_SNAPSHOT_DIR");
+  if (dir == nullptr || *dir == '\0') {
+    GTEST_SKIP() << "OSHIRUKO_SNAPSHOT_DIR is not set";
+  }
+  QDir().mkpath(QString::fromUtf8(dir));
+
+  for (const char* language : {"en", "ja"}) {
+    QTranslator translator;
+    const bool loaded =
+        translator.load(QString(":/dictionary_tool_%1.qm").arg(language));
+    if (loaded) {
+      qApp->installTranslator(&translator);
+    }
+    for (const bool dark : {false, true}) {
+      SetDarkChrome(dark);
+      QTableWidget table(3, 4);
+      table.setHorizontalHeaderLabels({QStringLiteral("Reading"),
+                                       QStringLiteral("Word"),
+                                       QStringLiteral("Category"),
+                                       QStringLiteral("Comment")});
+      PopulateRow(&table, 0, QStringLiteral("おしるこ"),
+                  QStringLiteral("お汁粉"));
+      PopulateRow(&table, 1, QStringLiteral("てすと"),
+                  QStringLiteral("検索対象"));
+      PopulateRow(&table, 2, QStringLiteral("みほん"),
+                  QStringLiteral("見本語"));
+      table.resize(520, 200);
+      table.setCurrentCell(0, 0);
+      table.show();
+
+      FindDialog dialog(&table, &table);
+      dialog.show();
+      QCoreApplication::processEvents();
+      auto* query = dialog.findChild<QLineEdit*>("QuerylineEdit");
+      auto* forward = dialog.findChild<QPushButton*>("FindForwardpushButton");
+      ASSERT_NE(query, nullptr);
+      ASSERT_NE(forward, nullptr);
+      query->setText(QStringLiteral("検索"));
+      forward->click();
+      QCoreApplication::processEvents();
+
+      const QString suffix = QStringLiteral("%1-%2")
+                                 .arg(language)
+                                 .arg(dark ? "dark" : "light");
+      EXPECT_TRUE(table.grab().save(
+          QStringLiteral("%1/find-table-%2.png").arg(dir).arg(suffix)));
+      EXPECT_TRUE(dialog.grab().save(
+          QStringLiteral("%1/find-dialog-%2.png").arg(dir).arg(suffix)));
+      dialog.close();
+      table.close();
+    }
+    if (loaded) {
+      qApp->removeTranslator(&translator);
+    }
+  }
+  SetDarkChrome(false);
+}
+
+}  // namespace
+}  // namespace gui
+}  // namespace mozc

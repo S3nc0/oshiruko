@@ -332,7 +332,16 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
 
 void WordRegisterDialog::LaunchDictionaryTool() {
   storage_->UnLock();
-  client_->LaunchTool("dictionary_tool", "");
+  if (!client_->LaunchTool("dictionary_tool", "")) {
+    LOG(ERROR) << "Failed to launch dictionary_tool";
+    const bool relocked = storage_->Lock();
+    QMessageBox::warning(this, window_title_,
+                         tr("Could not open the user dictionary tool."));
+    if (!relocked) {
+      QWidget::close();
+    }
+    return;
+  }
   QWidget::close();
 }
 

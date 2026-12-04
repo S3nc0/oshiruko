@@ -1973,6 +1973,11 @@ The active input method may require a sign-out or restart to update.</source>
         <source>Words learned in English mode are cleared too.</source>
         <translation>英語モードで学習した単語も削除されます。</translation>
     </message>
+    <message>
+        <location filename="config_dialog.cc" line="0"/>
+        <source>Could not open the user dictionary tool.</source>
+        <translation>辞書ツールを起動できませんでした。</translation>
+    </message>
 </context>
 <context>
     <name>mozc::gui::GenericTableEditorDialog</name>

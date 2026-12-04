@@ -33,10 +33,12 @@
 #define MOZC_GUI_ABOUT_DIALOG_ABOUT_DIALOG_H_
 
 #include <QDialog>
+#include <QString>
 #include <memory>
 
 #include "gui/about_dialog/ui_about_dialog.h"
 
+class QEvent;
 class QImage;
 
 namespace mozc {
@@ -57,12 +59,21 @@ class AboutDialog : public QDialog, private Ui::AboutDialog {
 
   void paintEvent(QPaintEvent *event) override;
 
+ protected:
+  void changeEvent(QEvent *event) override;
+  bool eventFilter(QObject *obj, QEvent *event) override;
+
  public slots:
   void linkActivated(const QString &link);
 
  private:
+  void ApplyThemePalette();
+
   LinkCallbackInterface *callback_;
   std::unique_ptr<QImage> product_image_;
+  QString credits_html_template_;
+  QString terms_html_template_;
+  bool applying_palette_ = false;
 };
 
 }  // namespace gui

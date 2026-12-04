@@ -34,8 +34,11 @@ namespace mozc::gui::cost_inspector {
 // dialog's event loop; result_ is only read after the thread has finished.
 class LookupThread final : public QThread {
  public:
-  LookupThread(std::string reading, uint32_t max_entries)
-      : reading_(std::move(reading)), max_entries_(max_entries) {}
+  LookupThread(std::string reading, uint32_t max_entries,
+               DictionaryCostDialog::QueryFn query_fn)
+      : reading_(std::move(reading)),
+        max_entries_(max_entries),
+        query_fn_(std::move(query_fn)) {}
 
   bool ok() const { return status_ == QueryStatus::kOk; }
   QueryStatus status() const { return status_; }
@@ -45,7 +48,8 @@ class LookupThread final : public QThread {
   void run() override {
     // No server lifecycle operations: no launch, restart or shutdown.
     const QueryOutcome outcome =
-        QueryRunningMozkey(reading_, max_entries_, absl::Seconds(5));
+        query_fn_ ? query_fn_(reading_, max_entries_, absl::Seconds(5))
+                  : QueryRunningMozkey(reading_, max_entries_, absl::Seconds(5));
     status_ = outcome.status;
     if (outcome.ok()) result_ = outcome.result;
   }
@@ -53,6 +57,7 @@ class LookupThread final : public QThread {
  private:
   const std::string reading_;
   const uint32_t max_entries_;
+  DictionaryCostDialog::QueryFn query_fn_;
   commands::DictionaryCostLookupResult result_;
   QueryStatus status_ = QueryStatus::kInvalidTarget;
 };
@@ -101,8 +106,8 @@ QTableWidgetItem* NumericCell(qint64 value) {
 
 }  // namespace
 
-DictionaryCostDialog::DictionaryCostDialog(QWidget* parent)
-    : QDialog(parent) {
+DictionaryCostDialog::DictionaryCostDialog(QWidget* parent, QueryFn query_fn)
+    : QDialog(parent), query_fn_(std::move(query_fn)) {
   setWindowTitle(QStringLiteral("Oshiruko — 辞書コスト検索（読み取り専用）"));
   resize(1050, 560);
   auto* layout = new QVBoxLayout(this);
@@ -166,6 +171,14 @@ void DictionaryCostDialog::closeEvent(QCloseEvent* event) {
   QDialog::closeEvent(event);
 }
 
+void DictionaryCostDialog::reject() {
+  if (active_ && active_->isRunning()) {
+    status_->setText(QStringLiteral("検索の完了後に閉じられます。"));
+    return;
+  }
+  QDialog::reject();
+}
+
 void DictionaryCostDialog::SetBusy(bool value) {
   search_->setEnabled(!value);
   reading_->setEnabled(!value);
@@ -187,7 +200,8 @@ void DictionaryCostDialog::Search() {
   status_->setText(QStringLiteral("検索しています…"));
   SetBusy(true);
   const uint64_t gen = ++generation_;
-  auto* thread = new LookupThread(bytes, static_cast<uint32_t>(limit_->value()));
+  auto* thread = new LookupThread(bytes, static_cast<uint32_t>(limit_->value()),
+                                  query_fn_);
   active_ = thread;
   connect(thread, &QThread::finished, this,
           [this, thread, gen] { OnFinished(thread, gen); });

@@ -29,8 +29,13 @@
 
 #include "gui/about_dialog/about_dialog.h"
 
+#include <QApplication>
+#include <QColor>
+#include <QEvent>
+#include <QPalette>
 #include <QtGui>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -44,6 +49,47 @@
 namespace mozc {
 namespace gui {
 namespace {
+
+double LinearChannel(double c) {
+  return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+double RelativeLuminance(const QColor &color) {
+  return 0.2126 * LinearChannel(color.redF()) +
+         0.7152 * LinearChannel(color.greenF()) +
+         0.0722 * LinearChannel(color.blueF());
+}
+
+double ContrastRatio(const QColor &a, const QColor &b) {
+  const double l1 = RelativeLuminance(a);
+  const double l2 = RelativeLuminance(b);
+  return (std::max(l1, l2) + 0.05) / (std::min(l1, l2) + 0.05);
+}
+
+QColor AccessibleLinkColor(const QPalette &palette, const QColor &bg) {
+  const QColor link = palette.color(QPalette::Link);
+  if (ContrastRatio(link, bg) >= 4.5) {
+    return link;
+  }
+  const bool dark_bg = RelativeLuminance(bg) < 0.25;
+  return dark_bg ? QColor(0x6c, 0xb6, 0xff) : QColor(0x00, 0x57, 0xd8);
+}
+
+QString ApplyLinkStyle(const QString &html, const QColor &link_color,
+                       const QString &font_family) {
+  const QString style =
+      QStringLiteral(
+          "<head><style>body { font-family: \"%1\", sans-serif; } "
+          "a { color: %2; text-decoration: underline; }</style></head>")
+          .arg(font_family.toHtmlEscaped(), link_color.name());
+  QString styled = html;
+  const int pos = styled.indexOf(QStringLiteral("<html>"), 0,
+                                 Qt::CaseInsensitive);
+  if (pos >= 0) {
+    styled.insert(pos + 6, style);
+  }
+  return styled;
+}
 
 void defaultLinkActivated(const QString &str) {
   QByteArray utf8 = str.toUtf8();
@@ -80,10 +126,6 @@ QString ReplaceString(const QString &str) {
 
   return replaced;
 }
-
-void SetLabelText(QLabel *label) {
-  label->setText(ReplaceString(label->text()));
-}
 }  // namespace
 
 AboutDialog::AboutDialog(QWidget *parent)
@@ -91,11 +133,6 @@ AboutDialog::AboutDialog(QWidget *parent)
   setupUi(this);
   setWindowFlags(Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
   setWindowModality(Qt::NonModal);
-  QPalette window_palette;
-  window_palette.setColor(QPalette::Window, QColor(255, 255, 255));
-  window_palette.setColor(QPalette::WindowText, QColor(0, 0, 0));
-  setPalette(window_palette);
-  setAutoFillBackground(true);
 #ifdef GOOGLE_JAPANESE_INPUT_BUILD
   const std::string version_info = "(" + Version::GetMozcVersion() + ")";
 #else  // GOOGLE_JAPANESE_INPUT_BUILD
@@ -103,11 +140,6 @@ AboutDialog::AboutDialog(QWidget *parent)
 #endif  // GOOGLE_JAPANESE_INPUT_BUILD
   version_label->setText(QLatin1String(version_info.c_str()));
   GuiUtil::ReplaceWidgetLabels(this);
-
-  QPalette palette;
-  palette.setColor(QPalette::Window, QColor(236, 233, 216));
-  color_frame->setPalette(palette);
-  color_frame->setAutoFillBackground(true);
 
   // change font size for product name
   QFont font = label->font();
@@ -121,11 +153,67 @@ AboutDialog::AboutDialog(QWidget *parent)
 
   label->setFont(font);
 
-  SetLabelText(label_terms);
-  SetLabelText(label_credits);
+  terms_html_template_ = ReplaceString(label_terms->text());
+  credits_html_template_ = ReplaceString(label_credits->text());
+
+  ApplyThemePalette();
+  if (qApp != nullptr) {
+    qApp->installEventFilter(this);
+  }
 
   product_image_ =
       std::make_unique<QImage>(QLatin1String(":/product_logo.png"));
+}
+
+void AboutDialog::ApplyThemePalette() {
+  if (applying_palette_) {
+    return;
+  }
+  applying_palette_ = true;
+
+  const QPalette base = qApp != nullptr ? qApp->palette() : QPalette();
+
+  QPalette window_palette = base;
+  window_palette.setColor(QPalette::Window, base.color(QPalette::Base));
+  window_palette.setColor(QPalette::WindowText, base.color(QPalette::Text));
+  setPalette(window_palette);
+  setAutoFillBackground(true);
+
+  QPalette frame_palette = base;
+  const QColor frame_bg = base.color(QPalette::Window);
+  frame_palette.setColor(QPalette::Window, frame_bg);
+  frame_palette.setColor(QPalette::WindowText,
+                         base.color(QPalette::WindowText));
+  color_frame->setPalette(frame_palette);
+  color_frame->setAutoFillBackground(true);
+
+  const QColor link_color = AccessibleLinkColor(base, frame_bg);
+  const QString font_family = label_6->font().family();
+  label_credits->setText(
+      ApplyLinkStyle(credits_html_template_, link_color, font_family));
+  label_terms->setText(
+      ApplyLinkStyle(terms_html_template_, link_color, font_family));
+
+  applying_palette_ = false;
+}
+
+void AboutDialog::changeEvent(QEvent *event) {
+  QDialog::changeEvent(event);
+  if (event != nullptr &&
+      (event->type() == QEvent::PaletteChange ||
+       event->type() == QEvent::ApplicationPaletteChange ||
+       event->type() == QEvent::ThemeChange)) {
+    ApplyThemePalette();
+  }
+}
+
+bool AboutDialog::eventFilter(QObject *obj, QEvent *event) {
+  if (obj == qApp && event != nullptr &&
+      (event->type() == QEvent::ApplicationPaletteChange ||
+       event->type() == QEvent::ThemeChange)) {
+    ApplyThemePalette();
+  }
+  return QDialog::eventFilter(obj, event);
 }
 
 void AboutDialog::paintEvent(QPaintEvent *event) {

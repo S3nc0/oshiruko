@@ -34,6 +34,7 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QSplitterHandle>
+#include <QTimer>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -190,6 +191,7 @@ class DictionaryTool : public QMainWindow, private Ui::DictionaryTool {
 
   // Menu for managing dictionary.
   QMenu* dic_menu_;
+  QTimer* deactivate_timer_;
 
   // Action inside menu.
   // Sine we have to disable/enable the actions according to the
