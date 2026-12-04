@@ -1241,6 +1241,19 @@ bool EngineConverter::ConfirmExternalConversionLearning(uint64_t revert_id) {
   return true;
 }
 
+void EngineConverter::NotifyExternalConversionLearningUndone(
+    uint64_t revert_id) {
+  const auto it = std::find_if(
+      external_learning_revert_segments_.begin(),
+      external_learning_revert_segments_.end(),
+      [revert_id](const Segments& segments) {
+        return segments.revert_id() == revert_id;
+      });
+  if (it != external_learning_revert_segments_.end()) {
+    converter_->NotifyConversionUndone(*it);
+  }
+}
+
 // The successful successor and the old owner share the same backing
 // converter. Move opaque rollback tokens exactly once; Clone() must
 // continue to drop ownership in ordinary snapshots/Undo contexts.
@@ -1644,6 +1657,10 @@ void EngineConverter::Revert() { converter_->RevertConversion(&segments_); }
 
 void EngineConverter::ConfirmLastCommitLearning() {
   converter_->DiscardConversionRevertState(&segments_);
+}
+
+void EngineConverter::NotifyLastCommitUndone() {
+  converter_->NotifyConversionUndone(segments_);
 }
 
 bool EngineConverter::DeleteCandidateFromHistory(std::optional<int> id) {

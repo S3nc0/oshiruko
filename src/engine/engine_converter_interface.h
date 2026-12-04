@@ -261,6 +261,9 @@ class EngineConverterInterface {
   virtual bool ConfirmExternalConversionLearning(uint64_t revert_id) {
     return false;
   }
+  // The user took back the text of this external learning, which is kept.
+  // Call it before ConfirmExternalConversionLearning().
+  virtual void NotifyExternalConversionLearningUndone(uint64_t revert_id) {}
 
   // After a successfully completed detached re-conversion, move (never
   // copy) any pending rollback handles to its successor. On failure the
@@ -435,6 +438,10 @@ class EngineConverterInterface {
   // Keep learning from the last commit and consume its undo metadata only.
   // Converters without reversible learning have nothing to finalize.
   virtual void ConfirmLastCommitLearning() {}
+
+  // The user took back the text of the last commit, but its learning is kept.
+  // Call it before ConfirmLastCommitLearning(); Revert() needs no such call.
+  virtual void NotifyLastCommitUndone() {}
 
   // Delete candidate from user input history.
   // Try to delete the current selected candidate if |id| is not specified.

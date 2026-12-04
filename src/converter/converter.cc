@@ -1471,6 +1471,13 @@ void Converter::DiscardConversionRevertState(Segments* segments) const {
   segments->set_revert_id(0);
 }
 
+void Converter::NotifyConversionUndone(const Segments& segments) const {
+  if (segments.revert_id() == 0) {
+    return;
+  }
+  rewriter_->NotifyUndone(segments);
+}
+
 bool Converter::DeleteCandidateFromHistory(const Segments& segments,
                                            size_t segment_index,
                                            int candidate_index) const {

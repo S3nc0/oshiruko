@@ -229,6 +229,7 @@ mozc_cc_library(
         "//evaluation/candidates_diff_checker:__pkg__",
     ],
     deps = [
+        ":command_log",
         ":ime_context",
         ":key_event_transformer",
         ":keymap",
@@ -809,6 +810,30 @@ mozc_cc_test(
 )
 
 mozc_cc_library(
+    name = "command_log",
+    srcs = ["command_log.cc"],
+    hdrs = ["command_log.h"],
+    visibility = ["//client:__pkg__"],
+    deps = [
+        "//protocol:commands_cc_proto",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_test(
+    name = "command_log_test",
+    size = "small",
+    srcs = ["command_log_test.cc"],
+    deps = [
+        ":command_log",
+        "//protocol:commands_cc_proto",
+        "//protocol:config_cc_proto",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+mozc_cc_library(
     name = "session_server",
     srcs = [
         "common.h",
@@ -818,6 +843,7 @@ mozc_cc_library(
     tags = ["noandroid"],
     visibility = ["//server:__pkg__"],
     deps = [
+        ":command_log",
         ":session_handler",
         "//base:vlog",
         "//engine:engine_factory",

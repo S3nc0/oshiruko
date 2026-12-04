@@ -384,6 +384,68 @@ TEST_F(TypingLogRewriterTest, UndoneTextIsNotContext) {
       << Log();
 }
 
+// "Keep learning after undo": the learning stays (DiscardRevert), but the
+// undo is still in the log.
+TEST_F(TypingLogRewriterTest, UndoWithKeptLearningWritesRevert) {
+  Enable();
+  Commit({}, {{"ひみつの", "秘密の"}}, 7);
+  const Segments undone = MakeSegments({}, {}, 7);
+  rewriter_.NotifyUndone(undone);
+  rewriter_.DiscardRevert(undone);
+  const std::string expected_end =
+      "\"segs\":[[\"ひみつの\",\"秘密の\"]]}\n{\"revert\":7}\n";
+  EXPECT_TRUE(absl::EndsWith(Log(), expected_end)) << Log();
+  rewriter_.NotifyUndone(undone);  // Written only once.
+  rewriter_.Revert(undone);
+  EXPECT_TRUE(absl::EndsWith(Log(), expected_end)) << Log();
+
+  // The undone text is not context either.
+  Commit({{"ひみつの", "秘密の"}}, {{"はなし", "話"}}, 8);
+  EXPECT_FALSE(absl::StrContains(Log(), "\"context\":\"秘密の\"")) << Log();
+}
+
+TEST_F(TypingLogRewriterTest, DiscardRevertAloneWritesNothing) {
+  Enable();
+  Commit({}, {{"きしゃ", "貴社"}}, 3);
+  const std::string before = Log();
+  rewriter_.DiscardRevert(MakeSegments({}, {}, 3));  // A normal confirm.
+  EXPECT_EQ(Log(), before);
+}
+
+TEST_F(TypingLogRewriterTest, UndoOfUnloggedTextWritesNothing) {
+  // Off: nothing at all.
+  Commit({}, {{"きしゃ", "貴社"}}, 1);
+  rewriter_.NotifyUndone(MakeSegments({}, {}, 1));
+  EXPECT_FALSE(FileUtil::FileExists(dir_).ok());
+
+  Enable();
+  config_.set_incognito_mode(true);
+  Commit({}, {{"きしゃ", "貴社"}}, 2);
+  rewriter_.NotifyUndone(MakeSegments({}, {}, 2));
+  config_.set_incognito_mode(false);
+
+  context_.set_input_field_type(commands::Context::PASSWORD);
+  Commit({}, {{"ひみつ", "秘密"}}, 3);
+  rewriter_.NotifyUndone(MakeSegments({}, {}, 3));
+  context_.Clear();
+
+  context_.set_is_private_input(true);
+  Commit({}, {{"ひみつ", "秘密"}}, 4);
+  rewriter_.NotifyUndone(MakeSegments({}, {}, 4));
+  context_.Clear();
+
+  rewriter_.NotifyUndone(MakeSegments({}, {}, 5));  // Never committed.
+  EXPECT_EQ(Log(), "");
+
+  // Turned off after the commit: the undo is not written either.
+  Commit({}, {{"きしゃ", "記者"}}, 6);
+  const std::string before = Log();
+  ASSERT_NE(before, "");
+  ASSERT_OK(FileUtil::Unlink(Path("ENABLED")));
+  rewriter_.NotifyUndone(MakeSegments({}, {}, 6));
+  EXPECT_EQ(Log(), before);
+}
+
 TEST_F(TypingLogRewriterTest, RebuiltHistoryIsNotContext) {
   Enable();
   Commit({}, {{"きょうは", "今日は"}}, 1);

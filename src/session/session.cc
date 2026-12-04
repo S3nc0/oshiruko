@@ -59,6 +59,7 @@
 #include "engine/pinned_candidate_store.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
+#include "session/command_log.h"
 #include "session/ime_context.h"
 #include "session/key_event_transformer.h"
 #include "session/keymap.h"
@@ -2368,7 +2369,7 @@ bool Session::SendCommand(commands::Command* command) {
       command->mutable_output()->set_consumed(false);
       return true;
     default:
-      LOG(WARNING) << "Unknown command" << *command;
+      LOG(WARNING) << "Unknown command: " << DescribeCommandForLog(*command);
       result = DoNothing(command);
       break;
   }
@@ -3842,6 +3843,9 @@ bool Session::Revert(commands::Command* command) {
 
   if (context_->state() == ImeContext::PRECOMPOSITION) {
     if (context_->GetConfig().preserve_learning_on_commit_undo()) {
+      // The learning stays, but the commit was taken back: tell the
+      // rewriters, as Revert() would have, so the typing log drops it.
+      context_->mutable_converter()->NotifyLastCommitUndone();
       context_->mutable_converter()->ConfirmLastCommitLearning();
     } else {
       context_->mutable_converter()->Revert();
@@ -4109,6 +4113,8 @@ bool Session::Undo(commands::Command* command) {
   // therefore has no converter learning to revert.
   if (ShouldRevertConverterOnUndo()) {
     if (context_->GetConfig().preserve_learning_on_commit_undo()) {
+      // See Revert(): the typing log must still see the undo.
+      context_->mutable_converter()->NotifyLastCommitUndone();
       context_->mutable_converter()->ConfirmLastCommitLearning();
     } else {
       context_->mutable_converter()->Revert();
@@ -6846,6 +6852,17 @@ void Session::DiscardPendingZenzFeedback(absl::string_view reason,
       (pending_zenz_feedback_.action ==
            PendingZenzFeedback::Action::kAccepted ||
        pending_zenz_feedback_.has_final_committed_value)) {
+    // Same handles as the rollback below would revert: the learning stays,
+    // but the rewriters (the typing log) learn that the text was taken back.
+    if (pending_zenz_feedback_.action ==
+            PendingZenzFeedback::Action::kAccepted &&
+        pending_zenz_feedback_.mozc_history_learning_applied) {
+      for (const uint64_t revert_id :
+           pending_zenz_feedback_.mozc_history_revert_ids) {
+        context_->mutable_converter()->NotifyExternalConversionLearningUndone(
+            revert_id);
+      }
+    }
     ConfirmPendingZenzFeedback();
     return;
   }
@@ -6973,6 +6990,13 @@ void Session::DiscardPendingDirectCommitLearning(absl::string_view reason,
 
   if (!force_rollback &&
       context_->GetConfig().preserve_learning_on_commit_undo()) {
+    // The learning stays, but the rewriters (the typing log) learn that the
+    // text was taken back, as they would from the Revert() below.
+    if (pending_direct_commit_learning_.revert_context != nullptr) {
+      pending_direct_commit_learning_.revert_context
+          ->mutable_converter()
+          ->NotifyLastCommitUndone();
+    }
     ConfirmPendingDirectCommitLearning(reason);
     return;
   }
@@ -8975,7 +8999,7 @@ void Session::RefreshClientContextAfterCommitForNextInput(
 
 bool Session::InsertCharacter(commands::Command* command) {
   if (!command->input().has_key()) {
-    LOG(ERROR) << "No key event: " << command->input();
+    LOG(ERROR) << "No key event: " << DescribeInputForLog(command->input());
     return false;
   }
 

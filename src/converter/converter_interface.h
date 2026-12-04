@@ -162,6 +162,11 @@ class ConverterInterface {
     }
   }
 
+  // Tells the rewriters that the user took back the committed text of a
+  // reversible Finish operation whose learning is kept. Call it before
+  // DiscardConversionRevertState(), which clears the revert id.
+  virtual void NotifyConversionUndone(const Segments& segments) const {}
+
   // Resolves an accepted external full-sequence key/value pair into Mozc-native
   // phrase boundaries without mutating user history.  Implementations must
   // return only boundaries for which both reverse reading and fixed-boundary

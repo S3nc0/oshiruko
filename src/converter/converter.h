@@ -145,6 +145,7 @@ class Converter final : public ConverterInterface {
   void ResetConversion(Segments* segments) const override;
   void RevertConversion(Segments* segments) const override;
   void DiscardConversionRevertState(Segments* segments) const override;
+  void NotifyConversionUndone(const Segments& segments) const override;
 
   [[nodiscard]]
   bool DeleteCandidateFromHistory(const Segments& segments,

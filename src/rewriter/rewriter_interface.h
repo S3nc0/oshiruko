@@ -113,6 +113,13 @@ class RewriterInterface {
   // Discards only rollback metadata for a confirmed Finish operation.
   virtual void DiscardRevert(const Segments& segments) {}
 
+  // Called when the user takes back the text of the last Finish operation
+  // (Undo, or Revert right after the commit) but the learning is kept, as with
+  // "keep learning after undo". Revert() is not called in that case, and
+  // DiscardRevert() follows. When the learning is not kept, Revert() alone is
+  // called.
+  virtual void NotifyUndone(const Segments& segments) {}
+
   // Delete the user history based entry corresponding to the specified
   // candidate.
   // Returns true when at least one deletion operation succeeded

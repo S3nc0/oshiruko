@@ -56,21 +56,21 @@
 #
 # ---- Minimums (the evidence that enough tests ran) ----
 # These are the numbers of the last full run that added tests (2026-12-04,
-# the AI label on Japanese (Zenz) rows and its review fixes; the quick numbers
+# the typing log undo and its log clean-up; the quick numbers
 # are from a --quick --fresh run of the same tree). The baseline on the
 # unchanged fork was 257 targets and 4711 cases. The run
 # fails if fewer targets or cases ran. When you ADD tests, raise the numbers
 # in the same commit. When tests are removed on purpose (for example an
 # upstream merge), lower them in that merge commit and say why in its message;
 # a drop nobody asked for is the thing this check exists to catch.
-MIN_TARGETS_FULL=270        # test targets that ran (passed or failed) with //...
-MIN_CASES_FULL=4975         # test cases that ran, from the test.xml of every shard
+MIN_TARGETS_FULL=271        # test targets that ran (passed or failed) with //...
+MIN_CASES_FULL=4988         # test cases that ran, from the test.xml of every shard
 MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
-MIN_TARGETS_QUICK=76        # same, for --quick
-MIN_CASES_QUICK=1983
+MIN_TARGETS_QUICK=77        # same, for --quick
+MIN_CASES_QUICK=1993
 # This target must pass with at least this many cases and none skipped.
 REQUIRED_FLOW_TARGET="//session:session_handler_input_flow_test"
-REQUIRED_FLOW_CASES=13
+REQUIRED_FLOW_CASES=18
 # Targets that pass with no runnable case on macOS, by design (Windows-only
 # tests that call GTEST_SKIP, or have no test body here). Any other target that
 # ran 0 cases fails. Add a target here only with the reason next to it.

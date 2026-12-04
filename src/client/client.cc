@@ -60,6 +60,7 @@
 #include "protocol/commands.pb.h"
 #include "protocol/dictionary_cost_limits.h"
 #include "protocol/config.pb.h"
+#include "session/command_log.h"
 #include "session/key_info_util.h"
 
 #ifdef _WIN32
@@ -742,12 +743,9 @@ bool Client::CallAndCheckVersion(const commands::Input &input,
 }
 
 bool Client::Call(const commands::Input &input, commands::Output *output) {
-  const bool has_config = input.has_config() || input.has_expected_config();
-  if (has_config) {
-    MOZC_VLOG(2) << "Config command: " << input.type();
-  } else {
-    MOZC_VLOG(2) << "commands::Input: " << std::endl << input;
-  }
+  // Types and flags only: inputs carry typed keys and text, and config
+  // commands private paths and custom tables.
+  MOZC_VLOG(2) << DescribeInputForLog(input);
 
   // don't repeat Call() if the status is either
   // SERVER_FATAL, SERVER_TIMEOUT, or SERVER_BROKEN_MESSAGE
@@ -830,12 +828,8 @@ bool Client::Call(const commands::Input &input, commands::Output *output) {
          server_status_ == SERVER_UNKNOWN /* during StartServer() */)
       << " " << server_status_;
 
-  if (has_config || output->has_config()) {
-    MOZC_VLOG(2) << "Config response, command type: " << input.type()
-                 << ", error: " << output->error_code();
-  } else {
-    MOZC_VLOG(2) << "commands::Output: " << std::endl << *output;
-  }
+  MOZC_VLOG(2) << "type=" << input.type() << " "
+               << DescribeOutputForLog(*output);
 
   return true;
 }

@@ -153,6 +153,7 @@ class EngineConverter : public EngineConverterInterface {
 
   bool RevertExternalConversionLearning(uint64_t revert_id) override;
   bool ConfirmExternalConversionLearning(uint64_t revert_id) override;
+  void NotifyExternalConversionLearningUndone(uint64_t revert_id) override;
 
   bool TransferExternalConversionLearningOwnershipTo(
       EngineConverterInterface* successor) override;
@@ -262,6 +263,9 @@ class EngineConverter : public EngineConverterInterface {
 
   // Keeps the learned result while freeing the previous commit's undo state.
   void ConfirmLastCommitLearning() override;
+
+  // Tells the converter that the last commit's text was taken back.
+  void NotifyLastCommitUndone() override;
 
   // Delete candidate from user input history.
   // Try to delete the current selected candidate if |id| is not specified.
