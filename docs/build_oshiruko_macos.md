@@ -82,7 +82,9 @@ uncompressed. Do not commit it.
     stays on. The dictionary script sets it by itself.
 *   **English word list**: the script downloads SymSpell's frequency list from a
     pinned commit and checks its SHA-256. It is not committed. Without it the
-    build works.
+    build works. The package always carries its notices
+    (`licenses/english-word-list.txt`) and the verify step checks them; see
+    [the dictionaries guide](dictionaries.md#english-word-list-notices).
 *   **Dictionary script**: follows `prepare_daily_dictionary.ps1` with the same
     pinned inputs. It does not write the two provenance files
     (`merge-ut-source.json`, `dic-nico-intersection-pixiv-source.json`), which

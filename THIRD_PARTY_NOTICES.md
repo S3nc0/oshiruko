@@ -94,4 +94,4 @@ notes.
 * Source: [https://github.com/wolfgarbe/SymSpell](https://github.com/wolfgarbe/SymSpell)
 * Pinned revision, size and hash: recorded in `tools/english/prepare_word_list.sh`.
 * Used for: completion and spelling fixes in English mode. Not committed; personal use only. The spelling code in `src/english/` is Oshiruko's own and follows SymSpell's Symmetric Delete idea.
-* License note: MIT (SymSpell); word list from Google Books Ngram data (CC BY 3.0) and SCOWL (own notices). See `src/data/installer/DICTIONARY_NOTICES.md`.
+* License note: MIT (SymSpell, Copyright (c) 2018 Wolf Garbe); the word list is the intersection of Google Books Ngram data (CC BY 3.0) and SCOWL (Kevin Atkinson; permission notice plus notices of the word lists it collects). The three notices are quoted in full in `src/mac/installer/zenz_runtime/licenses/english-word-list.txt`, which the macOS package carries and its verify step checks. See also `src/data/installer/DICTIONARY_NOTICES.md`.

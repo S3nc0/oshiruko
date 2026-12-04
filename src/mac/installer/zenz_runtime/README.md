@@ -12,7 +12,7 @@ ZenzRuntime/
 ├── models/
 │   ├── zenz-v3.2-small-Q5_K_M.gguf
 │   └── smollm2-135m-Q8_0.gguf
-└── licenses/
+└── licenses/            (includes english-word-list.txt: SymSpell, Google Books Ngram, SCOWL)
 ```
 
 `mozc_zenz_scorer` is built by Bazel as one Universal Mach-O executable.

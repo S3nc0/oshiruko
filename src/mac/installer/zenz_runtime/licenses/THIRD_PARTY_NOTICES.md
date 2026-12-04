@@ -25,6 +25,15 @@ This product includes third-party software and model files.
 - License: Apache License 2.0
 - Notes: Converted to GGUF with llama.cpp v0.7.0 and quantized to Q8_0 with the same version; no other change.
 
+## English word list (optional, English mode)
+
+- Project: SymSpell, https://github.com/wolfgarbe/SymSpell (MIT License)
+- Source revision: 6b8efd7d5053b68013e0193357a79011aa648ce2
+- Included file: English/frequency_dictionary_en_82_765.txt (SHA-256 c604e1121e398ae7c7fbf777f11e0a0f2fa66eda932cb9fba1321466cf3acd7b), present only if the build included it
+- Derived from: Google Books Ngram data (CC BY 3.0) and SCOWL by Kevin Atkinson
+- Notices: licenses/english-word-list.txt (SymSpell MIT text, Ngram attribution, SCOWL Copyright file)
+- Notes: Copied without change.
+
 ## llama.cpp / ggml runtime
 
 - Project: ggml-org/llama.cpp

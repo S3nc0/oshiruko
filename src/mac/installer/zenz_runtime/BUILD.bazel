@@ -155,3 +155,9 @@ filegroup(
     srcs = ["licenses/smollm2-135m.txt"],
     visibility = ["//mac:__pkg__"],
 )
+
+filegroup(
+    name = "english_word_list_notice",
+    srcs = ["licenses/english-word-list.txt"],
+    visibility = ["//mac:__pkg__"],
+)
