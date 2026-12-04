@@ -69,10 +69,16 @@ class WordRegisterDialog : public QDialog, private Ui::WordRegisterDialog {
     INVALID_VALUE,
     EMPTY_KEY,
     EMPTY_VALUE,
-    FATAL_ERROR
+    FATAL_ERROR,
+    // Another window holds the user dictionary; nothing was saved.
+    DICTIONARY_IN_USE
   };
 
   ErrorCode SaveEntry();
+
+  // Says that the typed word is not saved because another window holds the
+  // user dictionary, and what to do.
+  QString WordNotSavedYetMessage() const;
 
   void UpdateUIStatus();
 
@@ -106,6 +112,9 @@ class WordRegisterDialog : public QDialog, private Ui::WordRegisterDialog {
   void EnableIME();
 
   bool is_available_;
+  // Whether this dialog holds the lock of the user dictionary. It lets go
+  // while the dictionary tool is launched.
+  bool locked_ = false;
   std::unique_ptr<UserDictionaryStorage> storage_;
   std::unique_ptr<client::ClientInterface> client_;
   QString window_title_;

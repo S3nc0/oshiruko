@@ -28,12 +28,12 @@
 #include <QMouseEvent>
 #include <QPoint>
 #include <QTimer>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QLocale>
 #include <QPalette>
 #include <QPixmap>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
 #include <QTableWidget>
@@ -2191,12 +2191,24 @@ TEST_F(ConfigDialogAppearanceTest, OkWithoutAChangeAddsNoFieldToTheFile) {
   minimal.set_punctuation_method(Config::COMMA_PERIOD);  // General
   minimal.set_oshiruko_theme_seed(Config::OSHIRUKO_SEED_TEAL);  // Appearance
   minimal.set_english_suggestions(false);  // English
+  // The two input switches that exclude each other. OK used to add the other
+  // one's fields, and with them the whole profile as the converter fills it.
+  Config direct_commit;
+  direct_commit.set_use_direct_commit(true);
+  Config direct_commit_keys = direct_commit;
+  direct_commit_keys.set_direct_commit_key(Config::DIRECT_COMMIT_KUTEN);
+  Config auto_conversion;
+  auto_conversion.set_use_auto_conversion(true);
+  Config auto_conversion_keys = auto_conversion;
+  auto_conversion_keys.set_auto_conversion_key(
+      Config::AUTO_CONVERSION_KUTEN);
   ConverterClientFactory converter_factory;
   client::ClientFactory::SetClientFactory(&converter_factory);
-  for (const Config& profile : {Config(), minimal}) {
+  for (const Config& profile :
+       {Config(), minimal, direct_commit, direct_commit_keys, auto_conversion,
+        auto_conversion_keys}) {
     for (const char* language : {"en", "ja"}) {
-      SCOPED_TRACE(std::to_string(FieldsOf(profile).size()) + " fields, " +
-                   language);
+      SCOPED_TRACE(profile.ShortDebugString() + ", " + language);
       ASSERT_TRUE(FileClient::Write(profile));
       config::ConfigHandler::Reload();
       Open(Config(), language);
@@ -3261,6 +3273,88 @@ TEST_F(ConfigDialogAppearanceTest, EveryVisibleTextIsInTheUiLanguage) {
       EXPECT_TRUE(problems.empty()) << window.button << ":" << Join(problems);
     }
     EXPECT_EQ(0, server_.save_count);
+  }
+}
+
+// Wrapped labels of |window| that are shorter than their text, or that run
+// into the widget below them in the same layout.
+std::vector<std::string> CutTextIn(QWidget* window) {
+  std::vector<std::string> problems;
+  for (QLabel* label : window->findChildren<QLabel*>()) {
+    if (!label->isVisibleTo(window) || !label->wordWrap() ||
+        label->text().isEmpty()) {
+      continue;
+    }
+    const std::string name =
+        label->text().left(24).toStdString() + " (" +
+        std::to_string(window->width()) + "x" +
+        std::to_string(window->height()) + ")";
+    const int needed = label->heightForWidth(label->width());
+    if (label->height() < needed) {
+      problems.push_back(name + ": " + std::to_string(label->height()) +
+                         " px for " + std::to_string(needed));
+    }
+    QWidget* parent = label->parentWidget();
+    if (parent == nullptr || parent->layout() == nullptr) {
+      continue;
+    }
+    const int index = parent->layout()->indexOf(label);
+    if (index < 0 || index + 1 >= parent->layout()->count()) {
+      continue;
+    }
+    const QWidget* next = parent->layout()->itemAt(index + 1)->widget();
+    if (next != nullptr && next->isVisibleTo(window) &&
+        next->geometry().top() < label->geometry().top() + needed) {
+      problems.push_back(name + ": runs into the widget below");
+    }
+  }
+  return problems;
+}
+
+// About the English Spelling Dictionary shows all of its text at the size it
+// opens with and when it is made smaller: the explanation ran into the line
+// below it.
+TEST_F(ConfigDialogAppearanceTest, AboutTheEnglishDictionaryShowsAllItsText) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    Open(Config(), language);
+    ShowAndSettle(dialog_.get());
+    std::vector<std::string> problems;
+    bool checked = false;
+    // The English dictionary window, then its About window.
+    QTimer::singleShot(0, [&] {
+      auto* editor = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      ASSERT_NE(nullptr, editor);
+      auto* details =
+          editor->findChild<QAbstractButton*>("englishDictionaryDetailsButton");
+      ASSERT_NE(nullptr, details);
+      QTimer::singleShot(0, [&] {
+        auto* about =
+            qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(nullptr, about);
+        ASSERT_NE(editor, about);
+        QApplication::processEvents();
+        // At the size it opens with, nothing needs scrolling.
+        for (QScrollArea* area : about->findChildren<QScrollArea*>()) {
+          EXPECT_EQ(0, area->verticalScrollBar()->maximum())
+              << about->width() << "x" << about->height();
+        }
+        for (const QSize size : {about->size(), QSize(640, 460)}) {
+          about->resize(size);
+          QApplication::processEvents();
+          for (const std::string& problem : CutTextIn(about)) {
+            problems.push_back(problem);
+          }
+        }
+        checked = true;
+        about->reject();
+      });
+      details->click();
+      editor->reject();
+    });
+    Find<QAbstractButton>("editEnglishExceptionsButton")->click();
+    EXPECT_TRUE(checked);
+    EXPECT_EQ(std::vector<std::string>(), problems);
   }
 }
 

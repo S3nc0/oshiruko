@@ -152,7 +152,12 @@ colours was changed in the dialog. The other tabs follow the same rule for
 absent fields: a field that was absent and still shows its default is not
 written, so OK on an empty profile leaves it empty. A list the dialog fills in
 for display (the default character form rules) is not written unless you
-change it.
+change it. Conversion at punctuation and direct commit exclude each other:
+with conversion at punctuation on, live conversion and direct commit are
+written as off only when they are not off already, and the key lists of both
+are left as they are (they are not read while their switch is off). So OK on
+a profile with either switch on stores nothing new; any new field would make
+the whole profile, as the converter fills it in, be written.
 
 **Tests.** `//gui/config_dialog:config_dialog_appearance_test` opens the real
 dialog on Qt's offscreen platform with a fake settings server and a temporary
@@ -233,7 +238,8 @@ page has several usage entries, the entry of the focused candidate is an inset
 rounded `secondaryContainer` card, as in the candidate list. A single entry
 has no card. Vertical writing has the same card, and the AI note box is on the
 left of the entry's description. The panel is at most 480 px high (at Large); a
-longer panel is cut at the bottom. It keeps 8 px (at Large) away from the
+longer panel shows the lines that fit, and the last one is cut with an
+ellipsis, also when one entry alone is taller than the panel. It keeps 8 px (at Large) away from the
 window, on whichever side it opens.
 
 ## The candidate list

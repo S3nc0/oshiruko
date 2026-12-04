@@ -13,6 +13,7 @@
 #include <QPushButton>
 #include <QTimer>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,6 +39,9 @@ namespace {
 
 struct FakeServer {
   bool launch_tool_result = true;
+  // Runs while the tool is launched, when the dialog has let go of the
+  // dictionary: another window can take it then.
+  std::function<void()> on_launch_tool;
   int launch_tool_count = 0;
   std::string last_tool_mode;
 };
@@ -49,6 +53,9 @@ class FakeClient : public client::ClientMock {
   bool LaunchTool(absl::string_view mode, absl::string_view) override {
     ++server_->launch_tool_count;
     server_->last_tool_mode = std::string(mode);
+    if (server_->on_launch_tool) {
+      server_->on_launch_tool();
+    }
     return server_->launch_tool_result;
   }
 
@@ -157,6 +164,103 @@ TEST_F(WordRegisterDialogTest, LaunchDictionaryToolFailureShowsWarningAndStaysOp
   ASSERT_EQ(verify_storage.dictionaries(0).entries_size(), 1);
   EXPECT_EQ(verify_storage.dictionaries(0).entries(0).key(), "しけんご");
   EXPECT_EQ(verify_storage.dictionaries(0).entries(0).value(), "試験語");
+}
+
+// The tool cannot be opened and, meanwhile, another window has taken the
+// user dictionary. The typed word stays in the open dialog, the message says
+// it is not saved yet, OK keeps it while the other window holds the
+// dictionary, and OK saves it once that window has let go.
+TEST_F(WordRegisterDialogTest, WordIsKeptWhenTheDictionaryCannotBeTakenBack) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "word_register_dialog"});
+    UserDictionaryStorage other_window;
+    server_.launch_tool_result = false;
+    server_.on_launch_tool = [&] { ASSERT_TRUE(other_window.Lock()); };
+    auto dialog_owner = std::make_unique<WordRegisterDialog>();
+    WordRegisterDialog& dialog = *dialog_owner;
+    ASSERT_TRUE(dialog.IsAvailable());
+    dialog.show();
+    QCoreApplication::processEvents();
+
+    auto* word = dialog.findChild<QLineEdit*>("WordlineEdit");
+    auto* reading = dialog.findChild<QLineEdit*>("ReadinglineEdit");
+    auto* launch_btn =
+        dialog.findChild<QPushButton*>("LaunchDictionaryToolpushButton");
+    auto* buttons =
+        dialog.findChild<QDialogButtonBox*>("WordRegisterDialogbuttonBox");
+    ASSERT_NE(word, nullptr);
+    ASSERT_NE(reading, nullptr);
+    ASSERT_NE(launch_btn, nullptr);
+    ASSERT_NE(buttons, nullptr);
+    word->setText(QStringLiteral("仮登録語"));
+    reading->setText(QStringLiteral("かりとうろくご"));
+
+    // Answers the next message box and keeps its text.
+    QStringList messages;
+    const auto answer_next_message = [&] {
+      QTimer::singleShot(0, [&] {
+        if (auto* box =
+                qobject_cast<QMessageBox*>(qApp->activeModalWidget())) {
+          messages << box->text();
+          box->accept();
+        }
+      });
+    };
+    const QString not_saved = ui.japanese()
+                                  ? QStringLiteral("単語はまだ登録されていません")
+                                  : QStringLiteral("The word is not saved yet");
+
+    answer_next_message();
+    launch_btn->click();
+    QCoreApplication::processEvents();
+    ASSERT_EQ(1, messages.size());
+    EXPECT_TRUE(messages[0].contains(not_saved)) << messages[0].toStdString();
+    EXPECT_TRUE(dialog.isVisible());
+    EXPECT_EQ(QStringLiteral("仮登録語"), word->text());
+    EXPECT_EQ(QStringLiteral("かりとうろくご"), reading->text());
+
+    // OK while the other window still holds the dictionary.
+    answer_next_message();
+    buttons->button(QDialogButtonBox::Ok)->click();
+    QCoreApplication::processEvents();
+    ASSERT_EQ(2, messages.size());
+    EXPECT_TRUE(messages[1].contains(not_saved)) << messages[1].toStdString();
+    EXPECT_TRUE(dialog.isVisible());
+    EXPECT_EQ(QStringLiteral("仮登録語"), word->text());
+    {
+      // Nothing on disk yet, or the file without the word.
+      UserDictionaryStorage on_disk;
+      on_disk.Load().IgnoreError();
+      for (const auto& dictionary : on_disk.GetProto().dictionaries()) {
+        EXPECT_EQ(0, dictionary.entries_size());
+      }
+    }
+
+    // The other window lets go: OK saves the word and closes the dialog.
+    ASSERT_TRUE(other_window.UnLock());
+    answer_next_message();
+    buttons->button(QDialogButtonBox::Ok)->click();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(2, messages.size()) << messages.last().toStdString();
+    EXPECT_FALSE(dialog.isVisible());
+    UserDictionaryStorage on_disk;
+    ASSERT_TRUE(on_disk.Load().ok());
+    ASSERT_GE(on_disk.dictionaries_size(), 1);
+    ASSERT_EQ(1, on_disk.dictionaries(0).entries_size());
+    EXPECT_EQ("かりとうろくご", on_disk.dictionaries(0).entries(0).key());
+    EXPECT_EQ("仮登録語", on_disk.dictionaries(0).entries(0).value());
+
+    // The next language starts from an empty dictionary again (the dialog
+    // holds the dictionary until it goes).
+    dialog_owner.reset();
+    UserDictionaryStorage cleanup;
+    ASSERT_TRUE(cleanup.Load().ok());
+    ASSERT_TRUE(cleanup.Lock());
+    cleanup.GetProto().mutable_dictionaries(0)->clear_entries();
+    ASSERT_TRUE(cleanup.Save().ok());
+    server_.on_launch_tool = nullptr;
+  }
 }
 
 TEST_F(WordRegisterDialogTest, LaunchDictionaryToolSuccessClosesDialog) {
