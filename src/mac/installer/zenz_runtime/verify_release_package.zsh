@@ -290,6 +290,7 @@ required_payload=(
   "$license_dir/THIRD_PARTY_NOTICES.md"
   "$license_dir/zenz-v3.2-small-gguf.txt"
   "$license_dir/smollm2-135m.txt"
+  "$license_dir/english-word-list.txt"
 )
 
 for payload_file in "${required_payload[@]}"; do
@@ -427,7 +428,8 @@ for license_name in \
   llama.cpp-MIT.txt \
   THIRD_PARTY_NOTICES.md \
   zenz-v3.2-small-gguf.txt \
-  smollm2-135m.txt; do
+  smollm2-135m.txt \
+  english-word-list.txt; do
 
   source_license="$script_dir/licenses/$license_name"
   payload_license="$license_dir/$license_name"
@@ -435,6 +437,24 @@ for license_name in \
   [[ "$(sha256_file "$source_license")" == "$(sha256_file "$payload_license")" ]] ||
     die "License/notice identity mismatch: $license_name"
 done
+
+# The English word list's notices must be complete: SymSpell's MIT text, the
+# Google Books Ngram CC BY 3.0 attribution and SCOWL's own Copyright file.
+english_notice="$license_dir/english-word-list.txt"
+for notice_phrase in \
+  "MIT License" \
+  "Copyright (c) 2018 Wolf Garbe" \
+  "https://creativecommons.org/licenses/by/3.0/" \
+  "----- begin scowl/Copyright -----" \
+  "The collective work is Copyright 2000-2016 by Kevin Atkinson" \
+  "Copyright (c) J Ross Beresford 1993-1999" \
+  "Copyright 1993, Geoff Kuenning" \
+  "WordNet 1.6 Copyright 1997 by Princeton University" \
+  "----- end scowl/Copyright -----"; do
+  /usr/bin/grep -q -F -- "$notice_phrase" "$english_notice" ||
+    die "English word list notice incomplete: missing \"$notice_phrase\""
+done
+echo "English word list notices = COMPLETE"
 
 for dictionary_notice in DICTIONARY_NOTICES.md SudachiDict-LEGAL.txt; do
   source_notice="$src_root/data/installer/$dictionary_notice"

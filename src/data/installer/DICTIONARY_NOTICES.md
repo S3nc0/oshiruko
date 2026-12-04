@@ -157,13 +157,16 @@ must not be redistributed.
 Present as `Contents/Resources/English/` only if the build included it.
 
 - File: `frequency_dictionary_en_82_765.txt` from SymSpell
-  (https://github.com/wolfgarbe/SymSpell), MIT License, Copyright (c) Wolf Garbe.
+  (https://github.com/wolfgarbe/SymSpell), MIT License, Copyright (c) 2018 Wolf Garbe.
 - According to SymSpell's `README.md` the list is the intersection of Google
   Books Ngram data (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/) and
   SCOWL, Spell Checker Oriented Word Lists, by Kevin Atkinson
   (http://wordlist.aspell.net/), under SCOWL's own copyright notices.
-- SCOWL's full notices are not reproduced here. Add them before any
-  redistribution of a build with this list.
+- SymSpell's MIT text, the CC BY 3.0 attribution and SCOWL's own copyright
+  file (all of its notices, quoted exactly from `scowl/Copyright` at tag
+  `rel-2017.08.24` of https://github.com/en-wl/wordlist) are in
+  `Contents/Resources/ZenzRuntime/licenses/english-word-list.txt`. SymSpell does
+  not name the SCOWL version it used; see that file.
 
 ## Redistribution and other dependencies
 

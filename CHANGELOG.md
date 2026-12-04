@@ -8,6 +8,7 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 
 ### Changed
 
+- 2026-12-04: Put the full notices for the English word list into the macOS package (`licenses/english-word-list.txt`): SymSpell's MIT text, the Google Books Ngram CC BY 3.0 attribution and SCOWL's whole `Copyright` file, quoted exactly from the official repository. The package verify step now checks that the file is there, identical to the source and complete. See [the dictionaries guide](docs/dictionaries.md#english-word-list-notices) ([#16](https://github.com/S3nc0/oshiruko/pull/16)).
 - 2026-12-04: Add the candidate window look to the Appearance page of the settings: theme, five base colours, corner radius, opacity, switches for the usage panel and the AI label, and a live preview. Settings apply without a restart, and settings you did not touch are kept. The Japanese label for opacity is now 不透明度. See [the appearance guide](docs/oshiruko_appearance.md) ([#10](https://github.com/S3nc0/oshiruko/pull/10)).
 - 2026-12-03: Rewrite the Japanese README from the English one ([#6](https://github.com/S3nc0/oshiruko/pull/6)).
 - 2026-12-03: Draw the candidate window, usage panel and status indicator in a Material 3 scheme, light and dark, with a green default. The new settings have no settings page yet; see [the appearance guide](docs/oshiruko_appearance.md) ([#5](https://github.com/S3nc0/oshiruko/pull/5)).

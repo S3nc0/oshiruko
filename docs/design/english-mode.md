@@ -248,7 +248,10 @@ tables together take 14.0 MB instead of 26 MB. Details the table left open:
   copies it to the app's `Resources`. Without the file the build still works and
   English mode shows no rows. The loader must strip the UTF-8 BOM, or "the" is lost.
   The file has a few faults ("you'v"; "don't" has a flat count of 300,000), so
-  contractions need a small ranking fix.
+  contractions need a small ranking fix. The notices for the list (SymSpell MIT,
+  Google Books Ngram CC BY 3.0, SCOWL `Copyright`) are in the package's
+  `licenses/english-word-list.txt` and checked by the package verify step; see
+  `docs/dictionaries.md`.
 - **Personal words**: the app cannot depend on a development folder. It reads
   `english-personal.txt` in the profile folder (`~/Library/Application Support/Mozc/`),
   again when the file's date changes, checked when English mode starts.

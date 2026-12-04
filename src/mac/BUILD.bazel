@@ -106,6 +106,7 @@ mozc_macos_application(
             "//mac/installer/zenz_runtime:build_contract": "Resources/ZenzRuntime",
             "//mac/installer/zenz_runtime:english_model": "Resources/ZenzRuntime",
             "//mac/installer/zenz_runtime:english_model_notice": "Resources/ZenzRuntime",
+            "//mac/installer/zenz_runtime:english_word_list_notice": "Resources/ZenzRuntime",
             "//mac/installer/zenz_runtime:llama_cpp_license": "Resources/ZenzRuntime",
             "//mac/installer/zenz_runtime:llama_server": "Resources/ZenzRuntime",
             "//mac/installer/zenz_runtime:model": "Resources/ZenzRuntime",
