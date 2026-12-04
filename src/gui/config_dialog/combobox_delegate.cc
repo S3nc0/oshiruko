@@ -41,11 +41,16 @@ QWidget *ComboBoxDelegate::createEditor(QWidget *parent,
                                         const QStyleOptionViewItem &option,
                                         const QModelIndex &index) const {
   QComboBox *editor = new QComboBox(parent);
-  connect(editor, SIGNAL(currentIndexChanged(const QString &)), this,
-          SLOT(CommitAndCloseEditor(const QString &)));
   for (int i = 0; i < item_list_.size(); ++i) {
     editor->addItem(item_list_.at(i));
   }
+  // Commit when the user picks an entry. QComboBox::activated is emitted only
+  // for a choice of the user, not when setEditorData() selects the current
+  // value, so the editor does not close as soon as it is opened. (The signal
+  // that was connected here before, currentIndexChanged(const QString &), no
+  // longer exists in Qt 6.)
+  connect(editor, &QComboBox::activated, this,
+          &ComboBoxDelegate::CommitAndCloseEditor);
   return editor;
 }
 
@@ -81,8 +86,11 @@ void ComboBoxDelegate::updateEditorGeometry(QWidget *editor,
   editor->setGeometry(option.rect);
 }
 
-void ComboBoxDelegate::CommitAndCloseEditor(const QString &) {
+void ComboBoxDelegate::CommitAndCloseEditor() {
   QComboBox *editor = qobject_cast<QComboBox *>(sender());
+  if (editor == nullptr) {
+    return;
+  }
   emit commitData(editor);
   emit closeEditor(editor);
 }

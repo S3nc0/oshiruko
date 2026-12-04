@@ -58,7 +58,7 @@ class ComboBoxDelegate : public QItemDelegate {
                             const QModelIndex &index) const override;
 
  private slots:
-  void CommitAndCloseEditor(const QString &str);
+  void CommitAndCloseEditor();
 
  private:
   QStringList item_list_;

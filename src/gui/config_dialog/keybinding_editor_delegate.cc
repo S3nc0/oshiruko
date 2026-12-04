@@ -29,9 +29,9 @@
 
 #include "gui/config_dialog/keybinding_editor_delegate.h"
 
+#include <QPointer>
 #include <QPushButton>
 #include <QtGui>
-#include <memory>
 
 #include "absl/log/check.h"
 #include "gui/config_dialog/keybinding_editor.h"
@@ -39,20 +39,40 @@
 namespace mozc {
 namespace gui {
 
+// The button that opens the key dialog inside the table cell. The dialog is a
+// child of the button, so Qt's parent-child tree is its only owner: it goes
+// away with the button, and a QPointer reads null if something else deletes
+// it first.
 class KeyBindingEditorTriggerButton : public QPushButton {
  public:
   explicit KeyBindingEditorTriggerButton(QWidget *parent)
-      : QPushButton(parent), editor_(new KeyBindingEditor(parent, this)) {
+      : QPushButton(parent), editor_(new KeyBindingEditor(this, this)) {
     editor_->setModal(true);  // create a modal dialog
-    setFocusProxy(editor_.get());
-    connect(this, SIGNAL(clicked()), editor_.get(), SLOT(show()));
+    setFocusProxy(editor_.data());
+    connect(this, SIGNAL(clicked()), editor_.data(), SLOT(show()));
   }
 
-  KeyBindingEditor *mutable_editor() { return editor_.get(); }
+  // Null when the dialog has been deleted.
+  KeyBindingEditor *mutable_editor() { return editor_.data(); }
 
  private:
-  std::unique_ptr<KeyBindingEditor> editor_;
+  QPointer<KeyBindingEditor> editor_;
 };
+
+namespace {
+
+// The button of the key dialog that sent the signal, or null when the slot
+// was not called by a key dialog that still belongs to a button.
+KeyBindingEditorTriggerButton *TriggerButtonOfSender(QObject *sender) {
+  KeyBindingEditor *editor = qobject_cast<KeyBindingEditor *>(sender);
+  if (editor == nullptr) {
+    return nullptr;
+  }
+  return static_cast<KeyBindingEditorTriggerButton *>(
+      editor->mutable_trigger_parent());
+}
+
+}  // namespace
 
 KeyBindingEditorDelegate::KeyBindingEditorDelegate(QObject *parent)
     : QItemDelegate(parent) {}
@@ -63,10 +83,10 @@ QWidget *KeyBindingEditorDelegate::createEditor(
   KeyBindingEditorTriggerButton *button =
       new KeyBindingEditorTriggerButton(parent);
   CHECK(button);
-  connect(button->mutable_editor(), SIGNAL(accepted()), this,
-          SLOT(CommitAndCloseEditor()));
-  connect(button->mutable_editor(), SIGNAL(rejected()), this,
-          SLOT(CloseEditor()));
+  KeyBindingEditor *editor = button->mutable_editor();
+  CHECK(editor);
+  connect(editor, SIGNAL(accepted()), this, SLOT(CommitAndCloseEditor()));
+  connect(editor, SIGNAL(rejected()), this, SLOT(CloseEditor()));
   return button;
 }
 
@@ -79,7 +99,9 @@ void KeyBindingEditorDelegate::setEditorData(QWidget *editor,
     return;
   }
   button->setText(str);
-  button->mutable_editor()->SetBinding(str);
+  if (KeyBindingEditor *key_editor = button->mutable_editor()) {
+    key_editor->SetBinding(str);
+  }
 }
 
 void KeyBindingEditorDelegate::setModelData(QWidget *editor,
@@ -90,7 +112,11 @@ void KeyBindingEditorDelegate::setModelData(QWidget *editor,
   if (model == nullptr || button == nullptr) {
     return;
   }
-  model->setData(index, button->mutable_editor()->GetBinding(), Qt::EditRole);
+  KeyBindingEditor *key_editor = button->mutable_editor();
+  if (key_editor == nullptr) {
+    return;
+  }
+  model->setData(index, key_editor->GetBinding(), Qt::EditRole);
 }
 
 void KeyBindingEditorDelegate::updateEditorGeometry(
@@ -103,10 +129,7 @@ void KeyBindingEditorDelegate::updateEditorGeometry(
 }
 
 void KeyBindingEditorDelegate::CommitAndCloseEditor() {
-  KeyBindingEditor *editor = qobject_cast<KeyBindingEditor *>(sender());
-  KeyBindingEditorTriggerButton *button =
-      static_cast<KeyBindingEditorTriggerButton *>(
-          editor->mutable_trigger_parent());
+  KeyBindingEditorTriggerButton *button = TriggerButtonOfSender(sender());
   if (button == nullptr) {
     return;
   }
@@ -115,10 +138,7 @@ void KeyBindingEditorDelegate::CommitAndCloseEditor() {
 }
 
 void KeyBindingEditorDelegate::CloseEditor() {
-  KeyBindingEditor *editor = qobject_cast<KeyBindingEditor *>(sender());
-  KeyBindingEditorTriggerButton *button =
-      static_cast<KeyBindingEditorTriggerButton *>(
-          editor->mutable_trigger_parent());
+  KeyBindingEditorTriggerButton *button = TriggerButtonOfSender(sender());
   if (button == nullptr) {
     return;
   }
