@@ -498,13 +498,15 @@ back; any other key, a word or a commit starts again; at most 64). When "=" foll
 complete expression with an operator between two operands, "=" still goes to the app,
 and a list without a typed word opens with the result, as the Japanese calculator
 (`rewriter/calculator`) writes it ("36", "1.25"). Both modes print an exact integer in
-full up to 2^53 ("123456789*10=" gives 1234567890, "10^15+1=" gives 1000000000000001)
+full below 2^53 ("123456789*10=" gives 1234567890, "10^15+1=" gives 1000000000000001)
 and other results with up to 15 significant digits, without the floating-point noise
 the steps add ("0.1+0.2=" gives 0.3, "7472.4-7465.6=" gives 6.8) and never with fewer
 than 8; only results of 10^15 or more, or under 10^-6, use an exponent ("2^64=" gives
-1.84467440737096e+19). Before, every result was rounded to 8 digits (`%.8g`). It is the next-word list without the
-AI label (`NextWord::ai` false, generation `EnglishHandler::kCalculationGeneration` = 0,
-which the next-word service never hands out): Tab or ↓ enters it, Enter, a number or a
+1.84467440737096e+19). When the error estimate itself overflows
+("exp(10^20-10^20+709)="), the result gets 8 digits. Before, every result was rounded
+to 8 digits (`%.8g`). It is the next-word list without the AI label (`NextWord::ai`
+false, generation `EnglishHandler::kCalculationGeneration` = 0, which the next-word
+service never hands out): Tab or ↓ enters it, Enter, a number or a
 click inserts the result after the "=", every other key closes it and works as without
 it, and an unused list closes after 5 s. The Mac side treats it like a next-word list:
 a click elsewhere, leaving the app, a mode change and Secure Event Input close it.

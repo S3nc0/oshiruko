@@ -71,10 +71,32 @@ class WordRegisterDialog : public QDialog, private Ui::WordRegisterDialog {
     EMPTY_VALUE,
     FATAL_ERROR,
     // Another window holds the user dictionary; nothing was saved.
-    DICTIONARY_IN_USE
+    DICTIONARY_IN_USE,
+    // The user dictionary could not be read again after it was taken back;
+    // nothing was saved, so the file is left as it is.
+    DICTIONARY_UNREADABLE,
+    // The chosen dictionary was deleted or renamed in another window, or none
+    // is chosen; nothing was saved.
+    DICTIONARY_GONE,
+    // Saved, but the file is over the size warning limit (256 MB).
+    SAVED_BUT_TOO_BIG
   };
 
   ErrorCode SaveEntry();
+
+  // Reads the user dictionary again after taking it back, refills the
+  // Dictionary list and selects the chosen dictionary by name. Returns
+  // SAVE_SUCCESS, DICTIONARY_UNREADABLE (the dictionary is let go again, so
+  // nothing can save over the file) or DICTIONARY_GONE (no dictionary is
+  // selected, which turns OK off until one is chosen, and gone_dictionary_
+  // holds the old name).
+  ErrorCode ReloadDictionaries();
+
+  // The message for DICTIONARY_UNREADABLE or DICTIONARY_GONE.
+  QString ReloadProblemMessage(ErrorCode code) const;
+
+  // The message for SAVED_BUT_TOO_BIG.
+  QString TooBigMessage() const;
 
   // Says that the typed word is not saved because another window holds the
   // user dictionary, and what to do.
@@ -115,6 +137,14 @@ class WordRegisterDialog : public QDialog, private Ui::WordRegisterDialog {
   // Whether this dialog holds the lock of the user dictionary. It lets go
   // while the dictionary tool is launched.
   bool locked_ = false;
+  // Whether the dictionary was let go since it was last read: it must be read
+  // again before the word is added, since another window may have changed it.
+  bool needs_reload_ = false;
+  // The chosen dictionary that a reload did not find.
+  QString gone_dictionary_;
+  // Whether the dictionary list holds only a dictionary made up because the
+  // file could not be read when the dialog opened.
+  bool placeholder_dictionary_ = false;
   std::unique_ptr<UserDictionaryStorage> storage_;
   std::unique_ptr<client::ClientInterface> client_;
   QString window_title_;

@@ -116,16 +116,26 @@ and with history learning on.
   whole command. Then by type: every printed value must be a literal, a
   constant, a size, id, count or enum name, or a variable declared in the file
   or its header with a number, bool or reviewed type. A value of a string type
-  (`std::string`, `string_view`, `char`, `NSString`, `QString` and others) fails
-  whatever it is called, and so does a value whose type the check cannot see
-  (an undeclared name, `auto`, a class, a call or a member). File paths, IPC
-  names, version numbers and the app's bundle id may be printed; any other
-  value needs an entry with its reason in `ALLOWED_OPERANDS`, which lists each
-  value read and found to hold no typed text. The check reads declarations with
+  (`std::string`, `string_view`, `char`, `NSString`, `QString`, `uint8_t` or a
+  pointer to it, and others) fails whatever it is called, and
+  so does a value whose type the check cannot see (an undeclared name, `auto`,
+  a class, a call or a member). `*p` counts as
+  the type `p` points to, and in `NSLog` and `os_log` an object pointer or
+  `id` is never a number, because `%@` prints its description (a string
+  pointer there is a string, held to the path rule below). File paths, IPC
+  names, version numbers and the app's bundle id may be printed, checked after
+  the type and only by whole words: `path`, `user_profile_dir` and `lock_name`
+  pass, `profile`, `zenz_profile` and `email_address` do not. Any other value
+  needs an entry with its reason in `ALLOWED_OPERANDS`, which lists each value
+  read and found to hold no typed text. The check reads declarations with
   patterns, not a compiler, so it is strict but not a proof. Its statement
   allow-list (`ALLOWED`) holds only lines that cannot run in the app: build
   tools that run while the package is built, and developer and test tools that
   are not in it. It runs in `tools/run_regression.sh`, also with `--quick`.
+- `CHECK`, `CHECK_EQ` and the other `CHECK_xx` forms, `CHECK_OK` and `QCHECK`
+  are not scanned. When they fail they print their operands and any streamed
+  text into the crash log, in release builds too (`DCHECK` forms only in debug
+  builds), so typed text must never be an operand or be streamed into them.
 - Qt messages of the settings and dictionary windows are logged as their kind,
   size and source location only, since Qt can quote text from a window. A
   failed IPC send logs the bytes left, not the message.

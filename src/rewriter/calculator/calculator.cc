@@ -154,12 +154,22 @@ std::string FormatResult(const Num& result, const bool exact_integer) {
   }
   const double magnitude = std::fabs(value);
   int digits = kMaxSignificantDigits;
-  if (result.error > 0.0) {
+  if (!std::isfinite(result.error)) {
+    // The estimate overflowed (exp of an inexact huge argument, for example):
+    // nothing is known about the digits, so print upstream's 8.
+    digits = kMinSignificantDigits;
+  } else if (result.error > 0.0) {
     // Only the digits above the rounding error, but never fewer than the 8
     // that upstream printed: 7472.4-7465.6 gives 6.8, not 6.79999999999927.
-    digits = std::clamp(
-        static_cast<int>(std::floor(std::log10(magnitude / result.error))),
-        kMinSignificantDigits, kMaxSignificantDigits);
+    // Clamped as a double, because log10 can give +-inf (a tiny error or a
+    // tiny result) and casting that to int is undefined.
+    const double above =
+        std::floor(std::log10(magnitude / result.error));
+    if (!(above > kMinSignificantDigits)) {  // Also NaN and -inf.
+      digits = kMinSignificantDigits;
+    } else if (above < kMaxSignificantDigits) {
+      digits = static_cast<int>(above);
+    }
   }
   if (magnitude < 1e-6 || magnitude >= 1e15) {
     return absl::StrFormat("%.*g", digits, value);

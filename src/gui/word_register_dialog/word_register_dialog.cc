@@ -128,8 +128,12 @@ WordRegisterDialog::WordRegisterDialog()
 
   client_->set_timeout(kSessionTimeout);
 
-  if (!storage_->Load().ok()) {
-    LOG(WARNING) << "UserDictionaryStorage::Load() failed";
+  if (const absl::Status loaded = storage_->Load(); !loaded.ok()) {
+    LOG(WARNING) << "UserDictionaryStorage::Load() failed: " << loaded;
+    // Damaged or unreadable, not just missing (first use): what is in memory
+    // may be only part of the file, or nothing. Never save it over the file:
+    // OK reads the file again first and keeps the word if that fails too.
+    needs_reload_ = !absl::IsNotFound(loaded);
   }
 
   if (!storage_->Lock()) {
@@ -163,6 +167,8 @@ WordRegisterDialog::WordRegisterDialog()
       is_available_ = false;
       return;
     }
+    // Shown only while the file cannot be read; it is not on disk.
+    placeholder_dictionary_ = needs_reload_;
   }
 
   // Load Dictionary List
@@ -183,6 +189,10 @@ WordRegisterDialog::WordRegisterDialog()
           SLOT(Clicked(QAbstractButton*)));
   connect(LaunchDictionaryToolpushButton, SIGNAL(clicked()), this,
           SLOT(LaunchDictionaryTool()));
+  // OK needs a chosen dictionary (none is chosen after the chosen one was
+  // deleted in another window).
+  connect(DictionarycomboBox, &QComboBox::currentIndexChanged, this,
+          [this] { UpdateUIStatus(); });
 
   if (!WordlineEdit->text().isEmpty()) {
     ReadinglineEdit->setFocus(Qt::OtherFocusReason);
@@ -215,8 +225,9 @@ void WordRegisterDialog::CompleteReading() {
 }
 
 void WordRegisterDialog::UpdateUIStatus() {
-  const bool enabled =
-      !ReadinglineEdit->text().isEmpty() && !WordlineEdit->text().isEmpty();
+  const bool enabled = !ReadinglineEdit->text().isEmpty() &&
+                       !WordlineEdit->text().isEmpty() &&
+                       DictionarycomboBox->currentIndex() >= 0;
 
   QAbstractButton* button =
       WordRegisterDialogbuttonBox->button(QDialogButtonBox::Ok);
@@ -227,8 +238,9 @@ void WordRegisterDialog::UpdateUIStatus() {
 
 void WordRegisterDialog::Clicked(QAbstractButton* button) {
   switch (WordRegisterDialogbuttonBox->buttonRole(button)) {
-    case QDialogButtonBox::AcceptRole:
-      switch (SaveEntry()) {
+    case QDialogButtonBox::AcceptRole: {
+      const ErrorCode result = SaveEntry();
+      switch (result) {
         case EMPTY_KEY:
         case EMPTY_VALUE:
           LOG(FATAL) << "key/value is empty. This case will never occur.";
@@ -246,13 +258,23 @@ void WordRegisterDialog::Clicked(QAbstractButton* button) {
                                tr("Unexpected error occurs."));
           break;
         case SAVE_FAILURE:
+          // Keep the dialog and the typed word: OK can be pressed again.
           QMessageBox::warning(this, window_title_,
                                tr("Failed to update user dictionary."));
-          break;
+          return;
         case DICTIONARY_IN_USE:
           // Keep the dialog and the typed word: OK can be pressed again.
           QMessageBox::warning(this, window_title_, WordNotSavedYetMessage());
           return;
+        case DICTIONARY_UNREADABLE:
+        case DICTIONARY_GONE:
+          QMessageBox::warning(this, window_title_,
+                               ReloadProblemMessage(result));
+          return;
+        case SAVED_BUT_TOO_BIG:
+          // The word is saved; say that the file is getting too big.
+          QMessageBox::warning(this, window_title_, TooBigMessage());
+          break;
         case SAVE_SUCCESS:
           break;
         default:
@@ -260,6 +282,7 @@ void WordRegisterDialog::Clicked(QAbstractButton* button) {
       }
       QDialog::accept();
       break;
+    }
     default:
       QDialog::reject();
       break;
@@ -296,13 +319,20 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
       return DICTIONARY_IN_USE;
     }
     locked_ = true;
-    if (!storage_->Load().ok()) {
-      LOG(WARNING) << "UserDictionaryStorage::Load() failed";
+  }
+  if (needs_reload_) {
+    if (const ErrorCode reloaded = ReloadDictionaries();
+        reloaded != SAVE_SUCCESS) {
+      return reloaded;
     }
   }
 
   const int index = DictionarycomboBox->currentIndex();
-  if (index < 0 || index >= storage_->dictionaries_size()) {
+  if (index < 0) {
+    // None chosen since the chosen one was deleted: ask again.
+    return DICTIONARY_GONE;
+  }
+  if (index >= storage_->dictionaries_size()) {
     LOG(ERROR) << "index is out of range";
     return FATAL_ERROR;
   }
@@ -321,30 +351,106 @@ WordRegisterDialog::ErrorCode WordRegisterDialog::SaveEntry() {
   entry->set_value(value);
   entry->set_pos(pos);
 
-  if (absl::Status s = storage_->Save(); !s.ok()) {
+  ErrorCode saved = SAVE_SUCCESS;
+  if (absl::Status s = storage_->Save(); absl::IsResourceExhausted(s)) {
+    // Save() returns this only after the file was written and renamed into
+    // place: the word is saved, but the file is over the size warning limit.
+    LOG(WARNING) << "Saved, but the dictionary is large: " << s;
+    saved = SAVED_BUT_TOO_BIG;
+  } else if (!s.ok()) {
     LOG(ERROR) << "Cannot save dictionary: " << s;
+    // The dialog stays open; a second OK must not add the word twice.
+    dic->mutable_entries()->RemoveLast();
     return SAVE_FAILURE;
   }
 
   if (!client_->PingServer()) {
     LOG(WARNING) << "Server is not running. Do nothing";
-    return SAVE_SUCCESS;
+    return saved;
   }
 
 #ifndef __APPLE__
   // Update server version if need be.
   if (!client_->CheckVersionOrRestartServer()) {
     LOG(ERROR) << "CheckVersionOrRestartServer failed";
-    return SAVE_SUCCESS;
+    return saved;
   }
 #endif  // __APPLE__
 
   if (!client_->Reload()) {
     LOG(ERROR) << "Reload command failed";
-    return SAVE_SUCCESS;
+    return saved;
   }
 
+  return saved;
+}
+
+WordRegisterDialog::ErrorCode WordRegisterDialog::ReloadDictionaries() {
+  const QString chosen = DictionarycomboBox->currentText();
+  // A missing file is not an error: nothing on disk can be lost, and what is
+  // in memory (a new empty dictionary) is kept.
+  if (absl::Status s = storage_->Load(); !s.ok() && !absl::IsNotFound(s)) {
+    LOG(WARNING) << "UserDictionaryStorage::Load() failed: " << s;
+    // What is in memory may be only part of the file: never save it over the
+    // file. Let go, so the dictionary tool can open it; the next OK takes it
+    // and reads it again.
+    storage_->UnLock();
+    locked_ = false;
+    return DICTIONARY_UNREADABLE;
+  }
+  needs_reload_ = false;
+  if (storage_->dictionaries_size() == 0) {
+    // Another window deleted every dictionary: as when the dialog opens.
+    const QString name = tr("User Dictionary 1");
+    if (!storage_->CreateDictionary(name.toStdString()).ok()) {
+      LOG(ERROR) << "Failed to create a new dictionary.";
+      needs_reload_ = true;
+      return DICTIONARY_UNREADABLE;
+    }
+  }
+  {
+    const QSignalBlocker blocker(DictionarycomboBox);
+    DictionarycomboBox->clear();
+    for (const auto& dictionary : storage_->GetProto().dictionaries()) {
+      DictionarycomboBox->addItem(QString::fromUtf8(dictionary.name().c_str()));
+    }
+  }
+  const int index = DictionarycomboBox->findText(
+      chosen, Qt::MatchExactly | Qt::MatchCaseSensitive);
+  // None is chosen if the chosen one is gone: OK stays off until one is.
+  DictionarycomboBox->setCurrentIndex(index);
+  UpdateUIStatus();
+  if (index < 0) {
+    // The placeholder shown while the file could not be read was never a
+    // dictionary of the file: no name to report.
+    gone_dictionary_ = placeholder_dictionary_ ? QString() : chosen;
+    placeholder_dictionary_ = false;
+    return DICTIONARY_GONE;
+  }
+  placeholder_dictionary_ = false;
   return SAVE_SUCCESS;
+}
+
+QString WordRegisterDialog::ReloadProblemMessage(const ErrorCode code) const {
+  if (code == DICTIONARY_GONE && gone_dictionary_.isEmpty()) {
+    return tr("The user dictionary can be read again. The word is not saved "
+              "yet: choose a dictionary, then press OK again.");
+  }
+  if (code == DICTIONARY_GONE) {
+    return tr("The dictionary \"%1\" was deleted or renamed in another "
+              "window. The word is not saved yet: choose a dictionary, then "
+              "press OK again.")
+        .arg(gone_dictionary_);
+  }
+  return tr("The user dictionary could not be read, so the word is not saved "
+            "yet and the file is left as it is. Check the dictionary with "
+            "\"Edit user dictionary\", then press OK again.");
+}
+
+QString WordRegisterDialog::TooBigMessage() const {
+  return tr("The word is saved, but the user dictionary is now larger than "
+            "256 MB. Remove words you no longer need with \"Edit user "
+            "dictionary\".");
 }
 
 QString WordRegisterDialog::WordNotSavedYetMessage() const {
@@ -355,18 +461,19 @@ QString WordRegisterDialog::WordNotSavedYetMessage() const {
 void WordRegisterDialog::LaunchDictionaryTool() {
   storage_->UnLock();
   locked_ = false;
+  needs_reload_ = true;
   if (!client_->LaunchTool("dictionary_tool", "")) {
     LOG(ERROR) << "Failed to launch dictionary_tool";
     // Take the dictionary back, with what another window may have saved
-    // while it was let go. If another window holds it now, the dialog stays
-    // open with the typed word and OK takes the dictionary then.
+    // while it was let go. If another window holds it now, or the file cannot
+    // be read, the dialog stays open with the typed word and OK tries again.
+    QString message = tr("Could not open \"Edit user dictionary\".");
     locked_ = storage_->Lock();
-    if (locked_ && !storage_->Load().ok()) {
-      LOG(WARNING) << "UserDictionaryStorage::Load() failed";
-    }
-    QString message = tr("Could not open the user dictionary tool.");
     if (!locked_) {
       message += QStringLiteral("\n") + WordNotSavedYetMessage();
+    } else if (const ErrorCode reloaded = ReloadDictionaries();
+               reloaded != SAVE_SUCCESS) {
+      message += QStringLiteral("\n") + ReloadProblemMessage(reloaded);
     }
     QMessageBox::warning(this, window_title_, message);
     return;

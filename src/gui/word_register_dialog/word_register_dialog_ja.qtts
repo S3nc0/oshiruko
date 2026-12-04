@@ -73,13 +73,33 @@
     </message>
     <message>
         <location filename="word_register_dialog.cc" line="0"/>
-        <source>Could not open the user dictionary tool.</source>
-        <translation>辞書ツールを起動できませんでした。</translation>
+        <source>Could not open &quot;Edit user dictionary&quot;.</source>
+        <translation>「ユーザー辞書の編集」を開けませんでした。</translation>
     </message>
     <message>
         <location filename="word_register_dialog.cc" line="0"/>
         <source>Another window is using the user dictionary. The word is not saved yet: close that window, then press OK again.</source>
         <translation>別のウィンドウがユーザー辞書を使っています。単語はまだ登録されていません。そのウィンドウを閉じてから、もう一度 OK を押してください。</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The dictionary &quot;%1&quot; was deleted or renamed in another window. The word is not saved yet: choose a dictionary, then press OK again.</source>
+        <translation>辞書「%1」は別のウィンドウで削除されたか、名前が変わりました。単語はまだ登録されていません。辞書を選んでから、もう一度 OK を押してください。</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary could not be read, so the word is not saved yet and the file is left as it is. Check the dictionary with &quot;Edit user dictionary&quot;, then press OK again.</source>
+        <translation>ユーザー辞書を読み込めなかったため、ファイルは変えずに、単語はまだ登録していません。「ユーザー辞書の編集」で辞書を確認してから、もう一度 OK を押してください。</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The word is saved, but the user dictionary is now larger than 256 MB. Remove words you no longer need with &quot;Edit user dictionary&quot;.</source>
+        <translation>単語は登録しましたが、ユーザー辞書が 256 MB を超えました。「ユーザー辞書の編集」で不要になった単語を削除してください。</translation>
+    </message>
+    <message>
+        <location filename="word_register_dialog.cc" line="0"/>
+        <source>The user dictionary can be read again. The word is not saved yet: choose a dictionary, then press OK again.</source>
+        <translation>ユーザー辞書を読み込めるようになりました。単語はまだ登録されていません。辞書を選んでから、もう一度 OK を押してください。</translation>
     </message>
 </context>
 </TS>
