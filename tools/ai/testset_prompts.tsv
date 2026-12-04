@@ -1,0 +1,483 @@
+# Prompts for tools/ai/testset_builder.py. Columns, tab-separated:
+# id, language (ja or en), category, instruction, short English line for ja (empty for en), follows (1 = continues the row above)
+# All sentences are made up. No real people or companies.
+J001	ja	name	取引先の田中さんに、資料を送ったと伝える一文	Tell Mr. Tanaka, a client, that you sent the materials.	
+J002	ja	question	友達に、今度の日曜日は何をする予定か聞く一文	Ask a friend what they plan to do this coming Sunday.	
+J003	ja	symbol	Wi-Fiのパスワードを友達に聞く一文（「Wi-Fi」を英字で書く）	Ask a friend for the Wi-Fi password. (Write Wi-Fi in Latin letters.)	
+J004	ja	reply	「その日なら大丈夫です」という意味を、自分の言葉で返事する一文	Reply that that day is fine for you, in your own words.	
+J005	ja	long	昨日は朝から雨が降っていたのに、午後になると急に晴れて、思わず散歩に出かけたという、少し長めの一文	A longer sentence: it rained from the morning yesterday, but cleared up in the afternoon and you went for a walk.	
+J006	ja	casual	友達に、今夜ごはんを食べに行かないかと誘う一文	Invite a friend to go out for dinner tonight.	
+J007	ja	casual	友達が「いいね、どこにする？」と返してきた。行きたい店の種類を答える一文	The friend said "Sounds good, where?" Answer with the kind of place you want.	1
+J008	ja	request	隣の人に、少し席を詰めてほしいとお願いする一文	Ask the person next to you to scoot over a little.	
+J009	ja	homophone	工場の機械が止まったと、上司に報告する一文（「機械」を使う）	Report to your boss that a machine at the factory stopped. (Use 機械.)	
+J010	ja	date-time	来週の月曜日の午前十時に打ち合わせをしたいと伝える一文	Say you want a meeting next Monday at 10 a.m.	
+J011	ja	apology	約束の時間に遅れてしまったことを、相手に謝る一文	Apologize to someone for being late to the appointment.	
+J012	ja	formal	同僚に、会議を木曜日に移したいと頼む一文	Ask a coworker to move a meeting to Thursday.	
+J013	ja	formal	同僚が「木曜日で大丈夫です」と返してくれた。お礼と、会議室を取り直すと伝える一文	The coworker said Thursday is fine. Thank them and say you will rebook the room.	1
+J014	ja	loanword	新しいコーヒーショップでカフェラテを頼んだと話す一文	Say you ordered a café latte at a new coffee shop.	
+J015	ja	number-unit	このノートパソコンは十二万八千円だったと話す一文	Say this laptop cost 128,000 yen.	
+J016	ja	technical	新しいサーバーにデータのバックアップを取ったと報告する一文	Report that you made a backup of the data on the new server.	
+J017	ja	address	郵便番号が百五十の〇〇〇一だと伝える一文	Say that the postal code is 150-0001.	
+J018	ja	homophone	また参加できる機会があればお願いしたいと伝える一文（「機会」を使う）	Say you would like to join again if there is a chance. (Use 機会.)	
+J019	ja	casual	母に、今日は帰りが遅くなると伝えるメッセージの一文	Message your mother that you will come home late today.	
+J020	ja	question	同僚に、この資料はいつまでに必要か尋ねる一文	Ask a coworker by when this document is needed.	
+J021	ja	formal	取引先の担当者に、見積書を本日中にお送りしますと伝える一文	Tell a client contact that you will send the quotation by the end of today.	
+J022	ja	long	新しい仕事に慣れるまでは大変だったけれど、周りの人が親切に教えてくれたおかげで、最近はだいぶ楽しくなってきたと話す一文	A longer sentence: starting a new job was hard, but thanks to kind people it has become fun lately.	
+J023	ja	apology	返信が遅くなったことを、メールでお詫びする一文	Apologize in an email for the late reply.	
+J024	ja	symbol	ファイル名が「report_final.pdf」だと伝える一文	Say the file name is "report_final.pdf".	
+J025	ja	name	佐藤部長に、来週の出張の予定を相談する一文	Ask Manager Sato about next week's business trip schedule.	
+J026	ja	homophone	試験の結果が意外によかったと話す一文（「意外」を使う）	Say the exam result was unexpectedly good. (Use 意外.)	
+J027	ja	technical	ブラウザを最新版にアップデートしたと伝える一文	Say you updated the browser to the latest version.	
+J028	ja	number-unit	ここから駅まで約三・五キロメートルあると教える一文	Tell someone the station is about 3.5 km from here.	
+J029	ja	request	同僚に、この書類のコピーを取ってほしいと頼む一文	Ask a coworker to make a copy of this document.	
+J030	ja	request	同僚が「何部必要ですか」と聞いてきた。部数を答えてもう一度お願いする一文	The coworker asked how many copies. Answer and ask again.	1
+J031	ja	date-time	締め切りは十二月二十五日の午後五時だと知らせる一文	Announce that the deadline is 5 p.m. on December 25.	
+J032	ja	reply	誘いを断るときの、やわらかい返事の一文	A soft reply declining an invitation.	
+J033	ja	address	東京都新宿区の一丁目二番三号に事務所があると案内する一文	Say the office is at 1-2-3, Shinjuku-ku, Tokyo.	
+J034	ja	loanword	ホテルのレストランでステーキとサラダを食べたと話す一文	Say you had steak and salad at a hotel restaurant.	
+J035	ja	number-unit	小麦粉を二百グラムと、牛乳を百五十ミリリットル用意すると書く一文	Write that you prepare 200 g of flour and 150 ml of milk.	
+J036	ja	formal	上司に、明日の会議の資料を確認していただきたいとお願いする一文	Ask your boss to check the materials for tomorrow's meeting.	
+J037	ja	homophone	日曜日以外ならいつでも空いていると伝える一文（「以外」を使う）	Say you are free any time except Sunday. (Use 以外.)	
+J038	ja	long	電車が遅れたせいで会議に間に合わなかったが、先に資料を送っておいたので大きな問題はなかったと報告する一文	A longer sentence: the train was late and you missed the meeting, but you had sent the documents so there was no big problem.	
+J039	ja	symbol	10%オフのクーポンがあると知らせる一文	Say there is a 10% off coupon.	
+J040	ja	casual	友達に、週末の予定が空いているか聞く一文	Ask a friend whether they are free this weekend.	
+J041	ja	question	店員に、この商品の色違いはあるか聞く一文	Ask a shop clerk whether this item comes in other colors.	
+J042	ja	loanword	スーパーでヨーグルトとチーズとバターを買ったと話す一文	Say you bought yogurt, cheese and butter at the supermarket.	
+J043	ja	name	山田先生に、レポートの提出が遅れると連絡する一文	Tell Professor Yamada your report will be late.	
+J044	ja	technical	パスワードを変更したのでログインし直してほしいと頼む一文	Ask someone to log in again because you changed the password.	
+J045	ja	date-time	明後日の夕方なら空いていますと答える一文	Answer that you are free the day after tomorrow in the evening.	
+J046	ja	request	店員に、これをプレゼント用に包んでほしいと頼む一文	Ask a clerk to wrap this as a gift.	
+J047	ja	homophone	この商品は一年間の品質を保証すると説明する一文（「保証」を使う）	Explain that the product's quality is guaranteed for one year. (Use 保証.)	
+J048	ja	symbol	かぎ括弧「」を使って、相手の言葉をそのまま引用する一文	Quote someone's words directly using 「」.	
+J049	ja	casual	家族に、夕飯はいらないと伝える一文	Tell your family you do not need dinner.	
+J050	ja	apology	大事な資料を送り忘れていたことを謝る一文	Apologize for forgetting to send an important document.	
+J051	ja	reply	頼まれたことを引き受けると返事する一文	Reply that you will take on what was asked.	
+J052	ja	formal	来週の打ち合わせの日程を、相手に丁寧に尋ねる一文	Politely ask a business contact when next week's meeting could be held.	
+J053	ja	address	大阪府大阪市北区のビルの三階に引っ越したと知らせる一文	Say you moved to the third floor of a building in Kita-ku, Osaka.	
+J054	ja	request	友達に、明日の朝、電話で起こしてほしいと頼む一文	Ask a friend to wake you up by phone tomorrow morning.	
+J055	ja	question	道に迷ったので、駅はどちらの方向か聞く一文	Ask which direction the station is, because you are lost.	
+J056	ja	technical	クラウドにファイルをアップロードしたと知らせる一文	Say you uploaded a file to the cloud.	
+J057	ja	date-time	会議の開始時刻を午後二時半に変更すると連絡する一文	Notify that the meeting start time changes to 2:30 p.m.	
+J058	ja	number-unit	参加者は全部で四十七人だったと報告する一文	Report that there were 47 participants in total.	
+J059	ja	long	週末は友達と山に登る予定だったが、天気が悪そうなので、来週に延期することにしたと伝える一文	A longer sentence: you planned to climb a mountain with friends, but the weather looks bad so you postponed it to next week.	
+J060	ja	name	鈴木さんと高橋さんが一緒に来ると知らせる一文	Say that Mr. Suzuki and Ms. Takahashi will come together.	
+J061	ja	homophone	老後の生活を保障するための制度について話す一文（「保障」を使う）	Talk about a system that secures life after retirement. (Use 保障.)	
+J062	ja	loanword	クリスマスにイルミネーションを見に行く予定だと話す一文	Say you plan to see the Christmas illuminations.	
+J063	ja	reply	少し考えさせてほしいと、返事を待ってもらう一文	Ask someone to wait for your answer because you want to think.	
+J064	ja	casual	友達に、昨日見た映画がおもしろかったと話す一文	Tell a friend that the movie you saw yesterday was fun.	
+J065	ja	formal	メールの結びに、ご不明な点があればご連絡くださいと添える一文	Close an email by saying they can contact you if anything is unclear.	
+J066	ja	symbol	カッコ（）を使って、補足の説明を入れた一文	Add an explanatory note inside parentheses （）.	
+J067	ja	question	駅員に、この電車は空港まで行くか確認する一文	Ask a station staff member whether this train goes to the airport.	
+J068	ja	number-unit	消費税が十パーセント上がったら値段はいくらになるか聞く一文	Ask what the price becomes with 10 percent tax added.	
+J069	ja	long	子どものころによく遊んだ公園が、今では大きなマンションになっていて、少し寂しい気持ちになったと話す一文	A longer sentence: the park you played in as a child is now a big apartment building, and it made you feel a little sad.	
+J070	ja	homophone	事故の損害を補償してほしいとお願いする一文（「補償」を使う）	Ask that the damage from an accident be compensated. (Use 補償.)	
+J071	ja	technical	プログラムのバグを修正したと報告する一文	Report that you fixed a bug in the program.	
+J072	ja	date-time	二〇二七年の四月一日から新しい制度が始まると説明する一文	Explain that a new system starts on April 1, 2027.	
+J073	ja	request	先輩に、この資料の書き方を教えてほしいとお願いする一文	Ask a senior colleague to teach you how to write this document.	
+J074	ja	name	伊藤課長が会議に出席できないと伝える一文	Say Section Chief Ito cannot attend the meeting.	
+J075	ja	loanword	新しいコンセプトのキャンペーンを開催すると知らせる一文	Announce a campaign with a new concept.	
+J076	ja	apology	友達との約束を忘れてしまったことを謝る一文	Apologize to a friend for forgetting a promise.	
+J077	ja	homophone	駅で偶然、昔の友達に会ったと話す一文（「会う」を使う）	Say you met an old friend by chance at the station. (Use 会う.)	
+J078	ja	symbol	感嘆符「！」を使って、うれしい気持ちを伝える一文	Express happiness using an exclamation mark.	
+J079	ja	technical	ネットワークの接続が不安定で困っていると話す一文	Say you are troubled because the network connection is unstable.	
+J080	ja	formal	取引先に、納品が来週の月曜日になりそうだと知らせる一文	Tell a client that delivery will probably be next Monday.	
+J081	ja	casual	兄弟に、洗濯物を取り込んでおいてと頼む一文	Ask a sibling to bring in the laundry.	
+J082	ja	question	友達に、昨日の試合は誰が勝ったか尋ねる一文	Ask a friend who won yesterday's match.	
+J083	ja	date-time	毎週水曜日の夜は英会話教室に通っていると話す一文	Say you go to an English class every Wednesday night.	
+J084	ja	request	もう少しゆっくり話してもらえないかとお願いする一文	Ask someone to speak a little more slowly.	
+J085	ja	long	この本は、難しい言葉が少なくて読みやすいだけでなく、最後まで飽きずに読めるのでおすすめだと紹介する一文	A longer sentence: recommend a book that is easy to read and keeps you interested to the end.	
+J086	ja	apology	間違った数字を伝えてしまったことを訂正して謝る一文	Correct and apologize for giving a wrong number.	
+J087	ja	address	神奈川県横浜市の港町に住んでいると話す一文	Say you live in Minato-cho, Yokohama, Kanagawa.	
+J088	ja	homophone	このシャツは私のサイズに合うかどうか聞く一文（「合う」を使う）	Ask whether this shirt fits your size. (Use 合う.)	
+J089	ja	number-unit	今日の最高気温は三十五度になる見込みだと伝える一文	Say today's high is expected to reach 35 degrees.	
+J090	ja	reply	届いた荷物を受け取ったと知らせる一文	Say you received the package that arrived.	
+J091	ja	symbol	「3〜5日」のように、波線を使って期間を書く一文	Write a period with a tilde, like "3〜5 days".	
+J092	ja	technical	データベースの設計を見直したいと提案する一文	Propose reviewing the design of the database.	
+J093	ja	loanword	ミーティングの前にスケジュールを調整すると伝える一文	Say you will adjust the schedule before the meeting.	
+J094	ja	casual	友達に、駅に着いたら連絡してと言う一文	Tell a friend to message you when they get to the station.	
+J095	ja	number-unit	体重が五キロ減って、六十二キロになったと話す一文	Say you lost 5 kg and now weigh 62 kg.	
+J096	ja	name	渡辺さんの誕生日にケーキを買う相談をする一文	Discuss buying a cake for Ms. Watanabe's birthday.	
+J097	ja	reply	相手の意見に、なるほどと納得する返事の一文	Reply that you see and agree with their opinion.	
+J098	ja	date-time	今月の末までに書類を提出してほしいとお願いする一文	Ask that documents be submitted by the end of this month.	
+J099	ja	homophone	旅行の途中でひどい雨に遭ったと話す一文（「遭う」を使う）	Say you got caught in terrible rain during a trip. (Use 遭う.)	
+J100	ja	formal	面接のお礼として、貴重なお時間をいただいたことに感謝する一文	Thank someone for the valuable time they gave you at an interview.	
+J101	ja	address	北海道札幌市中央区まで荷物を送ってほしいと頼む一文	Ask someone to send a package to Chuo-ku, Sapporo, Hokkaido.	
+J102	ja	question	上司に、この件は誰に確認すればよいか聞く一文	Ask your boss whom to check this matter with.	
+J103	ja	long	新しい店でランチを食べたが、味はよかったものの、量が少なくて少し物足りなかったと感想を言う一文	A longer sentence: lunch at a new shop tasted good but the portion was small.	
+J104	ja	request	窓を閉めてもらえないかと、丁寧に頼む一文	Politely ask someone to close the window.	
+J105	ja	loanword	アイデアをノートに書き出してから整理すると話す一文	Say you write ideas down in a notebook and then organize them.	
+J106	ja	homophone	機械の異常を見つけたので連絡すると伝える一文（「異常」を使う）	Say you found something wrong with a machine and will report it. (Use 異常.)	
+J107	ja	apology	うっかり皿を割ってしまったことを謝る一文	Apologize for accidentally breaking a plate.	
+J108	ja	symbol	メールアドレスは「info@example.com」だと伝える一文	Say the email address is "info@example.com".	
+J109	ja	casual	寝坊してしまって、待ち合わせに少し遅れると伝える一文	Say you overslept and will be a bit late to the meeting spot.	
+J110	ja	technical	ソースコードをリポジトリにコミットしたと伝える一文	Say you committed the source code to the repository.	
+J111	ja	name	中村さんにお礼のメールを書いたと話す一文	Say you wrote a thank-you email to Mr. Nakamura.	
+J112	ja	formal	先方に、契約書の内容について確認したい点があると伝える一文	Tell the other party you have points to confirm in the contract.	
+J113	ja	date-time	三日前に注文した荷物がまだ届かないと問い合わせる一文	Ask about a package ordered three days ago that has not arrived.	
+J114	ja	request	もう一度同じ説明をお願いしたいと伝える一文	Say you would like the same explanation once more.	
+J115	ja	homophone	以上で今日の説明を終わりますと言う一文（「以上」を使う）	Say that this ends today's explanation. (Use 以上.)	
+J116	ja	question	レストランで、おすすめの料理は何かと聞く一文	Ask in a restaurant what dish they recommend.	
+J117	ja	reply	うれしい知らせを聞いて、おめでとうと伝える一文	Say congratulations after hearing good news.	
+J118	ja	number-unit	この荷物の重さは約八キログラムだと伝える一文	Say this package weighs about 8 kg.	
+J119	ja	long	私が思うに、まず予算を確認してから、必要な機能を絞って、そのうえで業者を選ぶほうがいいと意見を述べる一文	A longer sentence: give your opinion that it is better to check the budget, narrow down features, and then choose a supplier.	
+J120	ja	technical	APIの仕様書を読んで実装を進めると言う一文	Say you will read the API specification and go on with the implementation.	
+J121	ja	symbol	参加費は一人1,500円（税込）だと案内する一文	Say the fee is 1,500 yen per person (tax included).	
+J122	ja	formal	上司に、体調不良のため明日は休ませてほしいと伝える一文	Tell your boss you feel unwell and want to take tomorrow off.	
+J123	ja	loanword	エレベーターが故障していて階段を使ったと話す一文	Say the elevator was broken so you used the stairs.	
+J124	ja	homophone	本の製作に二年かかったと話す一文（「製作」を使う）	Say it took two years to make the book. (Use 製作.)	
+J125	ja	name	小林さんは来月から大阪の支店で働くと話す一文	Say Ms. Kobayashi will work at the Osaka branch from next month.	
+J126	ja	address	福岡県福岡市博多区の住所を教えてほしいと頼む一文	Ask for an address in Hakata-ku, Fukuoka.	
+J127	ja	date-time	来月の第二土曜日に同窓会があると知らせる一文	Announce a reunion on the second Saturday of next month.	
+J128	ja	casual	友達に、おすすめのラーメン屋を教えてと頼む一文	Ask a friend to tell you a good ramen shop.	
+J129	ja	apology	ご迷惑をおかけしたことに対して、丁寧にお詫びする一文	Politely apologize for the trouble you caused.	
+J130	ja	question	家族に、今日の夕飯は何かと聞く一文	Ask your family what is for dinner today.	
+J131	ja	long	もし来週の天気がよければ、家族みんなで海に行って、バーベキューをしたいと考えていると話す一文	A longer sentence: if the weather is good next week, you want to go to the sea with the family for a barbecue.	
+J132	ja	reply	今は忙しいので、あとで返事をするとだけ伝える一文	Say you are busy now and will reply later.	
+J133	ja	symbol	AIを使って文章の下書きを作ったと話す一文（「AI」を英字で書く）	Say you made a draft with AI. (Write AI in Latin letters.)	
+J134	ja	request	写真を撮っていただけませんかと、通りがかりの人に頼む一文	Ask a passer-by to take your picture.	
+J135	ja	number-unit	部屋の広さは二十平方メートルほどだと説明する一文	Explain that the room is about 20 square meters.	
+J136	ja	casual	家族のグループチャットで、誕生日のお祝いの計画を話す一文	In the family chat, talk about a plan for a birthday celebration.	
+J137	ja	homophone	新しい社内ポスターを制作する予定だと伝える一文（「制作」を使う）	Say you plan to produce a new in-house poster. (Use 制作.)	
+J138	ja	name	加藤さんに、昨日はありがとうございましたと伝える一文	Tell Mr. Kato thank you for yesterday.	
+J139	ja	loanword	ジムでトレーニングをしてからシャワーを浴びたと話す一文	Say you trained at the gym and then took a shower.	
+J140	ja	technical	ログファイルを解析して原因を調べると言う一文	Say you will analyze the log files to find the cause.	
+J141	ja	date-time	昨日の夜十一時ごろに寝たと話す一文	Say you went to bed around 11 p.m. last night.	
+J142	ja	formal	お客様に、ご注文の商品を発送したと知らせる一文	Tell a customer that the item they ordered has been shipped.	
+J143	ja	request	駅まで車で送ってほしいと家族に頼む一文	Ask your family to drive you to the station.	
+J144	ja	number-unit	一個三百円のりんごを五個買ったと話す一文	Say you bought five apples at 300 yen each.	
+J145	ja	apology	納期に間に合わなかったことを、取引先に謝る一文	Apologize to a client for missing the delivery date.	
+J146	ja	apology	取引先が「状況は理解しました」と返してくれた。新しい納期を伝える一文	The client replied "I understand the situation." Tell them the new delivery date.	1
+J147	ja	long	彼は忙しいにもかかわらず、いつも後輩の相談に乗ってくれる、とても頼りになる先輩だと話す一文	A longer sentence: despite being busy he always listens to juniors; he is a very reliable senior.	
+J148	ja	homophone	最近は健康に関心があると話す一文（「関心」を使う）	Say you have been interested in health lately. (Use 関心.)	
+J149	ja	question	先生に、レポートの文字数はどれくらいがよいか質問する一文	Ask your teacher how long the report should be.	
+J150	ja	address	住所は愛知県名古屋市中区の栄だと伝える一文	Say the address is Sakae, Naka-ku, Nagoya, Aichi.	
+J151	ja	formal	取引先に、担当が変わったことを知らせてあいさつする一文	Greet a client and tell them that the person in charge has changed.	
+J152	ja	symbol	PDFをCSVに変換してほしいと頼む一文	Ask someone to convert the PDF to CSV.	
+J153	ja	casual	友達に、貸した本をそろそろ返してほしいと言う一文	Tell a friend you would like the book you lent back soon.	
+J154	ja	reply	残念ながら、今回は参加できないと断る一文	Decline, saying that unfortunately you cannot attend this time.	
+J155	ja	question	会議の参加者に、何か質問はありませんかと聞く一文	Ask the meeting participants whether there are any questions.	
+J156	ja	technical	テストが全部通ったのでデプロイすると伝える一文	Say all tests passed so you will deploy.	
+J157	ja	homophone	後輩の丁寧な仕事ぶりに感心したと伝える一文（「感心」を使う）	Say you admired a junior colleague's careful work. (Use 感心.)	
+J158	ja	loanword	コンビニでサンドイッチとミネラルウォーターを買ったと話す一文	Say you bought a sandwich and mineral water at a convenience store.	
+J159	ja	date-time	午前九時から午後六時まで営業していると案内する一文	Say the shop is open from 9 a.m. to 6 p.m.	
+J160	ja	symbol	「A案」と「B案」のどちらがよいか聞く一文	Ask which is better, plan A or plan B.	
+J161	ja	long	説明書を読まずに組み立て始めたら、部品が一つ余ってしまい、結局最初からやり直すことになったと話す一文	A longer sentence: you started assembling without reading the manual, ended up with a spare part, and had to start over.	
+J162	ja	name	吉田さんの代わりに私が出席しますと伝える一文	Say you will attend in place of Mr. Yoshida.	
+J163	ja	number-unit	合計金額は千二百三十四円になりますと伝える一文	Say the total comes to 1,234 yen.	
+J164	ja	request	締め切りを一日だけ延ばしてもらえないかとお願いする一文	Ask whether the deadline can be extended by just one day.	
+J165	ja	apology	電話に出られなかったことを、後から謝る一文	Apologize afterwards for not answering the phone.	
+J166	ja	homophone	アンケートの質問に回答してほしいとお願いする一文（「回答」を使う）	Ask people to reply to the survey questions. (Use 回答.)	
+J167	ja	technical	セキュリティのアップデートを今夜適用すると知らせる一文	Announce that the security update will be applied tonight.	
+J168	ja	formal	上司の提案に賛成だと、丁寧に伝える一文	Politely say that you agree with your boss's proposal.	
+J169	ja	address	京都府京都市左京区の静かな住宅街だと説明する一文	Explain it is a quiet residential area in Sakyo-ku, Kyoto.	
+J170	ja	request	この件について、あとで電話をもらえないかと頼む一文	Ask someone to call you later about this.	
+J171	ja	casual	雨が降ってきたから傘を持って行ったほうがいいと教える一文	Tell someone to take an umbrella because it has started to rain.	
+J172	ja	reply	大丈夫、気にしなくていいよと、相手を安心させる一文	Reassure someone: it is fine, do not worry.	
+J173	ja	loanword	ヨーロッパへの旅行でスーツケースを新調したと話す一文	Say you bought a new suitcase for a trip to Europe.	
+J174	ja	question	ホテルのフロントで、朝食は何時からか聞く一文	Ask at a hotel front desk what time breakfast starts.	
+J175	ja	number-unit	三千円のお釣りを返しますと言う一文	Say you will give back 3,000 yen in change.	
+J176	ja	date-time	お盆休みは八月十三日から十六日までだと伝える一文	Say the summer holiday runs from August 13 to 16.	
+J177	ja	name	山本さんが書いた報告書がとても分かりやすかったと伝える一文	Say that the report Ms. Yamamoto wrote was very easy to understand.	
+J178	ja	homophone	テストの解答用紙を配ると言う一文（「解答」を使う）	Say you are handing out the test answer sheets. (Use 解答.)	
+J179	ja	long	駅から家までは歩いて二十分ほどかかるけれど、静かで空気もきれいなので、とても気に入っていると話す一文	A longer sentence: it takes about twenty minutes to walk home from the station, but you like it because it is quiet and the air is clean.	
+J180	ja	symbol	会議は3F（三階）の会議室Aで行うと知らせる一文	Say the meeting is in conference room A on the 3F.	
+J181	ja	technical	アルゴリズムの計算量を減らして高速化したと話す一文	Say you made it faster by reducing the algorithm's complexity.	
+J182	ja	casual	友達と久しぶりに会えるのが楽しみだと伝える一文	Tell a friend you are looking forward to seeing them after a long time.	
+J183	ja	apology	言いすぎてしまったことを、家族に謝る一文	Apologize to your family for having said too much.	
+J184	ja	formal	先方からの依頼を、社内で検討してから回答すると伝える一文	Say you will answer the request after discussing it inside the company.	
+J185	ja	homophone	理科の授業で化学の実験をしたと話す一文（「化学」を使う）	Say you did a chemistry experiment in science class. (Use 化学.)	
+J186	ja	date-time	昼休みは十二時から一時間だと説明する一文	Explain that the lunch break is one hour from 12 o'clock.	
+J187	ja	request	領収書を発行していただけますかと、店の人に頼む一文	Ask a shop to issue a receipt.	
+J188	ja	number-unit	ガソリンが一リットル百八十円まで上がったと話す一文	Say gasoline has risen to 180 yen per liter.	
+J189	ja	reply	その案でお願いしますと、相手に任せる一文	Tell someone to go with that plan.	
+J190	ja	symbol	TODOリストに、買い物と掃除を追加したと話す一文	Say you added shopping and cleaning to the TODO list.	
+J191	ja	question	友達に、あの映画はもう見たかと尋ねる一文	Ask a friend whether they have already seen that movie.	
+J192	ja	loanword	プレゼンテーションの資料にグラフとイラストを入れたと話す一文	Say you put graphs and illustrations in the presentation materials.	
+J193	ja	name	松本さんと一緒に、京都へ旅行に行くと話す一文	Say you are going on a trip to Kyoto with Mr. Matsumoto.	
+J194	ja	long	母が作ってくれた煮物は、少し甘めの味付けで、冷めてもおいしいので、お弁当にもよく入れてもらったと思い出す一文	A longer sentence: recall that your mother's simmered dish was a bit sweet and tasty even cold, so it was often in your lunch box.	
+J195	ja	address	宅配便の届け先を実家に変更したいと連絡する一文	Contact the carrier to change the delivery address to your parents' home.	
+J196	ja	technical	メモリの使用量が急に増えたので調査すると言う一文	Say memory usage suddenly rose so you will investigate.	
+J197	ja	casual	疲れていてもう寝ると、友達に伝える一文	Tell a friend you are tired and going to bed.	
+J198	ja	formal	研修の参加者に、開始の十分前に集合してほしいと案内する一文	Tell training participants to gather ten minutes before the start.	
+J199	ja	apology	会議中に携帯電話が鳴ってしまったことを謝る一文	Apologize for your phone ringing during the meeting.	
+J200	ja	homophone	科学の進歩について感想を言う一文（「科学」を使う）	Give your opinion about the progress of science. (Use 科学.)	
+J201	ja	long	今日は朝早く起きて、洗濯をして、部屋を掃除して、それから買い物に行ったので、もうくたくただと話す一文	A longer sentence: you got up early, did the laundry, cleaned, then went shopping, so you are exhausted.	
+J202	ja	name	井上さんの電話番号を知っているか聞く一文	Ask whether someone knows Mr. Inoue's phone number.	
+J203	ja	symbol	ＵＳＢメモリを会議室に忘れたかもしれないと話す一文	Say you may have left the USB memory stick in the meeting room.	
+J204	ja	question	同僚に、どうしてこの方法を選んだのか尋ねる一文	Ask a coworker why they chose this method.	
+J205	ja	homophone	大きな公園で子どもたちが遊んでいると話す一文（「公園」を使う）	Say children are playing in the large park. (Use 公園.)	
+J206	ja	number-unit	アンケートの回答率は八割を超えたと報告する一文	Report that the survey response rate passed 80 percent.	
+J207	ja	request	エアコンの温度を少し上げてほしいと伝える一文	Ask that the air conditioner temperature be raised a little.	
+J208	ja	date-time	三時間後にもう一度連絡しますと伝える一文	Say you will contact them again in three hours.	
+J209	ja	reply	ちょうどよかったと、うれしそうに返す一文	Reply happily that it was just right.	
+J210	ja	loanword	アルバイトの面接でユニフォームを渡されたと話す一文	Say you were given a uniform at a part-time job interview.	
+J211	ja	address	建物の名前と部屋番号を書き忘れたと伝える一文	Say you forgot to write the building name and room number.	
+J212	ja	formal	来週の出張の宿泊先を手配し終えたと、上司に報告する一文	Report to your boss that the hotel for next week's business trip is booked.	
+J213	ja	casual	友達に、昨日の宿題はもう終わったか聞く一文	Ask a friend whether they have finished yesterday's homework.	
+J214	ja	technical	プリンターのドライバをインストールし直したと話す一文	Say you reinstalled the printer driver.	
+J215	ja	number-unit	三百人収容のホールが満席になったと話す一文	Say the 300-seat hall was full.	
+J216	ja	date-time	来年の春に引っ越す予定だと話す一文	Say you plan to move next spring.	
+J217	ja	symbol	「Python」と「SQL」を勉強していると話す一文	Say you are studying Python and SQL.	
+J218	ja	homophone	来月、市民ホールで公演があると知らせる一文（「公演」を使う）	Announce that there is a stage performance at the city hall next month. (Use 公演.)	
+J219	ja	question	医者に、この薬は食前と食後のどちらに飲むのか聞く一文	Ask a doctor whether this medicine should be taken before or after meals.	
+J220	ja	name	木村さんは今日お休みですと、お客様に伝える一文	Tell a customer that Ms. Kimura is off today.	
+J221	ja	long	初めて外国に行ったときは、言葉が通じなくて不安だったが、身振り手振りで何とかなったと話す一文	A longer sentence: on your first trip abroad you were anxious about the language, but gestures got you through.	
+J222	ja	request	ゴミの分別について、もう少し気をつけてほしいとお願いする一文	Ask people to be more careful about sorting garbage.	
+J223	ja	reply	ちょっと待って、今から確認するから、と返す一文	Reply that you will check right now, so please wait a moment.	
+J224	ja	casual	祖母に、元気にしているか尋ねる一文	Ask your grandmother whether she is doing well.	
+J225	ja	formal	取引先に、請求書に誤りがあったので再送すると伝える一文	Tell a client that the invoice had a mistake and will be sent again.	
+J226	ja	loanword	ストレスがたまったときはマッサージに行くと話す一文	Say you get a massage when stress builds up.	
+J227	ja	apology	手違いで違う商品を送ってしまったと謝罪する一文	Apologize for sending the wrong product by mistake.	
+J228	ja	technical	スマートフォンのバッテリーがすぐなくなると不満を言う一文	Complain that the smartphone battery runs out quickly.	
+J229	ja	symbol	URLの最後にスラッシュ「/」をつけてほしいと頼む一文	Ask someone to put a slash at the end of the URL.	
+J230	ja	homophone	社長の講演を聞きに行くと伝える一文（「講演」を使う）	Say you are going to hear the president's lecture. (Use 講演.)	
+J231	ja	number-unit	ダウンロードしたファイルは約五百メガバイトだったと話す一文	Say the downloaded file was about 500 MB.	
+J232	ja	date-time	その日は朝から夜まで予定が入っていて難しいと断る一文	Decline because that day is booked from morning to night.	
+J233	ja	address	最寄り駅から歩いて五分の場所にあるマンションだと話す一文	Say it is an apartment five minutes on foot from the nearest station.	
+J234	ja	question	友達に、駅から家までどれくらいかかるか聞く一文	Ask a friend how long it takes from the station to their home.	
+J235	ja	request	先生に、推薦状を書いていただきたいと依頼する一文	Ask a teacher to write you a letter of recommendation.	
+J236	ja	homophone	寒い日に温かい飲み物がほしいと言う一文（「温かい」を使う）	Say you want a warm drink on a cold day. (Use 温かい.)	
+J237	ja	formal	上司が席を外している間にかかってきた電話を、メモで伝える一文	Write a note about a phone call that came while your boss was away.	
+J238	ja	long	自分のやり方が正しいと思い込んでいたけれど、他の人の意見を聞いてみて、考えが変わったと話す一文	A longer sentence: you thought your way was right, but your mind changed after hearing others.	
+J239	ja	name	林さんに、会議室の鍵を預けたと伝える一文	Tell Mr. Hayashi you left the meeting room key with him.	
+J240	ja	loanword	レストランでメニューを見ながらワインを選んだと話す一文	Say you chose wine while looking at the menu in a restaurant.	
+J241	ja	technical	無線LANのルーターを新しいものに交換すると話す一文	Say you will replace the Wi-Fi router with a new one.	
+J242	ja	casual	子どもに、手を洗ってからおやつを食べようと言う一文	Tell a child to wash their hands before having a snack.	
+J243	ja	reply	もう少しだけ時間をもらえると助かると返す一文	Reply that it would help if you could have a little more time.	
+J244	ja	apology	名前の漢字を間違えて書いてしまったことを謝る一文	Apologize for writing someone's name with the wrong kanji.	
+J245	ja	long	打ち合わせの前に、資料に目を通しておいていただけると、当日の話がスムーズに進むと思いますとお願いする一文	A longer sentence: politely ask that people read the document beforehand so the meeting goes smoothly.	
+J246	ja	request	子どもに、おもちゃを片付けてほしいと言う一文	Ask a child to put away the toys.	
+J247	ja	homophone	夏はとても暑いので水をたくさん飲むと言う一文（「暑い」を使う）	Say you drink a lot of water because summer is very hot. (Use 暑い.)	
+J248	ja	symbol	ＦＡＸは使わなくなったので、メールで送ってほしいと伝える一文	Say you no longer use fax so please send by email.	
+J249	ja	date-time	四月から六月までの売り上げをまとめたと報告する一文	Report that you summarized the sales from April to June.	
+J250	ja	number-unit	今月の電気代が一万五千円を超えたと嘆く一文	Lament that this month's electricity bill exceeded 15,000 yen.	
+J251	ja	casual	友達に、旅行の写真を送るねと言う一文	Tell a friend you will send them the pictures from the trip.	
+J252	ja	question	取引先に、支払い方法は何が使えるか確認する一文	Ask a client which payment methods can be used.	
+J253	ja	loanword	チョコレートケーキとアイスクリームを半分ずつ食べたと話す一文	Say you ate half of a chocolate cake and half of an ice cream each.	
+J254	ja	technical	画像のファイルサイズが大きすぎるので圧縮してほしいと頼む一文	Ask someone to compress an image because the file is too large.	
+J255	ja	name	清水さんから、新しい企画の連絡が来たと知らせる一文	Say you got word about a new project from Ms. Shimizu.	
+J256	ja	symbol	OKとNGの基準を、表にまとめたと話す一文	Say you summarized the OK and NG criteria in a table.	
+J257	ja	formal	メールで、添付ファイルを確認してほしいと伝える一文	Ask in an email that the other person check the attached file.	
+J258	ja	homophone	熱いお茶で舌をやけどしたと話す一文（「熱い」を使う）	Say you burned your tongue on hot tea. (Use 熱い.)	
+J259	ja	question	隣の席の人に、ここは空いているか聞く一文	Ask the person nearby whether this seat is free.	
+J260	ja	number-unit	この道は制限速度が時速四十キロだと注意する一文	Warn that this road has a limit of 40 km/h.	
+J261	ja	reply	それは知らなかった、教えてくれてありがとうと返す一文	Reply that you did not know that and thank them for telling you.	
+J262	ja	address	兵庫県神戸市の坂の上にある家だと説明する一文	Explain that it is a house at the top of a hill in Kobe, Hyogo.	
+J263	ja	date-time	誕生日は三月八日で、もうすぐ三十歳になると話す一文	Say your birthday is March 8 and you will soon be thirty.	
+J264	ja	apology	傘を借りたまま返すのが遅くなったと謝る一文	Apologize for being late returning a borrowed umbrella.	
+J265	ja	long	健康のために、毎朝三十分ほど歩くようにしていて、最近は体の調子がよくなってきた気がすると話す一文	A longer sentence: for your health you walk about thirty minutes every morning and feel better lately.	
+J266	ja	request	図書館の人に、この本を取り寄せてほしいと頼む一文	Ask a librarian to order this book for you.	
+J267	ja	technical	ユーザーインターフェースを分かりやすく改善したいと話す一文	Say you want to improve the user interface so it is easier to understand.	
+J268	ja	loanword	バスタオルとシャンプーを買い足す必要があると話す一文	Say you need to buy more bath towels and shampoo.	
+J269	ja	name	斎藤さんの名前の漢字を、相手に確認する一文	Check the kanji of Mr. Saito's name with someone.	
+J270	ja	symbol	商品の番号はA-1024と、B-2048の二つだと伝える一文	Say the two item numbers are A-1024 and B-2048.	
+J271	ja	homophone	分厚い辞書を買ったと話す一文（「厚い」を使う）	Say you bought a thick dictionary. (Use 厚い.)	
+J272	ja	casual	家族に、スーパーで買ってきてほしいものを聞く一文	Ask your family what they want you to buy at the supermarket.	
+J273	ja	formal	退職する同僚に、これまでの感謝と今後の応援を伝える一文	Thank a colleague who is leaving and wish them well.	
+J274	ja	apology	勘違いで失礼なことを言ってしまったと謝る一文	Apologize for saying something rude because of a misunderstanding.	
+J275	ja	long	この地域では、冬になると雪がたくさん降るので、車にはスタッドレスタイヤが欠かせないと説明する一文	A longer sentence: explain that in this area it snows a lot in winter so winter tires are essential.	
+J276	ja	homophone	友達に、新しいアプリを勧めたいと話す一文（「勧める」を使う）	Say you want to recommend a new app to a friend. (Use 勧める.)	
+J277	ja	reply	いいね、ぜひそうしようと賛成する一文	Agree: sounds good, let's do that.	
+J278	ja	date-time	終電は午前零時五分に出ると教える一文	Tell someone the last train leaves at 12:05 a.m.	
+J279	ja	casual	友達の新しい髪型をほめる一文	Compliment a friend on their new haircut.	
+J280	ja	request	相手に、メールの返信を急いでほしいとお願いする一文	Ask someone to reply to the email quickly.	
+J281	ja	number-unit	百円玉が三枚と十円玉が二枚あると数える一文	Count out three 100-yen coins and two 10-yen coins.	
+J282	ja	question	友達に、最近どんな音楽をよく聴くか聞く一文	Ask a friend what music they listen to a lot lately.	
+J283	ja	symbol	２＋３＝５だと、子どもに教える一文	Teach a child that 2 + 3 = 5.	
+J284	ja	technical	ウイルス対策ソフトでパソコンをスキャンしたと伝える一文	Say you scanned the computer with antivirus software.	
+J285	ja	name	渡部さんと渡辺さんを間違えないようにしようと話す一文	Say we should not mix up Mr. Watanabe (渡部) and Mr. Watanabe (渡辺).	
+J286	ja	loanword	オーストラリアとニュージーランドの違いについて話す一文	Talk about the difference between Australia and New Zealand.	
+J287	ja	formal	会議の議事録を共有するときの、前置きの一文	Write the opening line when you share the minutes of a meeting.	
+J288	ja	homophone	委員長に田中さんを推薦したと話す一文（「薦める」を使う）	Say you recommended Mr. Tanaka as chairperson. (Use 薦める.)	
+J289	ja	address	沖縄県那覇市の海の近くに住みたいと話す一文	Say you want to live near the sea in Naha, Okinawa.	
+J290	ja	request	テーブルの上の塩を取ってほしいと頼む一文	Ask someone to pass the salt on the table.	
+J291	ja	number-unit	一万人以上が集まったと驚く一文	Be amazed that over 10,000 people gathered.	
+J292	ja	question	後輩に、この仕事で困っていることはないか聞く一文	Ask a junior colleague if they have any trouble with this job.	
+J293	ja	long	彼女が作ったケーキは見た目もきれいで、味も上品だったので、店で売っていると言われても信じてしまうほどだったと話す一文	A longer sentence: the cake she made looked and tasted so refined that you would believe it was from a shop.	
+J294	ja	apology	ご心配をおかけして申し訳ないと伝える一文	Say you are sorry to have worried someone.	
+J295	ja	reply	私もそう思うと、共感を伝える一文	Show empathy: I think so too.	
+J296	ja	technical	エラーメッセージが出て画面が固まったと説明する一文	Explain that an error message appeared and the screen froze.	
+J297	ja	date-time	今週の金曜日は祝日で会社が休みだと知らせる一文	Announce that this Friday is a holiday and the office is closed.	
+J298	ja	homophone	会議を予定どおり進めると伝える一文（「進める」を使う）	Say you will proceed with the meeting as planned. (Use 進める.)	
+J299	ja	formal	打ち合わせの終わりに、今後の進め方を確認する一文	At the end of a meeting, confirm how to proceed.	
+J300	ja	casual	最近寒くなってきたから風邪に気をつけてと伝える一文	Tell someone to watch out for colds now that it is getting cold.	
+J301	ja	symbol	電話番号の先頭に「03」をつけ忘れていたと伝える一文	Say you forgot to put "03" at the start of the phone number.	
+J302	ja	name	大阪支店の森さんに、見積もりをお願いする一文	Ask Mr. Mori of the Osaka branch for a quotation.	
+J303	ja	number-unit	このコースの料金は一人あたり九千八百円だと案内する一文	Say the fee for this course is 9,800 yen per person.	
+J304	ja	loanword	エネルギーを節約するためにライトを消したと話す一文	Say you turned off the lights to save energy.	
+J305	ja	homophone	新しい体制で仕事を進めることになったと知らせる一文（「体制」を使う）	Announce that work will go on under a new structure. (Use 体制.)	
+J306	ja	symbol	このサイトはhttpsで始まるURLを使っていると説明する一文	Explain that this site uses a URL that starts with https.	
+J307	ja	date-time	令和八年度の予算について話し合うと伝える一文	Say you will discuss the budget for fiscal year Reiwa 8.	
+J308	ja	long	大事なことは、完璧を目指すことよりも、まず始めてみて、少しずつ直していくことだと思うと話す一文	A longer sentence: say you think what matters is to start and improve little by little rather than aim for perfection.	
+J309	ja	question	子どもに、学校で何が一番楽しかったか尋ねる一文	Ask a child what was the most fun at school.	
+J310	ja	address	千葉県船橋市の営業所に書類を送ったと伝える一文	Say you sent documents to the sales office in Funabashi, Chiba.	
+J311	ja	request	ホテルに、部屋を禁煙室に変えてほしいとお願いする一文	Ask a hotel to change your room to a non-smoking one.	
+J312	ja	formal	取引先からいただいた贈り物に、お礼を伝える一文	Thank a client for a gift they gave you.	
+J313	ja	apology	今回のミスは私の確認不足が原因でしたと認める一文	Admit that this mistake was caused by your lack of checking.	
+J314	ja	technical	外付けのハードディスクにデータを移したと話す一文	Say you moved the data onto an external hard disk.	
+J315	ja	casual	友達に、駅前の新しいカフェに行ってみたいと話す一文	Tell a friend you want to try the new café in front of the station.	
+J316	ja	loanword	スポーツクラブのメンバーカードをなくしたと話す一文	Say you lost your sports club membership card.	
+J317	ja	homophone	台風に備えて態勢を整えたと報告する一文（「態勢」を使う）	Report that you got ready for the typhoon. (Use 態勢.)	
+J318	ja	reply	それはちょっと難しいかもしれないと、やんわり伝える一文	Gently say that might be a bit difficult.	
+J319	ja	number-unit	三分の一が賛成で、残りの三分の二が反対だったと報告する一文	Report that a third agreed and the other two thirds were against.	
+J320	ja	technical	機械学習のモデルを訓練するのに三時間かかったと話す一文	Say it took three hours to train the machine learning model.	
+J321	ja	formal	新しい担当者に、前任者から引き継いだ内容を説明する一文	Explain to the new person in charge what was handed over from the previous one.	
+J322	ja	address	埼玉県さいたま市の南区に新しい店ができたと知らせる一文	Say a new shop opened in Minami-ku, Saitama.	
+J323	ja	long	私は猫が好きだが、アレルギーがあるので、飼うことができず、友達の家の猫に会いに行くだけにしていると話す一文	A longer sentence: you like cats but are allergic, so you only visit a friend's cat.	
+J324	ja	name	姉の結婚式で、石川さんにスピーチをお願いしたと話す一文	Say you asked Mr. Ishikawa to give a speech at your sister's wedding.	
+J325	ja	homophone	会社の規定に従って手続きを進めると伝える一文（「規定」を使う）	Say you will proceed according to the company rules. (Use 規定.)	
+J326	ja	symbol	「お疲れさま」を略して「おつ」と書くのは失礼かと聞く一文	Ask whether it is rude to abbreviate お疲れさま as おつ.	
+J327	ja	question	店の人に、予約なしでも入れるか尋ねる一文	Ask a shop staff whether you can get in without a reservation.	
+J328	ja	date-time	朝七時半に家を出て、八時に駅で会おうと提案する一文	Suggest leaving home at 7:30 and meeting at the station at 8.	
+J329	ja	casual	友達に、試験が終わったらみんなで遊ぼうと提案する一文	Suggest to friends that you all hang out once the exams are over.	
+J330	ja	request	隣の部屋がうるさいので、静かにしてほしいと伝える一文	Ask a neighbor to be quiet because the next room is noisy.	
+J331	ja	loanword	ボランティアの活動でリーダーを任されたと話す一文	Say you were made leader in a volunteer activity.	
+J332	ja	homophone	友達と百メートル競走をしたと話す一文（「競走」を使う）	Say you ran a 100 meter race with a friend. (Use 競走.)	
+J333	ja	apology	夜遅くに連絡してしまったことを謝る一文	Apologize for contacting someone late at night.	
+J334	ja	name	北海道出身の阿部さんから、お土産をもらったと話す一文	Say you got a souvenir from Ms. Abe, who is from Hokkaido.	
+J335	ja	reply	お大事にと、体調の悪い人に声をかける一文	Say take care to someone who is unwell.	
+J336	ja	request	相手に、資料の誤字を直してほしいと伝える一文	Ask someone to fix the typos in the document.	
+J337	ja	long	締め切りまでに終わらせるためには、今日中にデータを集めて、明日の午前中に分析する必要があると説明する一文	A longer sentence: to meet the deadline, data must be collected today and analyzed tomorrow morning.	
+J338	ja	question	「この漢字はどう読むのか」と教えてもらう一文	Ask how to read this kanji.	
+J339	ja	formal	上司に、プロジェクトの進み具合を簡単に報告する一文	Briefly report the progress of a project to your boss.	
+J340	ja	casual	夜中に目が覚めてしまって眠れないとぼやく一文	Grumble that you woke up in the middle of the night and cannot sleep.	
+J341	ja	symbol	文末に「…」を入れて、迷う気持ちを表した一文	Show hesitation with 「…」 at the end of a sentence.	
+J342	ja	technical	設定ファイルの書き方を同僚に教える一文	Teach a coworker how to write the configuration file.	
+J343	ja	date-time	ちょうど一週間後に結果を発表すると告げる一文	Announce that the results will be announced exactly one week later.	
+J344	ja	number-unit	二十四時間営業の店が近所に二軒あると話す一文	Say there are two 24-hour shops in the neighborhood.	
+J345	ja	homophone	他社との競争が厳しくなってきたと話す一文（「競争」を使う）	Say competition with other companies has become tough. (Use 競争.)	
+J346	ja	formal	社内のチャットで、資料を共有フォルダに置いたと知らせる一文	In the company chat, say you put the document in the shared folder.	
+J347	ja	date-time	先月の十五日に支払いを済ませたと確認する一文	Confirm that you paid on the 15th of last month.	
+J348	ja	question	旅行先の天気はどうなっているか知りたいと聞く一文	Ask what the weather is like at the travel destination.	
+J349	ja	name	池田さんは、昨日新しい部署に配属されたと話す一文	Say Mr. Ikeda was assigned to a new department yesterday.	
+J350	ja	address	新しい住所を届け出る手続きを区役所でしたと話す一文	Say you did the procedure for a new address at the ward office.	
+J351	ja	reply	無理をしないでほしいと、相手を気づかう一文	Show concern: please do not push yourself.	
+J352	ja	symbol	ＳＮＳに写真を投稿するときは一言添えると伝える一文	Say you add a short comment when posting photos on social media.	
+J353	ja	long	一度しか会ったことがない人から急に連絡が来て、何の用事か分からず、少し戸惑ったと話す一文	A longer sentence: someone you met only once suddenly contacted you, and you were puzzled about why.	
+J354	ja	homophone	責任者が変わったので異動の連絡をすると伝える一文（「異動」を使う）	Say you will announce a staff transfer because the manager changed. (Use 異動.)	
+J355	ja	request	同僚に、手が空いたら少し手伝ってほしいと頼む一文	Ask a coworker to help a little when they are free.	
+J356	ja	casual	犬の散歩に行ってくると家族に伝える一文	Tell your family you are going to walk the dog.	
+J357	ja	number-unit	五十メートルを七秒で走れると自慢する一文	Brag that you can run 50 m in seven seconds.	
+J358	ja	loanword	ドライヤーとヘアブラシをバッグに入れたと話す一文	Say you put a hair dryer and a hairbrush in your bag.	
+J359	ja	technical	スクリーンショットを撮って送ってほしいと頼む一文	Ask someone to take a screenshot and send it.	
+J360	ja	apology	このたびはご不便をおかけしましたと、お客様に謝る一文	Apologize to a customer for the inconvenience this time.	
+E001	en	request	Ask a coworker to send you the latest version of the file.		
+E002	en	apology	Apologize to a colleague for missing their call this morning.		
+E003	en	reply	Reply that you would love to come to the party.		
+E004	en	long	Describe a day when it rained in the morning but the sun came out in the afternoon.		
+E005	en	work	Ask a coworker to move a meeting to Thursday.		
+E006	en	date-number	Say that the meeting starts at half past two on Wednesday.		
+E007	en	question	Ask a stranger where the nearest pharmacy is.		
+E008	en	chat	Invite a friend to have lunch with you this weekend.		
+E009	en	tech	Tell a colleague that you updated the software to the latest version.		
+E010	en	daily	Tell your family that you bought vegetables for dinner.		
+E011	en	chat	Tell a friend that you just watched a really funny movie.		
+E012	en	question	Ask a waiter what the soup of the day is.		
+E013	en	daily	Say that you want to take a walk in the park this afternoon.		
+E014	en	apology	Say sorry to a friend for forgetting their birthday.		
+E015	en	long	Explain why you prefer to work in the morning instead of the evening.		
+E016	en	request	Politely ask someone to turn down the music.		
+E017	en	tech	Say that the website is loading very slowly today.		
+E018	en	date-number	Tell someone the total comes to forty-five dollars and fifty cents.		
+E019	en	reply	Politely decline an invitation to a dinner on Friday.		
+E020	en	work	Tell your manager that the report will be ready by Friday afternoon.		
+E021	en	apology	Apologize to a customer for the late delivery of their package.		
+E022	en	chat	Say you are running a few minutes late and will be there soon.		
+E023	en	date-number	Say your flight leaves on the twelfth of January at six in the morning.		
+E024	en	long	Describe your favorite place in your hometown and why you like it.		
+E025	en	reply	Say thank you for the helpful advice.		
+E026	en	daily	Tell someone that you usually drink coffee in the morning.		
+E027	en	work	Thank a client for sending the signed contract.		
+E028	en	question	Ask a coworker how long the presentation will take.		
+E029	en	request	Ask your landlord to fix the heating as soon as possible.		
+E030	en	tech	Ask someone to restart the computer and try logging in again.		
+E031	en	date-number	Say that about three hundred people attended the event.		
+E032	en	request	Ask a friend to pick you up from the airport on Saturday.		
+E033	en	question	Ask a friend what time the movie starts.		
+E034	en	chat	Tell a friend you are looking forward to the trip next month.		
+E035	en	work	Ask a colleague whether they had time to review your proposal.		
+E036	en	reply	Reply that you will think about it and let them know tomorrow.		
+E037	en	apology	Say sorry for replying to an email so late.		
+E038	en	daily	Say that the weather has been quite cold this week.		
+E039	en	tech	Explain that you backed up all your files to an external drive.		
+E040	en	long	Explain how you got used to a new job in a few weeks.		
+E041	en	work	Write the opening line of an email that shares the minutes of a meeting.		
+E042	en	reply	Say that you completely agree with their suggestion.		
+E043	en	long	Describe a trip where everything went wrong but you still enjoyed it.		
+E044	en	tech	Tell a friend that your phone battery drains too quickly.		
+E045	en	date-number	Tell a friend that the train takes twenty minutes from here.		
+E046	en	apology	Apologize to your manager for a mistake in the monthly report.		
+E047	en	request	Ask a waiter to bring the bill.		
+E048	en	question	Ask a teacher whether the homework is due tomorrow.		
+E049	en	chat	Congratulate a friend on their new job.		
+E050	en	daily	Say that you are learning to cook a few new recipes.		
+E051	en	reply	Reply that you are not sure yet but will try your best.		
+E052	en	chat	Tell a friend that you forgot your umbrella and got completely wet.		
+E053	en	tech	Say the new keyboard is more comfortable than the old one.		
+E054	en	date-number	Say the package weighs about two kilograms.		
+E055	en	daily	Tell a friend you went to the library to borrow a few books.		
+E056	en	question	Ask a hotel clerk whether breakfast is included.		
+E057	en	long	Explain why you think reading every day is a good habit.		
+E058	en	work	Tell a customer that their order has been shipped and should arrive next week.		
+E059	en	apology	Apologize to a neighbor for the noise last night.		
+E060	en	request	Ask a colleague to proofread your email before you send it.		
+E061	en	tech	Report that the printer is out of paper again.		
+E062	en	daily	Say that you need to buy a present for your mother's birthday.		
+E063	en	request	Ask a neighbor to keep the noise down after ten o'clock.		
+E064	en	apology	Say you are sorry for cancelling at the last minute.		
+E065	en	date-number	Say the deadline for the application is the end of March.		
+E066	en	chat	Suggest meeting at the coffee shop near the station.		
+E067	en	reply	Say that it is no problem and you are happy to help.		
+E068	en	question	Ask a neighbor whether they know a good plumber.		
+E069	en	long	Describe the last time you cooked dinner for your friends.		
+E070	en	work	Say you will follow up with the supplier about the delayed delivery.		
+E071	en	work	Tell your team that the deadline has been extended by two days.		
+E072	en	chat	Tell your sister that you will call her tonight after dinner.		
+E073	en	date-number	Tell someone that the store opens at nine and closes at eight.		
+E074	en	tech	Say that you fixed the bug and pushed the change to the repository.		
+E075	en	question	Ask someone why the meeting was cancelled.		
+E076	en	apology	Apologize to a friend for being rude during the argument.		
+E077	en	daily	Tell someone that you have a dentist appointment tomorrow.		
+E078	en	reply	Say congratulations on the good news.		
+E079	en	request	Ask the bank to reset your online password.		
+E080	en	long	Explain what you would do if you had a free week to travel anywhere.		
+E081	en	question	Ask a friend which restaurant they would recommend for dinner.		
+E082	en	work	Offer to help a new colleague get used to the office.		
+E083	en	request	Ask a teacher for an extra day to finish your project.		
+E084	en	daily	Say that you cleaned the whole apartment on Sunday.		
+E085	en	reply	Reply that you have already finished the task.		
+E086	en	date-number	Say the room measures about twelve square meters.		
+E087	en	apology	Apologize for sending the wrong attachment.		
+E088	en	tech	Tell someone that the wireless network password has changed.		
+E089	en	long	Describe how you usually prepare for an important presentation.		
+E090	en	chat	Say you are too tired to go out tonight.		
+E091	en	tech	Explain that the application crashes when you open a large file.		
+E092	en	question	Ask a colleague who is responsible for the new project.		
+E093	en	reply	Say you hope they feel better soon.		
+E094	en	request	Ask a taxi driver to stop at the corner of the street.		
+E095	en	daily	Tell a friend that you are saving money for a holiday.		
+E096	en	work	Write a sentence that closes an email by inviting questions.		
+E097	en	long	Explain what you like and dislike about living in a big city.		
+E098	en	apology	Say sorry for taking so long to answer the question.		
+E099	en	chat	Tell a friend that the pizza last night was amazing.		
+E100	en	date-number	Say that the temperature will reach thirty degrees tomorrow.		
+E101	en	apology	Apologize to a waiter for spilling a drink on the table.		
+E102	en	long	Describe a book or movie that changed the way you think.		
+E103	en	work	Tell your manager you would like to discuss your schedule for next month.		
+E104	en	tech	Say that the security update will be installed tonight.		
+E105	en	question	Ask a shop assistant whether this jacket comes in a larger size.		
+E106	en	reply	Reply that Friday works well for you.		
+E107	en	chat	Ask a friend to send you the photos from the party.		
+E108	en	request	Ask a friend to lend you a charger for your phone.		
+E109	en	daily	Say that your neighbor gave you some fresh tomatoes.		
+E110	en	date-number	Tell a colleague the project will take roughly six months.		
+E111	en	work	Explain that the budget needs to be approved before the project can start.		
+E112	en	question	Ask a friend how they usually get to work.		
+E113	en	reply	Say that you will send the details by the end of the day.		
+E114	en	chat	Say good luck to a friend who has an important exam tomorrow.		
+E115	en	date-number	Say you were born in the spring of nineteen ninety-five.		
+E116	en	daily	Say that you fell asleep on the sofa while watching television.		
+E117	en	apology	Apologize to your team for the confusion about the schedule.		
+E118	en	request	Ask a classmate to share their notes from yesterday's lecture.		
+E119	en	long	Explain how you plan to spend the next holiday with your family.		
+E120	en	tech	Tell a colleague that the database needs more storage space.		

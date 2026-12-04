@@ -317,8 +317,92 @@ python3 tools/ai/score_english.py \
     printed as `n/a (mock)`, excluded from Overall Top-1 / Top-K, and flagged
     `MOCK RESULT — NOT A REAL MODEL SCORE`.
 
+## Writing test sentences
+
+`tools/ai/testset_builder.sh` shows one short writing prompt at a time, so you
+never have to think of a sentence yourself. You read the situation (for
+example 「同僚に、会議を木曜日に移したいと頼む一文」, with a short English line under
+it), type one natural sentence with your own input method, and the tool saves
+it as a test row.
+
+```sh
+tools/ai/testset_builder.sh              # opens http://127.0.0.1:<port>/ in your browser
+tools/ai/testset_builder.sh --lang en    # open in English mode
+tools/ai/testset_builder.sh --no-browser # only print the address
+```
+
+It uses `~/ime/build-tools/venv-ai` (SudachiPy), like the pair scripts. Stop it
+with Ctrl+C or by closing the page.
+
+*   **Japanese mode**: type a sentence, press Enter, check the reading, press
+    Enter again. The reading box is hiragana and editable; most of the time you
+    just press Enter. The reading comes from the same SudachiPy code and
+    normalisation as `make_japanese_pairs.py` (`personal.tsv` is used when
+    `~/ime/user-dicts/personal.tsv` exists), and what is saved is the reading
+    box text after `normalize_reading_for_zenz` (katakana, half-width ASCII), the
+    form `score_japanese.py` uses. The category comes from the prompt. For the
+    few prompts that continue the one before, the tick box "Use my previous
+    sentence as context" is already ticked and fills the context column; you
+    can also tick it yourself for any prompt. It is off otherwise.
+*   **English mode**: instructions are in English, you type a natural English
+    sentence and the page lists the rows it will save. Rows are derived from
+    the words you wrote, nothing is made up, and there are no `typo` rows:
+    *   `completion`: up to 3 words of 4 or more letters (no apostrophe), spread
+        over the sentence. `typed` is the first 2 letters (4-letter word), 3
+        letters (5-7) or 4 letters (8 or more), as you wrote them; `expected` is
+        the whole word.
+    *   `next-word`: up to 3 words that have at least 2 words before them,
+        spread over the sentence. `typed` is the text before the word (the last
+        12 words at most, punctuation kept, no trailing space); `expected` is
+        the word.
+    *   Words with digits, `@`, `/`, `.` inside or hyphens are not used, and a
+        row that is already in the file is not written twice.
+*   **Warnings** (never blocking, Enter saves anyway): the whole sentence is a
+    set phrase such as お世話になっております。, it is under 6 characters, or you
+    already saved it. These are the same kinds of lines the test-set design
+    note above tells you to avoid.
+*   **Buttons**: Skip shows the next prompt (skipped prompts do not come back),
+    Back opens the last sentence of this run for editing (Esc keeps the old one),
+    Delete removes the last sentence of this run (click twice). Back and Delete
+    only touch what this run wrote at the end of the file and refuse if you
+    changed the file meanwhile.
+*   **Progress**: the top line counts what is in the files, for example
+    `42 / 300 Japanese, 12 / 100 English`. About 360 Japanese and 120 English
+    prompts are in `tools/ai/testset_prompts.tsv` (all made up, no real names of
+    people or companies), mixed so that the first 100 already cover every
+    category: formal, casual, homophone, technical, name, long, date-time,
+    number-unit, address, loanword, question, request, apology, reply and
+    symbol. Add your own rows to that file if you like (columns: id, language,
+    category, instruction, English line, follows).
+
+Where things go (default `~/ime/testset`, or `--data-dir`; the folder is
+created `0700`, the files `0600`, UTF-8):
+
+| File | Content |
+| --- | --- |
+| `testset.tsv` | `reading<TAB>expected<TAB>category[<TAB>context]`, one row per sentence |
+| `english.tsv` | `typed<TAB>expected<TAB>kind` rows, each group after a `# sentence: ...` comment line (the readers skip comment lines; the tool uses it to count sentences and to support Back and Delete) |
+| `builder-progress.tsv` | prompt ids and events (`saved`, `skipped`, `deleted`) only, so a later run continues where you stopped; no sentence text |
+
+Files are only appended to, never rewritten or replaced by an empty file. Each
+saved block is one `write()` plus `fsync`, so closing the page or killing the
+process mid-save cannot leave half a row; Back and Delete swap in a complete new
+file with `os.replace`. Only one builder runs at a time per folder.
+
+Nothing leaves the Mac. The server listens on `127.0.0.1` only (requests need
+the right `Host` header and a per-run token), the page is one inline file with a
+strict Content-Security-Policy (`default-src 'none'`, `connect-src 'self'`: no
+fonts, scripts or requests from outside), no browser storage is used, and the
+process prints counts only, never sentence text, also not in errors. It never
+reads `~/Library/Application Support/Mozc`. Your sentences are kept out of
+training automatically by `testset_guard`, which `make_japanese_pairs.py` and
+`log_to_pairs.py` run against `testset.tsv`.
+
 ## Tests
 
 ```sh
 ~/ime/build-tools/venv-ai/bin/python -m unittest discover -s tools/ai/tests -v
 ```
+
+`tools/run_regression.sh` runs the same suite in its `ai-tools` check, so the
+test sentence builder tests (`test_testset_builder.py`) are included.
