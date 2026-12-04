@@ -34,18 +34,18 @@ Regenerate both scripts after any upstream Mozc merge that updates `id.def`.
 
 ## 2. Japanese user dictionaries
 
-User dictionaries live in `~/ime/user-dicts/` and are imported through the Mozc Dictionary Tool rather than compiled into the system dictionary.
+Keep Japanese user dictionaries in a local folder outside the repository (for example, `~/ime/user-dicts/`) and import them through the Mozc Dictionary Tool rather than compiling them into the system dictionary.
 
 ### UniDic-to-Mozc (~267k words)
 
 1.  Obtain or generate the converted Mozc user-dictionary text file from [UniDic-to-Mozc](https://github.com/jassdack/UniDic-to-Mozc) (do not import raw UniDic `lex.csv`).
-2.  Save it under `~/ime/user-dicts/`.
+2.  Save it in your local user-dictionaries folder (for example, `~/ime/user-dicts/`).
 3.  Open the Mozc Dictionary Tool (`辞書ツール`).
 4.  Choose **管理** (Manage) -> **新規辞書にインポート...** (Import to new dictionary...), select the file (UTF-8), and name the dictionary (for example, `UniDic`).
 
 ### Personal words (`personal.tsv`)
 
-`~/ime/user-dicts/personal.tsv` holds the owner's custom Japanese entries in Mozc's tab-separated user-dictionary format:
+A `personal.tsv` file (for example, `~/ime/user-dicts/personal.tsv`) holds your custom Japanese entries in Mozc's tab-separated user-dictionary format:
 
 ```text
 reading<TAB>word<TAB>part_of_speech<TAB>comment
@@ -60,22 +60,22 @@ Lines starting with `#` are comments. Example:
 To import or update it:
 
 1.  Open **辞書ツール** -> **管理** -> **選択した辞書にインポート...** (or **新規辞書にインポート...** on first import).
-2.  Select `~/ime/user-dicts/personal.tsv` (UTF-8).
+2.  Select your `personal.tsv` file (UTF-8).
 
 ## 3. English word lists
 
 English mode ([design note](design/english-mode.md)) uses two lists:
 
 *   The frequency list, copied into the app. `tools/english/prepare_word_list.sh` downloads the pinned file below to `src/data/english/generated/`, which Git ignores. Without it the app builds, and English mode shows no completions or fixes.
-*   `english-personal.txt` in the profile folder (`~/Library/Application Support/Mozc/`). Put a copy of the personal list there; it is read again when its date changes and English mode starts.
+*   `english-personal.txt` in the profile folder (`~/Library/Application Support/Mozc/`). Put a copy of your personal list there; it is read again when its date changes and English mode starts.
 
-The source files are kept under `~/ime/user-dicts/`:
+File details (if you keep local source copies outside the repository, a folder such as `~/ime/user-dicts/` is a convenient default):
 
-*   `~/ime/user-dicts/frequency_dictionary_en_82_765.txt` — SymSpell's English frequency list (`word<SPACE>count`, lowercase terms).
+*   `frequency_dictionary_en_82_765.txt` — SymSpell's English frequency list (`word<SPACE>count`, lowercase terms), downloaded to `src/data/english/generated/frequency_dictionary_en_82_765.txt` by `tools/english/prepare_word_list.sh`.
     *   Pinned source: `https://raw.githubusercontent.com/wolfgarbe/SymSpell/6b8efd7d5053b68013e0193357a79011aa648ce2/SymSpell/frequency_dictionary_en_82_765.txt`
     *   Verified size and hash: `1,332,881` bytes, `82,834` lines (not `82,765`), SHA-256 `c604e1121e398ae7c7fbf777f11e0a0f2fa66eda932cb9fba1321466cf3acd7b`.
     *   Loader note: the file starts with a UTF-8 BOM (`0xEF 0xBB 0xBF`). Any loader must strip the BOM (for example, open with `utf-8-sig` or strip `\uFEFF`) or the first word (`the`) will not match.
-*   `~/ime/user-dicts/english-personal.txt` — the owner's personal English terms, one word per line (UTF-8; blank lines and `#` comments ignored).
+*   `english-personal.txt` — your personal English terms, one word per line (UTF-8; blank lines and `#` comments ignored); copy it to `~/Library/Application Support/Mozc/english-personal.txt`.
 
 ## 4. Licences
 

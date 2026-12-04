@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1]
 REPORT = TOOLS / "regression_report.py"
 SCRIPT = TOOLS / "run_regression.sh"
+INC_SCRIPT = TOOLS / "check_incremental_build.sh"
 FLOW = "//session:session_handler_input_flow_test"
 
 
@@ -325,7 +327,7 @@ class JudgeTest(unittest.TestCase):
 
 
 class ScriptTest(unittest.TestCase):
-    """Options that must not start a build."""
+    """Script option handling, incremental-check gating, and AI venv checks."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -342,10 +344,100 @@ class ScriptTest(unittest.TestCase):
         self.tmpdir.mkdir()
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
                         TMPDIR=str(self.tmpdir), SHIM_ARGS=str(self.args_file))
-        self.env.pop("REGRESSION_RESULTS_DIR", None)
+        for var in ("REGRESSION_RESULTS_DIR", "OSHIRUKO_BUILD_TOOLS_DIR",
+                    "OSHIRUKO_AI_VENV", "OSHIRUKO_AI_TRAIN_VENV"):
+            self.env.pop(var, None)
 
-    def run_script(self, *args):
-        return subprocess.run([str(SCRIPT), *args], capture_output=True, text=True, env=self.env)
+    def run_script(self, *args, script=None, env=None):
+        return subprocess.run(
+            [str(script or SCRIPT), *args],
+            capture_output=True, text=True, env=env if env is not None else self.env,
+        )
+
+    def _make_sandbox_repo(self, *, inc_script_body: str, bazel_marker: Path | None = None):
+        """Create a minimal temp checkout copy of run_regression.sh with stub checks."""
+        repo = Path(self._tmp.name) / f"repo-{len(list(Path(self._tmp.name).iterdir()))}"
+        (repo / "tools" / "tests").mkdir(parents=True)
+        (repo / "tools" / "release" / "tests").mkdir(parents=True)
+        (repo / "tools" / "zenz_runtime").mkdir(parents=True)
+        (repo / "tools" / "dictionary" / "tests").mkdir(parents=True)
+        (repo / "src" / "mac").mkdir(parents=True)
+        (repo / "src" / "third_party" / "qt").mkdir(parents=True)
+        (repo / "src" / "data" / "dictionary_koyasi" / "generated" / "profiled").mkdir(parents=True)
+        (repo / "src" / "data" / "dictionary_koyasi" / "generated" / "profiled" / "mozcdic-ut-daily.txt").write_text("")
+
+        copied = repo / "tools" / "run_regression.sh"
+        shutil.copy2(SCRIPT, copied)
+        copied.chmod(0o755)
+
+        inc = repo / "tools" / "check_incremental_build.sh"
+        inc.write_text(inc_script_body)
+        inc.chmod(0o755)
+
+        (repo / "tools" / "regression_known_failures.txt").write_text("")
+        (repo / "tools" / "regression_report.py").write_text(
+            "#!/usr/bin/env python3\nprint('  Bazel tests:   1 passed, 0 failed')\n"
+        )
+        ok_test = (
+            "import unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_ok(self): pass\n"
+            "if __name__ == '__main__': unittest.main()\n"
+        )
+        for rel in (
+            "tools/tests/test_run_regression.py",
+            "tools/tests/test_macos_offline_audit.py",
+            "tools/release/tests/test_stub.py",
+            "tools/zenz_runtime/test_stub.py",
+            "tools/dictionary/tests/test_convert_nico_pixiv_pos.py",
+            "tools/dictionary/tests/test_pin_dictionary_inputs.py",
+            "tools/dictionary/tests/test_oshiruko_ut.py",
+        ):
+            (repo / rel).write_text(ok_test)
+        for rel in (
+            "tools/check_macos_offline_source.py",
+            "src/mac/preflight_mozkey_release_test.py",
+            "src/mac/test_postflight_mozkey_oss_filter.py",
+        ):
+            (repo / rel).write_text("import sys; sys.exit(0)\n")
+
+        shim_bin = repo / "_bin"
+        shim_bin.mkdir()
+        bazel_shim = shim_bin / "bazelisk"
+        marker_line = f'echo "$*" >> "{bazel_marker}"\n' if bazel_marker else ""
+        bazel_shim.write_text(f"#!/bin/sh\n{marker_line}exit 0\n")
+        bazel_shim.chmod(0o755)
+
+        log_dir = repo / "_logs"
+        env = dict(self.env, PATH=f"{shim_bin}:{os.environ['PATH']}", REGRESSION_RESULTS_DIR=str(log_dir))
+        return repo, copied, log_dir, env
+
+    def _make_fake_venv(self, path: Path, *, packages: set[str], rc: int = 0, call_log: Path | None = None):
+        """Create a fake virtualenv with bin/python supporting find_spec and unittest."""
+        (path / "bin").mkdir(parents=True)
+        py = path / "bin" / "python"
+        pkgs_literal = repr(sorted(packages))
+        log_literal = repr(str(call_log)) if call_log else "None"
+        py.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            f"PACKAGES = set({pkgs_literal})\n"
+            f"CALL_LOG = {log_literal}\n"
+            "if len(sys.argv) >= 3 and sys.argv[1] == '-c' and 'find_spec' in sys.argv[2]:\n"
+            "    mods = [m for m in sys.argv[3].split(',') if m]\n"
+            "    sys.exit(0 if all(m in PACKAGES for m in mods) else 1)\n"
+            "if CALL_LOG:\n"
+            "    with open(CALL_LOG, 'a', encoding='utf-8') as f:\n"
+            "        f.write(json.dumps({\n"
+            "            'argv': sys.argv[1:],\n"
+            "            'HF_HUB_OFFLINE': os.environ.get('HF_HUB_OFFLINE'),\n"
+            "            'TRANSFORMERS_OFFLINE': os.environ.get('TRANSFORMERS_OFFLINE'),\n"
+            "            'HF_HUB_DISABLE_TELEMETRY': os.environ.get('HF_HUB_DISABLE_TELEMETRY'),\n"
+            "        }) + '\\n')\n"
+            f"sys.exit({rc})\n"
+        )
+        py.chmod(0o755)
+        return path
 
     def test_list_prints_targets_and_leaves_nothing_behind(self):
         done = self.run_script("--list")
@@ -374,11 +466,17 @@ class ScriptTest(unittest.TestCase):
         done = self.run_script("--help")
         self.assertEqual(done.returncode, 0)
         self.assertIn("--fresh", done.stdout)
+        self.assertIn("--ai-venv", done.stdout)
+        self.assertIn("--ai-train-venv", done.stdout)
+        self.assertIn("OSHIRUKO_AI_VENV", done.stdout)
         self.assertIn("Minimums", done.stdout)
 
-    def test_unknown_option_and_bad_jobs_exit_2(self):
+    def test_unknown_option_and_bad_args_exit_2(self):
         self.assertEqual(self.run_script("--nope").returncode, 2)
         self.assertEqual(self.run_script("--jobs=x").returncode, 2)
+        self.assertEqual(self.run_script("--jobs").returncode, 2)
+        self.assertEqual(self.run_script("--ai-venv").returncode, 2)
+        self.assertEqual(self.run_script("--ai-train-venv").returncode, 2)
 
     def test_jobs_equals_form_is_accepted(self):
         self.assertEqual(self.run_script("--jobs=3", "--list").returncode, 0)
@@ -387,6 +485,190 @@ class ScriptTest(unittest.TestCase):
         text = SCRIPT.read_text()
         for name in ("MIN_TARGETS_FULL", "MIN_CASES_FULL", "MAX_SKIPPED_FULL", "REQUIRED_FLOW_TARGET"):
             self.assertRegex(text, rf"(?m)^{name}=\S+")
+
+    def test_failing_incremental_check_stops_before_bazel_tests(self):
+        marker = Path(self._tmp.name) / "bazel-called.txt"
+        _, copied, log_dir, env = self._make_sandbox_repo(
+            inc_script_body="#!/bin/sh\necho 'FAIL (header): stale object' >&2\nexit 1\n",
+            bazel_marker=marker,
+        )
+        done = self.run_script("--quick", script=copied, env=env)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r"incremental build\s+FAIL")
+        self.assertIn("FAIL (header): stale object", done.stderr)
+        self.assertIn("RESULT: FAIL", done.stdout)
+        self.assertFalse(marker.exists(), "Bazel tests must not run when incremental check fails")
+        self.assertFalse((log_dir / "bazel-test.log").exists())
+
+    def test_missing_ai_venvs_record_skip_never_silent_pass(self):
+        _, copied, log_dir, env = self._make_sandbox_repo(
+            inc_script_body="#!/bin/sh\necho 'PASS'\nexit 0\n",
+        )
+        missing_root = Path(self._tmp.name) / "does-not-exist"
+        env["OSHIRUKO_BUILD_TOOLS_DIR"] = str(missing_root)
+        done = self.run_script(script=copied, env=env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r"check: ai-tools\s+SKIP")
+        self.assertRegex(done.stdout, r"check: ai-colab-tests\s+SKIP")
+        self.assertNotRegex(done.stdout, r"check: ai-tools\s+PASS")
+        self.assertNotRegex(done.stdout, r"check: ai-colab-tests\s+PASS")
+        self.assertIn("2 skipped", done.stdout)
+        self.assertIn("SKIP: ai-tools", (log_dir / "check-ai-tools.log").read_text())
+        self.assertIn("SKIP: ai-colab-tests", (log_dir / "check-ai-colab-tests.log").read_text())
+
+    def test_incomplete_ai_venv_records_skip_not_silent_pass(self):
+        _, copied, _, env = self._make_sandbox_repo(
+            inc_script_body="#!/bin/sh\necho 'PASS'\nexit 0\n",
+        )
+        empty_ai = self._make_fake_venv(Path(self._tmp.name) / "empty-ai", packages=set())
+        empty_train = self._make_fake_venv(Path(self._tmp.name) / "empty-train", packages={"transformers"})
+        done = self.run_script(
+            f"--ai-venv={empty_ai}", f"--ai-train-venv={empty_train}", script=copied, env=env,
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r"check: ai-tools\s+SKIP.*missing required package")
+        self.assertRegex(done.stdout, r"check: ai-colab-tests\s+SKIP.*missing required package")
+        self.assertIn("2 skipped", done.stdout)
+
+    def test_present_ai_venvs_run_offline_and_propagate_failures(self):
+        _, copied, _, env = self._make_sandbox_repo(
+            inc_script_body="#!/bin/sh\necho 'PASS'\nexit 0\n",
+        )
+        call_log = Path(self._tmp.name) / "venv-calls.jsonl"
+        ai_venv = self._make_fake_venv(
+            Path(self._tmp.name) / "venv-ai", packages={"sudachipy"}, rc=0, call_log=call_log,
+        )
+        train_venv = self._make_fake_venv(
+            Path(self._tmp.name) / "venv-ai-train",
+            packages={"huggingface_hub", "transformers"}, rc=0, call_log=call_log,
+        )
+        done = self.run_script(
+            "--ai-venv", str(ai_venv), "--ai-train-venv", str(train_venv),
+            script=copied, env=env,
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r"check: ai-tools\s+PASS")
+        self.assertRegex(done.stdout, r"check: ai-colab-tests\s+PASS")
+        self.assertIn("0 skipped", done.stdout)
+        calls = [json.loads(line) for line in call_log.read_text().splitlines()]
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            self.assertEqual(call["HF_HUB_OFFLINE"], "1")
+            self.assertEqual(call["TRANSFORMERS_OFFLINE"], "1")
+            self.assertEqual(call["HF_HUB_DISABLE_TELEMETRY"], "1")
+        self.assertIn("tools/ai/tests", calls[0]["argv"])
+        self.assertIn("tools/ai/tests/test_colab_finetune.py", calls[1]["argv"])
+
+        # A failing AI test fails the regression suite.
+        bad_ai = self._make_fake_venv(Path(self._tmp.name) / "venv-ai-bad", packages={"sudachipy"}, rc=1)
+        done_fail = self.run_script(
+            f"--ai-venv={bad_ai}", f"--ai-train-venv={train_venv}",
+            script=copied, env=env,
+        )
+        self.assertEqual(done_fail.returncode, 1, done_fail.stdout + done_fail.stderr)
+        self.assertRegex(done_fail.stdout, r"check: ai-tools\s+FAIL")
+        self.assertIn("RESULT: FAIL", done_fail.stdout)
+
+
+class IncrementalCheckTest(unittest.TestCase):
+    """Self-test of tools/check_incremental_build.sh with a fake bazelisk."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        tmp = Path(self._tmp.name)
+        self.repo = tmp / "repo"
+        (self.repo / "tools").mkdir(parents=True)
+        self.probe_dir = self.repo / "src" / "bazel" / "incremental_check"
+        self.probe_dir.mkdir(parents=True)
+        self.script = self.repo / "tools" / "check_incremental_build.sh"
+        shutil.copy2(INC_SCRIPT, self.script)
+        self.script.chmod(0o755)
+        self.bin = tmp / "bin"
+        self.bin.mkdir()
+        self.trace = tmp / "trace.jsonl"
+
+    def _install_fake_bazel(self, mode: str):
+        bazel = self.bin / "bazelisk"
+        bazel.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, re, sys\n"
+            "from pathlib import Path\n"
+            f"MODE = {mode!r}\n"
+            f"TRACE = Path({str(self.trace)!r})\n"
+            "probe = Path.cwd() / 'bazel' / 'incremental_check'\n"
+            "h_path = probe / 'header_value.h'\n"
+            "g_path = probe / 'generated_value.txt'\n"
+            "h_txt = h_path.read_text()\n"
+            "g_txt = g_path.read_text()\n"
+            "h_val = int(re.search(r'kHeaderValue = (\\d+);', h_txt).group(1))\n"
+            "g_val = int(g_txt.strip())\n"
+            "entries = [json.loads(l) for l in TRACE.read_text().splitlines()] if TRACE.exists() else []\n"
+            "step = len(entries) + 1\n"
+            "entries.append({\n"
+            "    'step': step, 'h': h_val, 'g': g_val,\n"
+            "    'h_mtime': h_path.stat().st_mtime_ns, 'g_mtime': g_path.stat().st_mtime_ns,\n"
+            "})\n"
+            "TRACE.write_text('\\n'.join(json.dumps(e) for e in entries) + '\\n')\n"
+            "if MODE == 'build_fail':\n"
+            "    sys.exit(1)\n"
+            "if MODE == 'stale_header' and step == 2:\n"
+            "    h_val = entries[0]['h']\n"
+            "if MODE == 'stale_generated' and step == 3:\n"
+            "    g_val = entries[1]['g']\n"
+            "print(f'header={h_val} generated={g_val}')\n"
+        )
+        bazel.chmod(0o755)
+
+    def _run_inc(self):
+        env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}")
+        return subprocess.run([str(self.script)], capture_output=True, text=True, env=env)
+
+    def test_changes_header_and_generated_in_separate_steps(self):
+        self._install_fake_bazel("ok")
+        done = self._run_inc()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("PASS:", done.stdout)
+        entries = [json.loads(line) for line in self.trace.read_text().splitlines()]
+        self.assertEqual(len(entries), 3)
+        # Step 2 changes only header_value.h (generated_value.txt untouched).
+        self.assertNotEqual(entries[1]["h"], entries[0]["h"])
+        self.assertEqual(entries[1]["g"], entries[0]["g"])
+        self.assertEqual(entries[1]["g_mtime"], entries[0]["g_mtime"])
+        # Step 3 changes only generated_value.txt (header_value.h untouched).
+        self.assertEqual(entries[2]["h"], entries[1]["h"])
+        self.assertEqual(entries[2]["h_mtime"], entries[1]["h_mtime"])
+        self.assertNotEqual(entries[2]["g"], entries[1]["g"])
+        # Both temporary probe inputs are cleaned up on exit.
+        self.assertFalse((self.probe_dir / "header_value.h").exists())
+        self.assertFalse((self.probe_dir / "generated_value.txt").exists())
+
+    def test_detects_stale_header_only(self):
+        self._install_fake_bazel("stale_header")
+        done = self._run_inc()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("FAIL (header):", done.stderr)
+        self.assertIn("another run may be using this folder", done.stderr)
+        self.assertFalse((self.probe_dir / "header_value.h").exists())
+        self.assertFalse((self.probe_dir / "generated_value.txt").exists())
+
+    def test_detects_stale_generated_include_only(self):
+        self._install_fake_bazel("stale_generated")
+        done = self._run_inc()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("FAIL (generated include):", done.stderr)
+        self.assertIn("another run may be using this folder", done.stderr)
+        self.assertFalse((self.probe_dir / "header_value.h").exists())
+        self.assertFalse((self.probe_dir / "generated_value.txt").exists())
+
+    def test_build_failure_mentions_concurrent_run(self):
+        self._install_fake_bazel("build_fail")
+        done = self._run_inc()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("FAIL (baseline):", done.stderr)
+        self.assertIn("another run may be using this folder", done.stderr)
+        self.assertFalse((self.probe_dir / "header_value.h").exists())
+        self.assertFalse((self.probe_dir / "generated_value.txt").exists())
 
 
 if __name__ == "__main__":
