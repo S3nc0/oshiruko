@@ -36,7 +36,12 @@ default `${OSHIRUKO_BUILD_TOOLS_DIR:-$HOME/ime/build-tools}/venv-ai`), and
    only for Linux or Windows are skipped by Bazel and counted separately.
    This includes `//gui/config_dialog:config_dialog_appearance_test`, which
    opens the settings dialog on Qt's offscreen platform (no window appears) with
-   a fake settings server and a temporary profile.
+   a fake settings server and a temporary profile. The same binary runs
+   `editor_delegates_test.cc`, which drives the keymap editor and the
+   Fullwidth/Halfwidth table with Qt-level mouse and key events (never native
+   key events): the drop-down, key and command-sequence delegates, and Apply
+   after an edit of the table. With `OSHIRUKO_SNAPSHOT_DIR` set it also draws
+   those windows to PNG files.
 4. **Python checks**: offline audit, release preflight and postflight, release
    tools, dictionary tools (including `test_oshiruko_ut.py`), Zenz runtime lock,
    offline AI tool tests (`tools/ai/tests` with `venv-ai` and

@@ -18,6 +18,10 @@ notes are in [its README](docs/upstream/README.mozkey.md).
 
 ### Fixed
 
+- 2026-12-04: A choice in a drop-down of the editors (the Mode column of the keymap, the character form table) is stored and the drop-down closes. It connected to a signal Qt 6 no longer has, printed a Qt warning and stayed open.
+- 2026-12-04: A first click on a Command cell only selects it; the command window opens once on a double click, with Return, Enter or Space, or with a second click on the selected cell. Before, a single click opened it and a double click opened it twice. The edit goes to the cell that was edited even if rows were removed or the table sorted while the window was open.
+- 2026-12-04: The window that records a key is owned by its button only, and its slots ignore a call without a sender. It had two owners.
+- 2026-12-04: Editing the Fullwidth/Halfwidth table enables Apply. See [the keymap notes](docs/configurations.md#keymap-shortcut-keys) ([#21](https://github.com/S3nc0/oshiruko/pull/21)).
 - 2026-12-04: The settings no longer crash when you scroll with two fingers on a trackpad or with a mouse wheel. A wheel event over a scroll bar was passed back to its own scroll area until the stack ran out. Scrolling over a list, combo box, number box or slider now scrolls the list or the page and never changes the value ([#19](https://github.com/S3nc0/oshiruko/pull/19)).
 - 2026-12-04: Appearance changes now show while you type. They were saved, but the window shown while typing used its own suggestion settings, so only the window after Space changed ([#19](https://github.com/S3nc0/oshiruko/pull/19)).
 - 2026-12-04: The typing log drops a conversion you take back (Undo, or Backspace right after it) also when the setting that keeps learning after an undo is on; before, that text stayed in the log. Nothing is written when the log is off, in incognito mode, password fields or private input. Verbose (`--v=2`) and error log lines of the converter process and the client no longer print keys or typed text, only command types. See [the typing log guide](docs/typing_logger.md) ([#18](https://github.com/S3nc0/oshiruko/pull/18)).

@@ -5,6 +5,8 @@
 
 #include <QAbstractItemModel>
 #include <QKeyEvent>
+#include <QPersistentModelIndex>
+#include <QPointer>
 #include <QMouseEvent>
 #include <QWidget>
 
@@ -42,15 +44,8 @@ bool CommandSequenceDelegate::editorEvent(
   }
 
   switch (event->type()) {
-    case QEvent::MouseButtonRelease: {
-      QMouseEvent* mouse_event = static_cast<QMouseEvent*>(event);
-      if (mouse_event->button() != Qt::LeftButton) {
-        return false;
-      }
-      return OpenCommandSequenceEditor(
-          const_cast<QWidget*>(option.widget), model, index);
-    }
-
+    // A single click only selects the cell: the dialog opens on a double
+    // click or from the keyboard (below), and at most once for each of them.
     case QEvent::MouseButtonDblClick:
       return OpenCommandSequenceEditor(
           const_cast<QWidget*>(option.widget), model, index);
@@ -84,6 +79,18 @@ bool CommandSequenceDelegate::OpenCommandSequenceEditor(
     return false;
   }
 
+  // Only one dialog at a time: a second event that arrives while the dialog
+  // runs its own event loop must not open another.
+  if (dialog_open_) {
+    return true;
+  }
+
+  // The dialog runs a nested event loop, and the model can change in it (a
+  // row removed, the table sorted by the command column). Keep the cell by a
+  // persistent index and the model by a guarded pointer.
+  const QPersistentModelIndex persistent_index(index);
+  const QPointer<QAbstractItemModel> guarded_model(model);
+
   QString raw_sequence = index.data(Qt::UserRole).toString();
   if (raw_sequence.isEmpty()) {
     raw_sequence = index.data(Qt::EditRole).toString();
@@ -92,15 +99,22 @@ bool CommandSequenceDelegate::OpenCommandSequenceEditor(
   CommandSequenceEditorDialog dialog(raw_commands_, raw_to_display_, parent);
   dialog.SetCommandSequence(raw_sequence);
 
-  if (dialog.exec() != QDialog::Accepted) {
+  dialog_open_ = true;
+  const int result = dialog.exec();
+  dialog_open_ = false;
+  if (result != QDialog::Accepted) {
+    return true;
+  }
+  if (guarded_model.isNull() || !persistent_index.isValid()) {
+    // The cell is gone: there is nothing to store the sequence in.
     return true;
   }
 
   const QString new_raw_sequence = dialog.command_sequence();
   const QString new_display_text = dialog.display_text();
 
-  model->setData(index, new_display_text, Qt::EditRole);
-  model->setData(index, new_raw_sequence, Qt::UserRole);
+  guarded_model->setData(persistent_index, new_display_text, Qt::EditRole);
+  guarded_model->setData(persistent_index, new_raw_sequence, Qt::UserRole);
   return true;
 }
 

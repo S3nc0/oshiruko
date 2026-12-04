@@ -44,7 +44,14 @@ There are three predefined keymaps
 *   MS-IME (default for Windows)
 *   Kotoeri (default for macOS)
 
-Full customization is also available.
+Full customization is also available. In the keymap editor:
+
+*   **Mode** is a drop-down list: pick an entry and it is stored at once.
+*   **Key** opens a small window that records the key you press.
+*   **Command** opens the command sequence window on a double click, with
+    Return, Enter or Space on the selected cell, or with a second click on a
+    cell that is already selected (after a short pause). A first click only
+    selects the cell, and only one such window is open at a time.
 
 ### Input modes
 

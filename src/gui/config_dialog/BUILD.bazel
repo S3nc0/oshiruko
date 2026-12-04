@@ -377,7 +377,10 @@ mozc_macos_qt_application(
 mozc_cc_qt_library(
     name = "config_dialog_appearance_test_lib",
     testonly = True,
-    srcs = ["config_dialog_appearance_test.cc"],
+    srcs = [
+        "config_dialog_appearance_test.cc",
+        "editor_delegates_test.cc",
+    ],
     tags = ["manual"],
     deps = [
         ":config_dialog",

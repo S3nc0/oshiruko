@@ -48,7 +48,12 @@ class CharacterFormEditor : public QTableWidget {
   void Save(config::Config *config);
 
  private:
+  // Tells the settings dialog that the user changed a rule, so that it can
+  // update its Apply button.
+  void NotifyModified();
+
   std::unique_ptr<ComboBoxDelegate> delegate_;
+  bool loading_ = false;
 };
 
 }  // namespace gui

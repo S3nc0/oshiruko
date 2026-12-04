@@ -2328,6 +2328,74 @@ TEST_F(ConfigDialogEnglishTest, Snapshots) {
   SetDarkChrome(false);
 }
 
+// The Fullwidth/Halfwidth table is a part of the Apply decision like every
+// other control.
+TEST_F(ConfigDialogAppearanceTest, EditingTheCharacterFormTableEnablesApply) {
+  Open(Config());
+  auto* table = Find<QTableWidget>("characterFormEditor");
+  ASSERT_NE(nullptr, table);
+  QPushButton* apply = Buttons()->button(QDialogButtonBox::Apply);
+  ASSERT_FALSE(apply->isEnabled());
+
+  QTableWidgetItem* item = table->item(0, 2);
+  ASSERT_NE(nullptr, item);
+  const QString before = item->text();
+  const QString other = before == QStringLiteral("Halfwidth")
+                            ? QStringLiteral("Fullwidth")
+                            : QStringLiteral("Halfwidth");
+  // The way the dropdown delegate stores a choice.
+  table->model()->setData(table->model()->index(0, 2), other, Qt::EditRole);
+  QCoreApplication::processEvents();
+  EXPECT_TRUE(apply->isEnabled());
+
+  // Putting the old value back is no change any more.
+  table->model()->setData(table->model()->index(0, 2), before, Qt::EditRole);
+  QCoreApplication::processEvents();
+  EXPECT_FALSE(apply->isEnabled());
+}
+
+// With OSHIRUKO_SNAPSHOT_DIR set, draws the Apply button before and after a
+// change in the Fullwidth/Halfwidth table.
+TEST_F(ConfigDialogAppearanceTest, CharacterFormSnapshots) {
+  const char* dir = getenv("OSHIRUKO_SNAPSHOT_DIR");
+  if (dir == nullptr || *dir == '\0') {
+    GTEST_SKIP() << "OSHIRUKO_SNAPSHOT_DIR is not set";
+  }
+  QDir().mkpath(QString::fromUtf8(dir));
+  Open(Config());
+  auto* table = Find<QTableWidget>("characterFormEditor");
+  ASSERT_NE(nullptr, table);
+  auto* tabs = Find<QTabWidget>("configDialogTabWidget");
+  for (int i = 0; i < tabs->count(); ++i) {
+    if (tabs->widget(i)->isAncestorOf(table)) {
+      tabs->setCurrentIndex(i);
+    }
+  }
+  dialog_->resize(700, 700);
+  dialog_->show();
+  QCoreApplication::processEvents();
+  for (QWidget* w = table->parentWidget(); w != nullptr; w = w->parentWidget()) {
+    if (auto* area = qobject_cast<QScrollArea*>(w)) {
+      area->ensureWidgetVisible(table);
+      break;
+    }
+  }
+  QCoreApplication::processEvents();
+  const auto save = [&](const char* name) {
+    const QString file =
+        QStringLiteral("%1/%2.png").arg(QString::fromUtf8(dir)).arg(name);
+    EXPECT_TRUE(dialog_->grab().save(file)) << file.toStdString();
+  };
+  save("character-form-1-before");
+  QTableWidgetItem* item = table->item(0, 2);
+  const QString other = item->text() == QStringLiteral("Halfwidth")
+                            ? QStringLiteral("Fullwidth")
+                            : QStringLiteral("Halfwidth");
+  table->model()->setData(table->model()->index(0, 2), other, Qt::EditRole);
+  QCoreApplication::processEvents();
+  save("character-form-2-after-edit");
+  dialog_->hide();
+}
 
 }  // namespace
 }  // namespace gui

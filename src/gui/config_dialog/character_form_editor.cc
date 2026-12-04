@@ -110,6 +110,8 @@ CharacterFormEditor::CharacterFormEditor(QWidget *parent)
   setSelectionBehavior(QAbstractItemView::SelectItems);
   setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
   verticalHeader()->hide();
+  connect(this, &QTableWidget::itemChanged, this,
+          [this](QTableWidgetItem *) { NotifyModified(); });
 #ifdef __APPLE__
   // grid is basically hidden in mac ui.
   // Please take a look at iTunes.
@@ -117,7 +119,22 @@ CharacterFormEditor::CharacterFormEditor(QWidget *parent)
 #endif  // __APPLE__
 }
 
+void CharacterFormEditor::NotifyModified() {
+  if (loading_) {
+    return;
+  }
+  // The settings dialog decides on Apply from all of its controls. Its
+  // slot is called by name, as the table does not know the dialog's class;
+  // it does nothing for a window without such a slot.
+  QWidget *dialog = window();
+  if (dialog == nullptr || dialog == this) {
+    return;
+  }
+  QMetaObject::invokeMethod(dialog, "EnableApplyButton", Qt::QueuedConnection);
+}
+
 void CharacterFormEditor::Load(const config::Config &config) {
+  loading_ = true;
   clear();
   QStringList header;
   header << tr("Group") << tr("Composition") << tr("Conversion");
@@ -178,6 +195,7 @@ void CharacterFormEditor::Load(const config::Config &config) {
     content_height += rowHeight(row);
   }
   setFixedHeight(content_height);
+  loading_ = false;
 }
 
 void CharacterFormEditor::Save(config::Config *config) {

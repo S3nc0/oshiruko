@@ -39,6 +39,7 @@ class CommandSequenceDelegate : public QItemDelegate {
 
   QStringList raw_commands_;
   QHash<QString, QString> raw_to_display_;
+  mutable bool dialog_open_ = false;
 };
 
 }  // namespace gui
