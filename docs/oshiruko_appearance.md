@@ -134,10 +134,17 @@ control, only its own field is written. One side effect is on purpose: when you
 change the candidate font, the older shared font field (`candidate_ruby_font_name`)
 follows it, as before, and a ruby window that had no font of its own then gets
 its own font name, so that it keeps the font it showed. An older
-profile that only has the dark-mode switch still shows Dark. The status
+profile that only has the dark-mode switch still shows Dark; choosing Auto
+there writes the theme field. Auto is the field's default, but saving turns
+the old switch off, and the switch off without a theme field means Light. In the same way, the
+system font chosen for a window whose font came from the shared field is
+written as an empty name. The status
 indicator's `use_custom_colors` is recalculated only when one of its five
-colours was changed in the dialog. The other tabs of the settings dialog write
-their own fields on every save, as before; that is not part of this page.
+colours was changed in the dialog. The other tabs follow the same rule for
+absent fields: a field that was absent and still shows its default is not
+written, so OK on an empty profile leaves it empty. A list the dialog fills in
+for display (the default character form rules) is not written unless you
+change it.
 
 **Tests.** `//gui/config_dialog:config_dialog_appearance_test` opens the real
 dialog on Qt's offscreen platform with a fake settings server and a temporary

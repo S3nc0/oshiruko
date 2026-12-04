@@ -17,6 +17,7 @@
 
 #include "absl/strings/ascii.h"
 #include "absl/strings/str_split.h"
+#include "gui/config_dialog/dialog_teardown.h"
 
 namespace mozc {
 namespace gui {
@@ -170,6 +171,13 @@ CommandSequenceEditorDialog::CommandSequenceEditorDialog(
 
   PopulateAvailableCommands();
   resize(640, 420);
+}
+
+// Its child widgets are deleted after this, and an editor that still has
+// focus commits its text while it goes: no slot or lambda of this dialog may
+// run on it any more.
+CommandSequenceEditorDialog::~CommandSequenceEditorDialog() {
+  DisconnectChildrenFrom(this);
 }
 
 void CommandSequenceEditorDialog::SetCommandSequence(

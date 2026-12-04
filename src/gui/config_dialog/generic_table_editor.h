@@ -48,6 +48,7 @@ class GenericTableEditorDialog : public QDialog,
 
  public:
   explicit GenericTableEditorDialog(QWidget *parent, size_t column_size);
+  ~GenericTableEditorDialog() override;
 
   bool LoadFromString(const std::string &str);
   const std::string &table() const;

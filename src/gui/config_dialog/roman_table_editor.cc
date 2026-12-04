@@ -82,6 +82,7 @@
 #include "base/vlog.h"
 #include "gui/base/table_util.h"
 #include "gui/base/util.h"
+#include "gui/config_dialog/dialog_teardown.h"
 #include "gui/config_dialog/generic_table_editor.h"
 
 namespace mozc {
@@ -1262,6 +1263,9 @@ void RomanTableEditorDialog::ManagePersonalPresets() {
   // transaction. No personal-preset changes are committed on Cancel.
   config::Config staged = personal_presets_;
   QDialog manager(this);
+  // The lambdas below refer to local variables; none may run while the
+  // manager deletes its children at the end of this function.
+  const DisconnectChildrenOnExit disconnect_on_exit(&manager);
   manager.setWindowTitle(tr("Manage personal presets"));
   manager.setMinimumSize(600, 390);
   manager.resize(740, 480);

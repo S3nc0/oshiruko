@@ -45,6 +45,7 @@
 #include "absl/strings/string_view.h"
 #include "base/container/flat_map.h"
 #include "gui/base/util.h"
+#include "gui/config_dialog/dialog_teardown.h"
 
 #if defined(__ANDROID__) || defined(__wasm__)
 #error "This platform is not supported."
@@ -734,6 +735,11 @@ KeyBindingEditor::KeyBindingEditor(QWidget *parent, QWidget *trigger_parent)
 
   setFocusProxy(KeyBindingLineEdit);
 }
+
+// Its child widgets are deleted after this, and an editor that still has
+// focus commits its text while it goes: no slot or lambda of this dialog may
+// run on it any more.
+KeyBindingEditor::~KeyBindingEditor() { DisconnectChildrenFrom(this); }
 
 void KeyBindingEditor::Clicked(QAbstractButton *button) {
   switch (KeyBindingEditorbuttonBox->buttonRole(button)) {

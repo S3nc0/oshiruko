@@ -45,6 +45,7 @@
 #include "base/file_stream.h"
 #include "base/port.h"
 #include "gui/base/util.h"
+#include "gui/config_dialog/dialog_teardown.h"
 
 namespace mozc {
 namespace gui {
@@ -112,6 +113,13 @@ GenericTableEditorDialog::GenericTableEditorDialog(QWidget *parent,
 
   GuiUtil::ReplaceWidgetLabels(this);
   UpdateMenuStatus();
+}
+
+// Its child widgets are deleted after this, and an editor that still has
+// focus commits its text while it goes: no slot or lambda of this dialog may
+// run on it any more.
+GenericTableEditorDialog::~GenericTableEditorDialog() {
+  DisconnectChildrenFrom(this);
 }
 
 QTableWidget *GenericTableEditorDialog::mutable_table_widget() {
