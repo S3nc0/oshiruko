@@ -112,6 +112,7 @@
 #include <QColor>
 #include <QColorDialog>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QScreen>
 
 #include "absl/log/check.h"
@@ -181,21 +182,37 @@ QAbstractScrollArea *FindAncestorScrollArea(QWidget *widget) {
   return nullptr;
 }
 
-void ForwardWheelEventToScrollArea(QWidget *source, QWheelEvent *event) {
-  QAbstractScrollArea *scroll_area = FindAncestorScrollArea(source);
-  if (scroll_area == nullptr) {
-    return;
+// Controls whose value a wheel gesture must never change. A scroll bar is a
+// QAbstractSlider too, but it is how a scroll area scrolls, so it is left alone:
+// handing its event to the scroll area would come straight back to it.
+bool IsWheelProtectedControl(const QWidget *widget) {
+  if (qobject_cast<const QScrollBar *>(widget) != nullptr) {
+    return false;
   }
+  return qobject_cast<const QComboBox *>(widget) != nullptr ||
+         qobject_cast<const QAbstractSlider *>(widget) != nullptr ||
+         qobject_cast<const QAbstractSpinBox *>(widget) != nullptr;
+}
 
-  QWidget *viewport = scroll_area->viewport();
-  const QPointF viewport_position =
-      viewport->mapFromGlobal(event->globalPosition().toPoint());
-  QWheelEvent forwarded_event(
-      viewport_position, event->globalPosition(), event->pixelDelta(),
-      event->angleDelta(), event->buttons(), event->modifiers(), event->phase(),
-      event->inverted(), Qt::MouseEventNotSynthesized,
-      event->pointingDevice());
-  QCoreApplication::sendEvent(viewport, &forwarded_event);
+// Scrolls the innermost scroll area around `source` that can still move, so a
+// list inside a page scrolls first and the page takes over at its end.
+void ForwardWheelEventToScrollArea(QWidget *source, QWheelEvent *event) {
+  for (QAbstractScrollArea *scroll_area = FindAncestorScrollArea(source);
+       scroll_area != nullptr;
+       scroll_area = FindAncestorScrollArea(scroll_area)) {
+    QWidget *viewport = scroll_area->viewport();
+    const QPointF viewport_position =
+        viewport->mapFromGlobal(event->globalPosition());
+    QWheelEvent forwarded_event(
+        viewport_position, event->globalPosition(), event->pixelDelta(),
+        event->angleDelta(), event->buttons(), event->modifiers(),
+        event->phase(), event->inverted(), Qt::MouseEventNotSynthesized,
+        event->pointingDevice());
+    QCoreApplication::sendEvent(viewport, &forwarded_event);
+    if (forwarded_event.isAccepted()) {
+      return;
+    }
+  }
 }
 
 int FindComboBoxItemByData(QComboBox *combo_box, const QString &data) {
@@ -4467,7 +4484,6 @@ QWidget* ConfigDialog::CreateOshirukoAppearanceSection(QWidget* parent,
 
   auto* preview = new OshirukoWindowPreview(body);
   preview->setObjectName(QStringLiteral("candidateWindowAppearancePreview"));
-  preview->setProperty("suggestion", false);
   oshiruko_previews_.push_back(preview);
   body_layout->addWidget(preview);
   // AUTO follows the system theme, also while the dialog is open.
@@ -4598,8 +4614,7 @@ void ConfigDialog::RefreshOshirukoPreviews() {
   const renderer::SystemColorTheme system_theme = renderer::GetSystemColorTheme();
   for (QWidget* widget : oshiruko_previews_) {
     static_cast<OshirukoWindowPreview*>(widget)->SetLook(
-        renderer::BuildCandidateWindowLook(
-            pending, system_theme, widget->property("suggestion").toBool()));
+        renderer::BuildCandidateWindowLook(pending, system_theme));
   }
 }
 
@@ -6293,15 +6308,9 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
     page_layout->setSpacing(9);
 
     // The candidate window is previewed at the top of the page, next to its
-    // theme, corner radius and opacity. The suggestion window has a preview of
-    // the same kind here; the ruby window keeps its older approximation.
-    if (index == 1) {
-      auto* preview = new OshirukoWindowPreview(page);
-      preview->setObjectName(prefix + QStringLiteral("AppearancePreview"));
-      preview->setProperty("suggestion", true);
-      oshiruko_previews_.push_back(preview);
-      page_layout->addWidget(preview);
-    } else if (index == 2) {
+    // theme, corner radius and opacity; the suggestion window is drawn the
+    // same way. The ruby window keeps its older approximation.
+    if (index == 2) {
       auto* preview = new RendererWindowAppearancePreview(
           this, static_cast<RendererWindowAppearancePreview::Kind>(index),
           page);
@@ -6567,9 +6576,19 @@ void ConfigDialog::InitializeRendererAppearanceControls() {
     editor_layout->addStretch();
     editor_scroll->setWidget(editor);
     page_layout->addWidget(editor_scroll);
-    // The pages differ in height (only two have a preview): keep the editor at
-    // the top of its page.
+    // The pages differ in height (only the ruby page has a preview): keep the
+    // editor at the top of its page.
     page_layout->addStretch(1);
+    if (index == 1) {
+      // The suggestion window (shown while typing) is drawn with the
+      // candidate window's look, so it has no settings of its own any more.
+      // Its controls are kept, hidden, only so that loading a profile still
+      // finds them; nothing reads or writes them (see
+      // ConvertRendererAppearanceToProto).
+      page->setParent(group);
+      page->hide();
+      continue;
+    }
     window_tabs->addTab(page, titles[index]);
   }
   // The old table headers and row labels are deleted here; the moved editors
@@ -7880,8 +7899,11 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
   return;
 #endif  // !defined(_WIN32) && !defined(__APPLE__)
 
-  // The three window fonts. A window without a font of its own shows the older
-  // shared font; a saved empty name is the system font and is its own value.
+  // The candidate and ruby window fonts. A window without a font of its own
+  // shows the older shared font; a saved empty name is the system font and is
+  // its own value. The suggestion window is drawn with the candidate window's
+  // look: none of the suggest_window_* fields is written here, so a profile
+  // keeps whatever older versions stored in them.
   // (Linux has dedicated font selectors, above; the hidden legacy widgets are
   // not initialized there.)
   {
@@ -7900,14 +7922,6 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
           } else {
             config->clear_candidate_ruby_font_name();
           }
-        });
-    SaveFontUnlessShown(
-        FindComboBox(this, "suggestWindowFontNameComboBox"),
-        config->has_suggest_window_font_name()
-            ? config->suggest_window_font_name()
-            : config->candidate_ruby_font_name(),
-        [config](const std::string& v) {
-          config->set_suggest_window_font_name(v);
         });
     SaveFontUnlessShown(
         FindComboBox(this, "rubyWindowFontNameComboBox"),
@@ -8028,11 +8042,9 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
         static_cast<int>(config::Config::RENDERER_WINDOW_COLOR_AUTO);
     const int candidate_theme = GetComboCurrentData(
         FindComboBox(this, "candidateWindowColorThemeComboBox"), auto_theme);
-    const int suggest_theme = GetComboCurrentData(
-        FindComboBox(this, "suggestWindowColorThemeComboBox"), auto_theme);
     const int ruby_theme = GetComboCurrentData(
         FindComboBox(this, "rubyWindowColorThemeComboBox"), auto_theme);
-    SaveWindowThemes(candidate_theme, &suggest_theme, &ruby_theme, config);
+    SaveWindowThemes(candidate_theme, nullptr, &ruby_theme, config);
   }
 
   // An absent palette stays absent while its controls still show the stored
@@ -8045,14 +8057,6 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
         this, QStringLiteral("candidateWindow"),
         config->mutable_candidate_window_custom_color_palette());
   }
-  if (!CandidatePaletteMatchesProto(
-          GetCandidatePaletteButtons(this, QStringLiteral("suggestWindow"),
-                                     kLightCandidatePalette),
-          config->suggest_window_custom_color_palette())) {
-    SaveCandidatePaletteToProto(
-        this, QStringLiteral("suggestWindow"),
-        config->mutable_suggest_window_custom_color_palette());
-  }
   if (!RubyPaletteMatchesProto(
           GetRubyPaletteButtons(this, QStringLiteral("rubyWindow"),
                                 kLightRubyPalette),
@@ -8064,9 +8068,6 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
   save_spin("candidateWindowSizePercentSpinBox",
             config->candidate_window_size_percent(),
             &config::Config::set_candidate_window_size_percent);
-  save_spin("suggestWindowSizePercentSpinBox",
-            config->suggest_window_size_percent(),
-            &config::Config::set_suggest_window_size_percent);
   save_spin("rubyWindowSizePercentSpinBox",
             config->ruby_window_size_percent(),
             &config::Config::set_ruby_window_size_percent);
@@ -8074,9 +8075,6 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
   save_weight("candidateWindowFontWeightComboBox",
               config->candidate_window_font_weight(),
               &config::Config::set_candidate_window_font_weight);
-  save_weight("suggestWindowFontWeightComboBox",
-              config->suggest_window_font_weight(),
-              &config::Config::set_suggest_window_font_weight);
   save_weight("rubyWindowFontWeightComboBox",
               config->ruby_window_font_weight(),
               &config::Config::set_ruby_window_font_weight);
@@ -8084,9 +8082,6 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
   save_spin("candidateWindowCornerRadiusSpinBox",
             config->candidate_window_custom_corner_radius(),
             &config::Config::set_candidate_window_custom_corner_radius);
-  save_spin("suggestWindowCornerRadiusSpinBox",
-            config->suggest_window_custom_corner_radius(),
-            &config::Config::set_suggest_window_custom_corner_radius);
   save_spin("rubyWindowCornerRadiusSpinBox",
             config->ruby_window_custom_corner_radius(),
             &config::Config::set_ruby_window_custom_corner_radius);
@@ -8094,9 +8089,6 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
   save_spin("candidateWindowOpacityPercentSpinBox",
             config->candidate_window_opacity_percent(),
             &config::Config::set_candidate_window_opacity_percent);
-  save_spin("suggestWindowOpacityPercentSpinBox",
-            config->suggest_window_opacity_percent(),
-            &config::Config::set_suggest_window_opacity_percent);
   save_spin("rubyWindowOpacityPercentSpinBox",
             config->ruby_window_opacity_percent(),
             &config::Config::set_ruby_window_opacity_percent);
@@ -8143,18 +8135,6 @@ void ConfigDialog::ConvertRendererAppearanceToProto(
   save_spin("candidateWindowShadowDistanceSpinBox",
             config->candidate_window_shadow_distance(),
             &config::Config::set_candidate_window_shadow_distance);
-  save_spin("suggestWindowShadowSizeSpinBox",
-            config->suggest_window_shadow_size(),
-            &config::Config::set_suggest_window_shadow_size);
-  save_spin("suggestWindowShadowOpacityPercentSpinBox",
-            config->suggest_window_shadow_opacity_percent(),
-            &config::Config::set_suggest_window_shadow_opacity_percent);
-  save_spin("suggestWindowShadowAngleDegreesSpinBox",
-            config->suggest_window_shadow_angle_degrees() % 360u,
-            &config::Config::set_suggest_window_shadow_angle_degrees);
-  save_spin("suggestWindowShadowDistanceSpinBox",
-            config->suggest_window_shadow_distance(),
-            &config::Config::set_suggest_window_shadow_distance);
   save_spin("rubyWindowShadowSizeSpinBox", config->ruby_window_shadow_size(),
             &config::Config::set_ruby_window_shadow_size);
   save_spin("rubyWindowShadowOpacityPercentSpinBox",
@@ -10023,17 +10003,17 @@ void ConfigDialog::changeEvent(QEvent* event) {
 bool ConfigDialog::eventFilter(QObject *obj, QEvent *event) {
   if (event->type() == QEvent::Wheel) {
     QWidget *widget = qobject_cast<QWidget *>(obj);
-    if (widget != nullptr && isAncestorOf(widget) &&
-        (qobject_cast<QComboBox *>(widget) != nullptr ||
-         qobject_cast<QAbstractSlider *>(widget) != nullptr ||
-         qobject_cast<QAbstractSpinBox *>(widget) != nullptr)) {
-      // QComboBox and QAbstractSpinBox normally consume wheel gestures to
-      // change their value.  In a settings dialog this is easy to trigger
-      // accidentally while scrolling.  Keep the setting unchanged and, when
-      // the control lives in a scroll area, forward the same gesture to that
-      // scroll area instead.
-      ForwardWheelEventToScrollArea(widget,
-                                    static_cast<QWheelEvent *>(event));
+    if (widget != nullptr && IsWheelProtectedControl(widget) &&
+        isAncestorOf(widget)) {
+      // This filter is installed on the whole application, so it also sees the
+      // events it sends itself. The flag makes sure one gesture is forwarded
+      // once; a control reached while forwarding just keeps its value.
+      if (!forwarding_wheel_event_) {
+        forwarding_wheel_event_ = true;
+        ForwardWheelEventToScrollArea(widget,
+                                      static_cast<QWheelEvent *>(event));
+        forwarding_wheel_event_ = false;
+      }
       return true;
     }
   }

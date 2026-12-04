@@ -138,6 +138,31 @@ CandidateWindow SuggestionWindow() {
   return window;
 }
 
+// The same three rows while typing (a suggestion: no numbers, nothing
+// focused), after Tab (a prediction) and after Space (a conversion). The window
+// must not change size or move its text between the three.
+CandidateWindow SameTextWindow(mozc::commands::Category category) {
+  CandidateWindow window;
+  window.set_category(category);
+  window.set_size(3);
+  window.set_position(0);
+  window.set_page_size(9);
+  const bool numbered = category != mozc::commands::SUGGESTION;
+  const char *values[] = {"ありがとう", "ありがとうございます", "有難う"};
+  const char *numbers[] = {"1", "2", "3"};
+  for (int i = 0; i < 3; ++i) {
+    AddCandidate(&window, i, values[i], numbered ? numbers[i] : nullptr,
+                 nullptr, i == 1, false);
+  }
+  if (numbered) {
+    window.set_focused_index(0);
+    window.mutable_footer()->set_index_visible(true);
+  } else {
+    window.mutable_footer()->set_label("Tabキーで選択");
+  }
+  return window;
+}
+
 CandidateWindow UsageWindow(bool ai) {
   CandidateWindow window = ConversionWindow(1, false);
   auto *usages = window.mutable_usages();
@@ -254,6 +279,45 @@ bool RenderCandidates(const CandidateWindow &window, WritingDirection direction,
   return Snapshot(view, size, options, path);
 }
 
+// Lays the three states of SameTextWindow() out and reports any difference
+// in size or in where the candidate text starts.
+bool SameLayoutInEveryState(WritingDirection direction,
+                            const Options &options) {
+  InstallStyle(options);
+  bool same = true;
+  NSSize first_size = NSZeroSize;
+  mozc::Point first_anchor;
+  bool first = true;
+  for (const mozc::commands::Category category :
+       {mozc::commands::SUGGESTION, mozc::commands::PREDICTION,
+        mozc::commands::CONVERSION}) {
+    const CandidateWindow window = SameTextWindow(category);
+    CandidateView *view =
+        [[CandidateView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
+    [view setWritingDirection:direction];
+    [view setCandidateWindow:&window];
+    const NSSize size = [view updateLayout];
+    const mozc::Point anchor = [view candidateAnchorOffset];
+    std::printf("layout %s %s: %.0fx%.0f, text at %d,%d\n",
+                direction == WritingDirection::kVertical ? "vertical"
+                                                         : "horizontal",
+                std::string(mozc::commands::Category_Name(category)).c_str(), size.width,
+                size.height, anchor.x, anchor.y);
+    if (first) {
+      first_size = size;
+      first_anchor = anchor;
+      first = false;
+    } else if (!NSEqualSizes(size, first_size) || anchor.x != first_anchor.x ||
+               anchor.y != first_anchor.y) {
+      same = false;
+    }
+  }
+  if (!same) {
+    std::fprintf(stderr, "the window changes between the three states\n");
+  }
+  return same;
+}
+
 bool RenderUsage(const CandidateWindow &window, WritingDirection direction,
                  const Options &options, NSString *path) {
   InstallStyle(options);
@@ -293,6 +357,23 @@ int RunCandidateViewSnapshot(int argc, char **argv) {
     for (const bool dark : {false, true}) {
       Options o;
       o.dark = dark;
+      // The same text while typing, after Tab and after Space, in two base
+      // colours: the windows must look the same and not jump.
+      for (const MaterialSeed seed : {MaterialSeed::kGreen, MaterialSeed::kBlue}) {
+        Options s = o;
+        s.seed = seed;
+        save(SameLayoutInEveryState(WritingDirection::kHorizontal, s));
+        save(RenderCandidates(SameTextWindow(mozc::commands::SUGGESTION),
+                              WritingDirection::kHorizontal, s,
+                              path("same-text-1-suggestion", s)));
+        save(RenderCandidates(SameTextWindow(mozc::commands::PREDICTION),
+                              WritingDirection::kHorizontal, s,
+                              path("same-text-2-prediction", s)));
+        save(RenderCandidates(SameTextWindow(mozc::commands::CONVERSION),
+                              WritingDirection::kHorizontal, s,
+                              path("same-text-3-conversion", s)));
+      }
+      save(SameLayoutInEveryState(WritingDirection::kVertical, o));
       save(RenderCandidates(ConversionWindow(1, false),
                             WritingDirection::kHorizontal, o, path("candidates", o)));
       save(RenderCandidates(ConversionWindow(8, true),

@@ -31,15 +31,19 @@
 #include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
+#include <QTableWidget>
+#include <QWheelEvent>
 #include <QStyleHints>
 #include <QTabWidget>
 #include <QTranslator>
 #include <cstdint>
 #include <cstdlib>
+#include <istream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "base/config_file_stream.h"
 #include "client/client.h"
 #include "client/client_interface.h"
 #include "client/client_mock.h"
@@ -312,20 +316,18 @@ TEST_F(ConfigDialogAppearanceTest, AnOlderDarkModeProfileKeepsItsDarkTheme) {
   EXPECT_FALSE(server_.last_saved.has_candidate_window_color_theme());
   EXPECT_TRUE(server_.last_saved.use_dark_mode_candidate_window());
   EXPECT_TRUE(renderer::BuildCandidateWindowLook(
-                  server_.last_saved, renderer::SystemColorTheme::kLight, false)
+                  server_.last_saved, renderer::SystemColorTheme::kLight)
                   .dark);
 }
 
 TEST_F(ConfigDialogAppearanceTest, TheLimitsAreThoseOfTheRenderer) {
   Open(Config());
-  for (const char* name : {"candidateWindowCornerRadiusSpinBox",
-                           "suggestWindowCornerRadiusSpinBox"}) {
+  for (const char* name : {"candidateWindowCornerRadiusSpinBox"}) {
     EXPECT_EQ(4, Spin(name)->minimum()) << name;
     EXPECT_EQ(28, Spin(name)->maximum()) << name;
     EXPECT_EQ(16, Spin(name)->value()) << name;
   }
-  for (const char* name : {"candidateWindowOpacityPercentSpinBox",
-                           "suggestWindowOpacityPercentSpinBox"}) {
+  for (const char* name : {"candidateWindowOpacityPercentSpinBox"}) {
     EXPECT_EQ(70, Spin(name)->minimum()) << name;
     EXPECT_EQ(100, Spin(name)->maximum()) << name;
     EXPECT_EQ(100, Spin(name)->value()) << name;
@@ -462,8 +464,8 @@ TEST_F(ConfigDialogAppearanceTest, AChangedControlWritesOnlyItsOwnField) {
   const Case cases[] = {
       {"candidateWindowShadowSizeSpinBox", 12,
        [](Config* c) { c->set_candidate_window_shadow_size(12); }},
-      {"suggestWindowShadowAngleDegreesSpinBox", 180,
-       [](Config* c) { c->set_suggest_window_shadow_angle_degrees(180); }},
+      {"candidateWindowShadowAngleDegreesSpinBox", 180,
+       [](Config* c) { c->set_candidate_window_shadow_angle_degrees(180); }},
       {"rubyWindowCornerRadiusSpinBox", 12,
        [](Config* c) { c->set_ruby_window_custom_corner_radius(12); }},
       {"rubyWindowFixedOffsetXSpinBox", -5,
@@ -503,9 +505,7 @@ TEST_F(ConfigDialogAppearanceTest, ValuesOutsideTheNewLimitsAreNotRewritten) {
   Open(old);
   // The controls show the nearest value inside the limits ...
   EXPECT_EQ(4, Spin("candidateWindowCornerRadiusSpinBox")->value());
-  EXPECT_EQ(28, Spin("suggestWindowCornerRadiusSpinBox")->value());
   EXPECT_EQ(70, Spin("candidateWindowOpacityPercentSpinBox")->value());
-  EXPECT_EQ(70, Spin("suggestWindowOpacityPercentSpinBox")->value());
   // ... and OK without a change does not turn that into the stored value.
   EXPECT_FALSE(Buttons()->button(QDialogButtonBox::Apply)->isEnabled());
   PressOk();
@@ -517,10 +517,10 @@ TEST_F(ConfigDialogAppearanceTest, ValuesOutsideTheNewLimitsAreNotRewritten) {
   // The renderer still draws these inside the limits.
   const Config& saved = server_.last_saved;
   EXPECT_EQ(4u, renderer::BuildCandidateWindowLook(
-                    saved, renderer::SystemColorTheme::kLight, false)
+                    saved, renderer::SystemColorTheme::kLight)
                     .corner_radius);
   EXPECT_EQ(70u, renderer::BuildCandidateWindowLook(
-                     saved, renderer::SystemColorTheme::kLight, false)
+                     saved, renderer::SystemColorTheme::kLight)
                      .opacity_percent);
 }
 
@@ -597,7 +597,6 @@ TEST_F(ConfigDialogAppearanceTest, ResetReturnsToTheSpecDefaults) {
   EXPECT_TRUE(Check("oshirukoShowAiLabelCheckBox")->isChecked());
   EXPECT_TRUE(Check("oshirukoShowUsagePanelCheckBox")->isChecked());
   EXPECT_EQ(16, Spin("candidateWindowCornerRadiusSpinBox")->value());
-  EXPECT_EQ(16, Spin("suggestWindowCornerRadiusSpinBox")->value());
   EXPECT_EQ(100, Spin("candidateWindowOpacityPercentSpinBox")->value());
   EXPECT_EQ(Config::RENDERER_WINDOW_COLOR_AUTO,
             Combo("candidateWindowColorThemeComboBox")->currentData().toInt());
@@ -614,14 +613,6 @@ TEST_F(ConfigDialogAppearanceTest, ResetReturnsToTheSpecDefaults) {
             Spin("candidateWindowShadowAngleDegreesSpinBox")->value());
   EXPECT_EQ(static_cast<int>(defaults.candidate_window_shadow_distance()),
             Spin("candidateWindowShadowDistanceSpinBox")->value());
-  EXPECT_EQ(static_cast<int>(defaults.suggest_window_shadow_size()),
-            Spin("suggestWindowShadowSizeSpinBox")->value());
-  EXPECT_EQ(static_cast<int>(defaults.suggest_window_shadow_opacity_percent()),
-            Spin("suggestWindowShadowOpacityPercentSpinBox")->value());
-  EXPECT_EQ(static_cast<int>(defaults.suggest_window_shadow_angle_degrees()),
-            Spin("suggestWindowShadowAngleDegreesSpinBox")->value());
-  EXPECT_EQ(static_cast<int>(defaults.suggest_window_shadow_distance()),
-            Spin("suggestWindowShadowDistanceSpinBox")->value());
   EXPECT_EQ(static_cast<int>(defaults.ruby_window_shadow_size()),
             Spin("rubyWindowShadowSizeSpinBox")->value());
   EXPECT_EQ(static_cast<int>(defaults.ruby_window_shadow_opacity_percent()),
@@ -642,10 +633,11 @@ TEST_F(ConfigDialogAppearanceTest, ResetReturnsToTheSpecDefaults) {
             saved.candidate_window_shadow_angle_degrees());
   EXPECT_EQ(defaults.candidate_window_shadow_distance(),
             saved.candidate_window_shadow_distance());
-  EXPECT_EQ(defaults.suggest_window_shadow_size(),
-            saved.suggest_window_shadow_size());
-  EXPECT_EQ(defaults.suggest_window_shadow_distance(),
-            saved.suggest_window_shadow_distance());
+  // The suggestion window is drawn like the candidate window; Reset leaves
+  // the older suggestion fields as they were.
+  EXPECT_EQ(5u, saved.suggest_window_shadow_size());
+  EXPECT_EQ(6u, saved.suggest_window_shadow_distance());
+  EXPECT_EQ(6u, saved.suggest_window_custom_corner_radius());
 }
 
 TEST_F(ConfigDialogAppearanceTest, TheSeedDoesNotApplyToTheCustomTheme) {
@@ -1602,6 +1594,585 @@ TEST_F(ConfigDialogEnglishTest, NothingIsCutOffAtTheMinimumSize) {
     QCoreApplication::processEvents();
     EXPECT_TRUE(CutOffText(Find<QWidget>("englishTab")).empty());
     dialog_->hide();
+  }
+}
+
+// --- the window shown while typing -------------------------------------------
+
+// Japanese suggestions and predictions, and every list of English mode, are
+// drawn in the suggestion window. It is drawn exactly like the conversion
+// window: the section at the top of the page sets both, and the suggestion
+// window has no settings of its own.
+
+int ComboData(QComboBox* combo) { return combo->currentData().toInt(); }
+
+QSlider* SliderWithRange(QWidget* root, int minimum, int maximum) {
+  for (QSlider* slider : root->findChildren<QSlider*>()) {
+    if (slider->minimum() == minimum && slider->maximum() == maximum) {
+      return slider;
+    }
+  }
+  return nullptr;
+}
+
+// The suggest_window_* fields of |config|, which older versions wrote.
+Config SuggestionFields(const Config& config) {
+  Config result = config;
+  const google::protobuf::Descriptor* descriptor = Config::descriptor();
+  const google::protobuf::Reflection* reflection = Config::GetReflection();
+  for (int i = 0; i < descriptor->field_count(); ++i) {
+    const google::protobuf::FieldDescriptor* field = descriptor->field(i);
+    if (std::string(field->name()).rfind("suggest_window_", 0) != 0) {
+      reflection->ClearField(&result, field);
+    }
+  }
+  return result;
+}
+
+// A profile from an older version with a suggestion window unlike the
+// candidate window in every field the old suggestion tab had.
+Config StaleSuggestionProfile() {
+  Config config;
+  config.set_candidate_window_color_theme(Config::RENDERER_WINDOW_COLOR_LIGHT);
+  config.set_suggest_window_color_theme(Config::RENDERER_WINDOW_COLOR_CUSTOM);
+  config.mutable_suggest_window_custom_color_palette()->set_background_color(
+      0xff0000);
+  config.set_suggest_window_custom_corner_radius(5);
+  config.set_suggest_window_opacity_percent(72);
+  config.set_suggest_window_size_percent(150);
+  config.set_suggest_window_font_weight(900);
+  config.set_suggest_window_font_name("Some Other Font");
+  config.set_suggest_window_shadow_size(0);
+  config.set_suggest_window_shadow_opacity_percent(90);
+  config.set_suggest_window_shadow_angle_degrees(270);
+  config.set_suggest_window_shadow_distance(30);
+  return config;
+}
+
+TEST_F(ConfigDialogAppearanceTest, TheSuggestionWindowHasNoSettingsOfItsOwn) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    Open(StaleSuggestionProfile(), language);
+    dialog_->show();
+    QCoreApplication::processEvents();
+    for (QTabWidget* tabs : dialog_->findChildren<QTabWidget*>()) {
+      for (int i = 0; i < tabs->count(); ++i) {
+        const QString title = tabs->tabText(i);
+        EXPECT_NE(QStringLiteral("Suggestion window"), title);
+        EXPECT_NE(QString::fromUtf8("サジェストウィンドウ"), title);
+      }
+    }
+    for (const char* name :
+         {"suggestWindowColorThemeComboBox", "suggestWindowCornerRadiusSpinBox",
+          "suggestWindowOpacityPercentSpinBox",
+          "suggestWindowSizePercentSpinBox", "suggestWindowFontNameComboBox",
+          "suggestWindowFontWeightComboBox", "suggestWindowShadowSizeSpinBox",
+          "suggestWindowAppearanceTab"}) {
+      QWidget* widget = Find<QWidget>(name);
+      ASSERT_NE(nullptr, widget);
+      EXPECT_FALSE(widget->isVisibleTo(dialog_.get())) << name;
+    }
+    // One preview, at the top of the page.
+    // The preview class has no Q_OBJECT, so findChildren cannot look it up.
+    int previews = 0;
+    for (QWidget* child : dialog_->findChildren<QWidget*>()) {
+      if (dynamic_cast<OshirukoWindowPreview*>(child) != nullptr) ++previews;
+    }
+    EXPECT_EQ(1, previews);
+    dialog_->hide();
+  }
+}
+
+TEST_F(ConfigDialogAppearanceTest, OkKeepsTheOldSuggestionFieldsAsTheyAre) {
+  const Config profile = StaleSuggestionProfile();
+  Open(profile);
+  EXPECT_FALSE(Buttons()->button(QDialogButtonBox::Apply)->isEnabled());
+  PressOk();
+  EXPECT_SAME_PAGE_FIELDS(profile, server_.last_saved);
+
+  // A change at the top writes the candidate fields only.
+  Open(profile);
+  SelectData(Combo("candidateWindowColorThemeComboBox"),
+             Config::RENDERER_WINDOW_COLOR_DARK);
+  Spin("candidateWindowCornerRadiusSpinBox")->setValue(24);
+  Spin("candidateWindowOpacityPercentSpinBox")->setValue(80);
+  PressOk();
+  const Config& saved = server_.last_saved;
+  EXPECT_EQ(Config::RENDERER_WINDOW_COLOR_DARK,
+            saved.candidate_window_color_theme());
+  EXPECT_EQ(24u, saved.candidate_window_custom_corner_radius());
+  EXPECT_EQ(80u, saved.candidate_window_opacity_percent());
+  EXPECT_EQ(SuggestionFields(profile).SerializeAsString(),
+            SuggestionFields(saved).SerializeAsString());
+
+  // So does the Reset button of the page.
+  Open(profile);
+  Find<QPushButton>("rendererAppearanceResetButton")->click();
+  PressOk();
+  EXPECT_EQ(SuggestionFields(profile).SerializeAsString(),
+            SuggestionFields(server_.last_saved).SerializeAsString());
+}
+
+TEST_F(ConfigDialogAppearanceTest, TheOldSuggestionFieldsChangeNothingDrawn) {
+  const Config stale = StaleSuggestionProfile();
+  // The same profile without the suggestion fields.
+  Config clean;
+  clean.set_candidate_window_color_theme(Config::RENDERER_WINDOW_COLOR_LIGHT);
+  for (const renderer::SystemColorTheme system :
+       {renderer::SystemColorTheme::kLight, renderer::SystemColorTheme::kDark}) {
+    const renderer::CandidateWindowLook a =
+        renderer::BuildCandidateWindowLook(stale, system);
+    const renderer::CandidateWindowLook b =
+        renderer::BuildCandidateWindowLook(clean, system);
+    EXPECT_EQ(b.style.SerializeAsString(), a.style.SerializeAsString());
+    EXPECT_EQ(b.corner_radius, a.corner_radius);
+    EXPECT_EQ(b.opacity_percent, a.opacity_percent);
+  }
+}
+
+// A settings server that keeps the settings in the profile's config file, as
+// the converter does, and leaves this process's ConfigHandler alone. This
+// process then plays a renderer that was started before the change: it still
+// holds the old settings in memory.
+class FileClient : public client::ClientMock {
+ public:
+  static Config Read() {
+    Config config;
+    std::unique_ptr<std::istream> stream = ConfigFileStream::OpenReadBinary(
+        config::ConfigHandler::GetConfigFileNameForTesting());
+    if (stream != nullptr) {
+      config.ParseFromIstream(stream.get());
+    }
+    return config;
+  }
+  static bool Write(const Config& config) {
+    return ConfigFileStream::AtomicUpdate(
+        config::ConfigHandler::GetConfigFileNameForTesting(),
+        config.SerializeAsString());
+  }
+
+  bool CheckVersionOrRestartServer() override { return true; }
+  bool GetConfig(Config* config) override {
+    *config = Read();
+    return true;
+  }
+  commands::Output::ConfigUpdateResult CompareAndSetConfig(
+      const Config& expected, const Config& config,
+      Config* committed) override {
+    if (Read().SerializeAsString() != expected.SerializeAsString()) {
+      return commands::Output::CONFIG_UPDATE_CONFLICT;
+    }
+    if (!Write(config)) {
+      return commands::Output::CONFIG_UPDATE_FAILED;
+    }
+    *committed = config;
+    return commands::Output::CONFIG_UPDATE_SUCCESS;
+  }
+};
+
+class FileClientFactory : public client::ClientFactoryInterface {
+ public:
+  std::unique_ptr<client::ClientInterface> NewClient() override {
+    return std::make_unique<FileClient>();
+  }
+};
+
+TEST_F(ConfigDialogAppearanceTest, ARunningRendererDrawsTheSavedLook) {
+  using Handler = renderer::RendererStyleHandler;
+  using Type = Handler::RendererStyleType;
+  ASSERT_TRUE(FileClient::Write(Config()));
+  config::ConfigHandler::Reload();
+  renderer::UpdateRendererStyleFromConfig(renderer::SystemColorTheme::kLight);
+  ASSERT_EQ(16u, Handler::GetCandidateWindowCornerRadius(Type::kSuggestion));
+
+  FileClientFactory file_factory;
+  client::ClientFactory::SetClientFactory(&file_factory);
+  Open(Config());
+  SelectData(Combo("candidateWindowColorThemeComboBox"),
+             Config::RENDERER_WINDOW_COLOR_DARK);
+  SelectData(Combo("oshirukoThemeSeedComboBox"), Config::OSHIRUKO_SEED_PURPLE);
+  Spin("candidateWindowCornerRadiusSpinBox")->setValue(24);
+  Spin("candidateWindowOpacityPercentSpinBox")->setValue(80);
+  Check("oshirukoShowAiLabelCheckBox")->setChecked(false);
+  Check("oshirukoShowUsagePanelCheckBox")->setChecked(false);
+  Buttons()->button(QDialogButtonBox::Ok)->click();
+  dialog_.reset();
+  client::ClientFactory::SetClientFactory(factory_.get());
+
+  // The file has the new settings; this process still has the old ones.
+  const Config saved = FileClient::Read();
+  EXPECT_EQ(24u, saved.candidate_window_custom_corner_radius());
+  EXPECT_EQ(Config::OSHIRUKO_SEED_PURPLE, saved.oshiruko_theme_seed());
+  EXPECT_FALSE(
+      config::ConfigHandler::GetSharedConfig()->has_oshiruko_theme_seed());
+
+  // The renderer's next update reads the file again and draws the new look in
+  // both windows: the conversion window and the one shown while typing.
+  renderer::UpdateRendererStyleFromConfig(renderer::SystemColorTheme::kLight);
+  const renderer::CandidateWindowLook want = renderer::BuildCandidateWindowLook(
+      *config::ConfigHandler::GetSharedConfig(),
+      renderer::SystemColorTheme::kLight);
+  EXPECT_TRUE(want.dark);
+  for (const Type type : {Type::kCandidate, Type::kSuggestion}) {
+    SCOPED_TRACE(type == Type::kSuggestion ? "suggestion" : "candidate");
+    EXPECT_EQ(24u, Handler::GetCandidateWindowCornerRadius(type));
+    EXPECT_EQ(80u, Handler::GetCandidateWindowEffectStyle(type).opacity_percent);
+    renderer::RendererStyle drawn;
+    ASSERT_TRUE(Handler::GetRendererStyleForWindowType(type, &drawn));
+    EXPECT_EQ(want.style.SerializeAsString(), drawn.SerializeAsString());
+    EXPECT_FALSE(drawn.show_ai_label());
+    EXPECT_FALSE(drawn.show_usage_panel());
+  }
+
+  // Leave the defaults behind for the other tests.
+  ASSERT_TRUE(FileClient::Write(Config()));
+  config::ConfigHandler::Reload();
+  renderer::UpdateRendererStyleFromConfig(renderer::SystemColorTheme::kLight);
+}
+
+// The converter's own settings store, with its checks and normalization, in
+// the temporary profile: what the page saves is what the converter keeps, and
+// what the dialog shows the next time it opens.
+class ConverterClient : public client::ClientMock {
+ public:
+  bool CheckVersionOrRestartServer() override { return true; }
+  bool GetConfig(Config* config) override {
+    *config = config::ConfigHandler::GetCopiedConfig();
+    return true;
+  }
+  commands::Output::ConfigUpdateResult CompareAndSetConfig(
+      const Config& expected, const Config& config,
+      Config* committed) override {
+    switch (config::ConfigHandler::CompareAndSetConfig(expected, config,
+                                                       committed)) {
+      case config::ConfigHandler::UpdateResult::kSuccess:
+        return commands::Output::CONFIG_UPDATE_SUCCESS;
+      case config::ConfigHandler::UpdateResult::kConflict:
+        return commands::Output::CONFIG_UPDATE_CONFLICT;
+      case config::ConfigHandler::UpdateResult::kFailure:
+        return commands::Output::CONFIG_UPDATE_FAILED;
+    }
+    return commands::Output::CONFIG_UPDATE_FAILED;
+  }
+};
+
+class ConverterClientFactory : public client::ClientFactoryInterface {
+ public:
+  std::unique_ptr<client::ClientInterface> NewClient() override {
+    return std::make_unique<ConverterClient>();
+  }
+};
+
+TEST_F(ConfigDialogAppearanceTest, TheConverterKeepsWhatThePageSaves) {
+  ASSERT_TRUE(FileClient::Write(Config()));
+  config::ConfigHandler::Reload();
+  ConverterClientFactory converter_factory;
+  client::ClientFactory::SetClientFactory(&converter_factory);
+  Open(Config());
+  SelectData(Combo("candidateWindowColorThemeComboBox"),
+             Config::RENDERER_WINDOW_COLOR_LIGHT);
+  SelectData(Combo("oshirukoThemeSeedComboBox"), Config::OSHIRUKO_SEED_TEAL);
+  Spin("candidateWindowCornerRadiusSpinBox")->setValue(6);
+  Spin("candidateWindowOpacityPercentSpinBox")->setValue(85);
+  Check("oshirukoShowAiLabelCheckBox")->setChecked(false);
+  Check("oshirukoShowUsagePanelCheckBox")->setChecked(false);
+  // Apply, then OK: the second save starts from the first one's result.
+  Buttons()->button(QDialogButtonBox::Apply)->click();
+  EXPECT_FALSE(Buttons()->button(QDialogButtonBox::Apply)->isEnabled());
+  Spin("candidateWindowShadowSizeSpinBox")->setValue(10);
+  Buttons()->button(QDialogButtonBox::Ok)->click();
+  EXPECT_FALSE(dialog_->isVisible());
+
+  // Read back from the file, as after a restart of the converter.
+  config::ConfigHandler::Reload();
+  const Config stored = config::ConfigHandler::GetCopiedConfig();
+  EXPECT_EQ(Config::RENDERER_WINDOW_COLOR_LIGHT,
+            stored.candidate_window_color_theme());
+  EXPECT_EQ(Config::OSHIRUKO_SEED_TEAL, stored.oshiruko_theme_seed());
+  EXPECT_EQ(6u, stored.candidate_window_custom_corner_radius());
+  EXPECT_EQ(10u, stored.candidate_window_shadow_size());
+  EXPECT_EQ(85u, stored.candidate_window_opacity_percent());
+  EXPECT_FALSE(stored.has_suggest_window_custom_corner_radius());
+  EXPECT_FALSE(stored.oshiruko_show_ai_label());
+  EXPECT_FALSE(stored.oshiruko_show_usage_panel());
+
+  // The next time the dialog opens it shows them.
+  Open(Config());
+  EXPECT_EQ(Config::RENDERER_WINDOW_COLOR_LIGHT,
+            ComboData(Combo("candidateWindowColorThemeComboBox")));
+  EXPECT_EQ(Config::OSHIRUKO_SEED_TEAL,
+            ComboData(Combo("oshirukoThemeSeedComboBox")));
+  EXPECT_EQ(6, Spin("candidateWindowCornerRadiusSpinBox")->value());
+  EXPECT_EQ(10, Spin("candidateWindowShadowSizeSpinBox")->value());
+  EXPECT_EQ(85, Spin("candidateWindowOpacityPercentSpinBox")->value());
+  EXPECT_FALSE(Check("oshirukoShowAiLabelCheckBox")->isChecked());
+  EXPECT_FALSE(Check("oshirukoShowUsagePanelCheckBox")->isChecked());
+  // And OK without a change is no conflict and changes nothing.
+  Buttons()->button(QDialogButtonBox::Ok)->click();
+  EXPECT_FALSE(dialog_->isVisible());
+  EXPECT_EQ(stored.SerializeAsString(),
+            config::ConfigHandler::GetCopiedConfig().SerializeAsString());
+
+  dialog_.reset();
+  client::ClientFactory::SetClientFactory(factory_.get());
+  ASSERT_TRUE(FileClient::Write(Config()));
+  config::ConfigHandler::Reload();
+}
+
+// --- wheel and trackpad scrolling ------------------------------------------
+
+// Counts the wheel events the application delivers and stops a gesture that
+// keeps coming back. The dialog used to forward a wheel event from a scroll
+// bar to that scroll bar's own scroll area, which handed it back to the scroll
+// bar, until the stack ran out (a crash on two-finger scrolling). Installed
+// after the dialog's filter, this one runs first.
+class WheelCounter : public QObject {
+ public:
+  static constexpr int kLimit = 64;
+  WheelCounter() { qApp->installEventFilter(this); }
+  ~WheelCounter() override { qApp->removeEventFilter(this); }
+  void Reset() { count_ = 0; }
+  int count() const { return count_; }
+
+ protected:
+  bool eventFilter(QObject*, QEvent* event) override {
+    return event->type() == QEvent::Wheel && ++count_ > kLimit;
+  }
+
+ private:
+  int count_ = 0;
+};
+
+void SendWheel(QWidget* target, Qt::ScrollPhase phase, QPoint pixel,
+               QPoint angle) {
+  const QPointF local = QRectF(target->rect()).center();
+  QWheelEvent event(local, target->mapToGlobal(local), pixel, angle,
+                    Qt::NoButton, Qt::NoModifier, phase, false);
+  QCoreApplication::sendEvent(target, &event);
+}
+
+// One gesture downwards (|sign| -1) or upwards (+1): a mouse-wheel notch, or a
+// two-finger trackpad swipe with its phases and momentum.
+void Scroll(QWidget* target, bool trackpad, int sign = -1) {
+  if (!trackpad) {
+    SendWheel(target, Qt::NoScrollPhase, QPoint(), QPoint(0, 120 * sign));
+    return;
+  }
+  SendWheel(target, Qt::ScrollBegin, QPoint(), QPoint());
+  for (int i = 0; i < 3; ++i) {
+    SendWheel(target, Qt::ScrollUpdate, QPoint(0, 40 * sign),
+              QPoint(0, 120 * sign));
+  }
+  for (int i = 0; i < 2; ++i) {
+    SendWheel(target, Qt::ScrollMomentum, QPoint(0, 20 * sign),
+              QPoint(0, 60 * sign));
+  }
+  SendWheel(target, Qt::ScrollEnd, QPoint(), QPoint());
+}
+
+class ConfigDialogWheelTest : public ConfigDialogAppearanceTest {
+ protected:
+  // The dialog on screen (offscreen platform), short enough that the long
+  // pages scroll.
+  void OpenShown() {
+    Open(Config());
+    dialog_->show();
+    dialog_->resize(dialog_->minimumSizeHint().width(), 420);
+    QCoreApplication::processEvents();
+    counter_ = std::make_unique<WheelCounter>();
+  }
+  void TearDown() override {
+    counter_.reset();
+    ConfigDialogAppearanceTest::TearDown();
+  }
+  QTabWidget* Tabs() const { return Find<QTabWidget>("configDialogTabWidget"); }
+  QScrollBar* PageBar(const char* area) const {
+    return Find<QScrollArea>(area)->verticalScrollBar();
+  }
+  // Sends a gesture and checks that it did not keep coming back.
+  void ScrollChecked(QWidget* target, bool trackpad, int sign = -1) {
+    counter_->Reset();
+    Scroll(target, trackpad, sign);
+    EXPECT_LE(counter_->count(), WheelCounter::kLimit)
+        << "the wheel event re-entered itself on "
+        << target->metaObject()->className() << " "
+        << target->objectName().toStdString();
+  }
+
+  std::unique_ptr<WheelCounter> counter_;
+};
+
+TEST_F(ConfigDialogWheelTest, EveryScrollBarAndScrollAreaOnEveryPage) {
+  OpenShown();
+  QTabWidget* tabs = Tabs();
+  for (int page = 0; page < tabs->count(); ++page) {
+    tabs->setCurrentIndex(page);
+    QCoreApplication::processEvents();
+    SCOPED_TRACE(tabs->tabText(page).toStdString());
+    for (const bool trackpad : {false, true}) {
+      SCOPED_TRACE(trackpad ? "trackpad" : "mouse wheel");
+      for (QScrollBar* bar : tabs->widget(page)->findChildren<QScrollBar*>()) {
+        ScrollChecked(bar, trackpad);
+        ScrollChecked(bar, trackpad, +1);
+      }
+      for (QAbstractScrollArea* area :
+           tabs->widget(page)->findChildren<QAbstractScrollArea*>()) {
+        // Where the crash reports start: the wheel reaches the viewport.
+        ScrollChecked(area->viewport(), trackpad);
+        ScrollChecked(area->viewport(), trackpad, +1);
+      }
+    }
+  }
+}
+
+TEST_F(ConfigDialogWheelTest, TheScrollBarOfAPageStillScrolls) {
+  OpenShown();
+  Tabs()->setCurrentWidget(Find<QWidget>("inputAppearanceTab"));
+  QCoreApplication::processEvents();
+  QScrollBar* bar = PageBar("inputAppearanceScrollArea");
+  ASSERT_GT(bar->maximum(), 0);
+  for (const bool trackpad : {false, true}) {
+    bar->setValue(0);
+    ScrollChecked(bar, trackpad);
+    EXPECT_GT(bar->value(), 0) << (trackpad ? "trackpad" : "mouse wheel");
+    const int scrolled = bar->value();
+    bar->setValue(0);
+    ScrollChecked(Find<QScrollArea>("inputAppearanceScrollArea")->viewport(),
+                  trackpad);
+    EXPECT_EQ(scrolled, bar->value());
+  }
+}
+
+TEST_F(ConfigDialogWheelTest, ControlsKeepTheirValueAndThePageScrolls) {
+  OpenShown();
+  QTabWidget* tabs = Tabs();
+  int checked = 0;
+  for (int page = 0; page < tabs->count(); ++page) {
+    tabs->setCurrentIndex(page);
+    QCoreApplication::processEvents();
+    SCOPED_TRACE(tabs->tabText(page).toStdString());
+    QWidget* tab = tabs->widget(page);
+    std::vector<QWidget*> controls;
+    for (QComboBox* combo : tab->findChildren<QComboBox*>()) {
+      controls.push_back(combo);
+    }
+    for (QAbstractSpinBox* spin : tab->findChildren<QAbstractSpinBox*>()) {
+      controls.push_back(spin);
+    }
+    for (QAbstractSlider* slider : tab->findChildren<QAbstractSlider*>()) {
+      if (qobject_cast<QScrollBar*>(slider) == nullptr) {
+        controls.push_back(slider);
+      }
+    }
+    const auto value_of = [](QWidget* control) -> QString {
+      if (auto* combo = qobject_cast<QComboBox*>(control)) {
+        return QString::number(combo->currentIndex());
+      }
+      if (auto* spin = qobject_cast<QAbstractSpinBox*>(control)) {
+        return spin->text();
+      }
+      return QString::number(qobject_cast<QAbstractSlider*>(control)->value());
+    };
+    for (QWidget* control : controls) {
+      for (const bool trackpad : {false, true}) {
+        for (const int sign : {-1, +1}) {
+          const QString before = value_of(control);
+          ScrollChecked(control, trackpad, sign);
+          EXPECT_EQ(before.toStdString(), value_of(control).toStdString())
+              << control->metaObject()->className() << " "
+              << control->objectName().toStdString();
+          ++checked;
+        }
+      }
+    }
+  }
+  EXPECT_GT(checked, 100);
+
+  // On the Appearance page the gesture scrolls the page instead: over the
+  // base colour, over the opacity slider and over the radius number box.
+  Tabs()->setCurrentWidget(Find<QWidget>("inputAppearanceTab"));
+  QCoreApplication::processEvents();
+  QScrollBar* bar = PageBar("inputAppearanceScrollArea");
+  ASSERT_GT(bar->maximum(), 0);
+  QWidget* section = Find<QWidget>("oshirukoAppearanceSection");
+  for (QWidget* control :
+       {static_cast<QWidget*>(Combo("oshirukoThemeSeedComboBox")),
+        static_cast<QWidget*>(SliderWithRange(section, 70, 100)),
+        static_cast<QWidget*>(Spin("candidateWindowCornerRadiusSpinBox"))}) {
+    ASSERT_NE(nullptr, control);
+    for (const bool trackpad : {false, true}) {
+      bar->setValue(0);
+      ScrollChecked(control, trackpad);
+      EXPECT_GT(bar->value(), 0) << control->metaObject()->className();
+    }
+  }
+}
+
+TEST_F(ConfigDialogWheelTest, ControlsInsideAListOnAPageScrollTheList) {
+  OpenShown();
+  // A table of controls inside the Appearance page: a scroll area inside the
+  // page's scroll area, like the editors item views create.
+  auto* table = new QTableWidget(40, 3);
+  table->setFixedHeight(160);
+  std::vector<QComboBox*> combos;
+  std::vector<QSpinBox*> spins;
+  std::vector<QSlider*> sliders;
+  for (int row = 0; row < table->rowCount(); ++row) {
+    auto* combo = new QComboBox;
+    combo->addItems({QStringLiteral("a"), QStringLiteral("b"),
+                     QStringLiteral("c")});
+    combo->setCurrentIndex(1);
+    auto* spin = new QSpinBox;
+    spin->setValue(5);
+    auto* slider = new QSlider(Qt::Horizontal);
+    slider->setValue(50);
+    table->setCellWidget(row, 0, combo);
+    table->setCellWidget(row, 1, spin);
+    table->setCellWidget(row, 2, slider);
+    combos.push_back(combo);
+    spins.push_back(spin);
+    sliders.push_back(slider);
+  }
+  Find<QWidget>("inputAppearanceScrollAreaWidgetContents")
+      ->layout()
+      ->addWidget(table);
+  Tabs()->setCurrentWidget(Find<QWidget>("inputAppearanceTab"));
+  QCoreApplication::processEvents();
+  QScrollBar* page_bar = PageBar("inputAppearanceScrollArea");
+  QScrollBar* list_bar = table->verticalScrollBar();
+  ASSERT_GT(list_bar->maximum(), 0);
+  ASSERT_GT(page_bar->maximum(), 0);
+
+  for (const bool trackpad : {false, true}) {
+    SCOPED_TRACE(trackpad ? "trackpad" : "mouse wheel");
+    for (QWidget* control : {static_cast<QWidget*>(combos[0]),
+                             static_cast<QWidget*>(spins[0]),
+                             static_cast<QWidget*>(sliders[0])}) {
+      // The list scrolls, the page does not, the control keeps its value.
+      list_bar->setValue(0);
+      page_bar->setValue(0);
+      ScrollChecked(control, trackpad);
+      EXPECT_GT(list_bar->value(), 0) << control->metaObject()->className();
+      EXPECT_EQ(0, page_bar->value());
+    }
+    // At the end of the list, the page takes the gesture over.
+    list_bar->setValue(list_bar->maximum());
+    page_bar->setValue(0);
+    ScrollChecked(combos.back(), trackpad);
+    EXPECT_EQ(list_bar->maximum(), list_bar->value());
+    EXPECT_GT(page_bar->value(), 0);
+    // The list's own scroll bar and viewport scroll it too.
+    list_bar->setValue(0);
+    ScrollChecked(list_bar, trackpad);
+    EXPECT_GT(list_bar->value(), 0);
+    list_bar->setValue(0);
+    ScrollChecked(table->viewport(), trackpad);
+    EXPECT_GT(list_bar->value(), 0);
+  }
+  for (int row = 0; row < table->rowCount(); ++row) {
+    EXPECT_EQ(1, combos[row]->currentIndex());
+    EXPECT_EQ(5, spins[row]->value());
+    EXPECT_EQ(50, sliders[row]->value());
   }
 }
 

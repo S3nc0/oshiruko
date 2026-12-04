@@ -381,6 +381,7 @@ mozc_cc_qt_library(
     tags = ["manual"],
     deps = [
         ":config_dialog",
+        "//base:config_file_stream",
         ":oshiruko_window_preview",
         "//client",
         "//client:client_interface",

@@ -48,11 +48,13 @@ inline constexpr uint32_t kDefaultCandidateCornerRadius = 16;
 inline constexpr uint32_t kMinCandidateOpacityPercent = 70;
 inline constexpr uint32_t kMaxCandidateOpacityPercent = 100;
 
-// How the candidate window (or the suggestion window) is drawn for |config|:
-// the style the renderer would use, the corner radius and the opacity, all
-// clamped to the same limits as the renderer. The settings page draws its
-// preview from this, so the preview cannot differ from the real window.
-// |system| is what AUTO resolves to. Reads nothing but |config|.
+// How the candidate window is drawn for |config|: the style the renderer
+// would use, the corner radius and the opacity, all clamped to the same limits
+// as the renderer. The suggestion window (suggestions and predictions, shown
+// while typing) is drawn with the same look; the older suggest_window_* fields
+// are not read. The settings page draws its preview from this, so the preview
+// cannot differ from the real window. |system| is what AUTO resolves to. Reads
+// nothing but |config|.
 struct CandidateWindowLook {
   RendererStyle style;
   uint32_t corner_radius = 16;
@@ -60,8 +62,7 @@ struct CandidateWindowLook {
   bool dark = false;
 };
 CandidateWindowLook BuildCandidateWindowLook(const config::Config& config,
-                                             SystemColorTheme system,
-                                             bool suggestion);
+                                             SystemColorTheme system);
 
 // Use the platform-supplied appearance when AUTO is selected. The Qt renderer
 // obtains this from QStyleHints instead of the non-Qt platform API.

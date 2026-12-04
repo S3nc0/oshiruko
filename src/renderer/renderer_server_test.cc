@@ -175,7 +175,7 @@ TEST_F(RendererServerTest, UsesFontWeightDefaultsWhenFieldsAreAbsent) {
   EXPECT_EQ(400u, RendererStyleHandler::GetRubyWindowStyle().font_weight);
 }
 
-TEST_F(RendererServerTest, AppliesIndependentFontWeightsWithNormalization) {
+TEST_F(RendererServerTest, AppliesFontWeightsWithNormalization) {
   config::Config input = config::ConfigHandler::DefaultConfig();
   input.set_candidate_window_font_weight(149);
   input.set_suggest_window_font_weight(650);
@@ -193,7 +193,9 @@ TEST_F(RendererServerTest, AppliesIndependentFontWeightsWithNormalization) {
       RendererStyleHandler::RendererStyleType::kSuggestion,
       &suggestion_style));
   EXPECT_EQ(100, candidate_style.candidate_style().font_weight());
-  EXPECT_EQ(700, suggestion_style.candidate_style().font_weight());
+  // The suggestion window is drawn like the candidate window; its own older
+  // field is not read.
+  EXPECT_EQ(100, suggestion_style.candidate_style().font_weight());
   EXPECT_EQ(900u, RendererStyleHandler::GetRubyWindowStyle().font_weight);
 }
 
@@ -266,7 +268,9 @@ TEST_F(RendererServerTest, AppliesWindowEffectsWithClamping) {
   // Candidate and suggestion windows are limited to 4-28; ruby keeps 0-24.
   EXPECT_EQ(28u, RendererStyleHandler::GetCandidateWindowCornerRadius(
                      RendererStyleHandler::RendererStyleType::kCandidate));
-  EXPECT_EQ(23u, RendererStyleHandler::GetCandidateWindowCornerRadius(
+  // The suggestion window has the candidate window's look, whatever its own
+  // older fields say.
+  EXPECT_EQ(28u, RendererStyleHandler::GetCandidateWindowCornerRadius(
                      RendererStyleHandler::RendererStyleType::kSuggestion));
 
   const auto candidate_effect =
@@ -281,11 +285,11 @@ TEST_F(RendererServerTest, AppliesWindowEffectsWithClamping) {
   const auto suggestion_effect =
       RendererStyleHandler::GetCandidateWindowEffectStyle(
           RendererStyleHandler::RendererStyleType::kSuggestion);
-  EXPECT_EQ(100u, suggestion_effect.opacity_percent);
-  EXPECT_EQ(0u, suggestion_effect.shadow.size);
-  EXPECT_EQ(0u, suggestion_effect.shadow.opacity_percent);
-  EXPECT_EQ(90u, suggestion_effect.shadow.angle_degrees);
-  EXPECT_EQ(17u, suggestion_effect.shadow.distance);
+  EXPECT_EQ(70u, suggestion_effect.opacity_percent);
+  EXPECT_EQ(96u, suggestion_effect.shadow.size);
+  EXPECT_EQ(100u, suggestion_effect.shadow.opacity_percent);
+  EXPECT_EQ(5u, suggestion_effect.shadow.angle_degrees);
+  EXPECT_EQ(96u, suggestion_effect.shadow.distance);
 
   const RendererStyleHandler::RubyWindowStyle ruby =
       RendererStyleHandler::GetRubyWindowStyle();

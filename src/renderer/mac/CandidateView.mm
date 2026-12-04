@@ -81,12 +81,6 @@ constexpr int kVerticalCardVerticalPadding = 7;
 constexpr int kVerticalShortcutBodyGap = 5;
 constexpr int kVerticalValueDescriptionGap = 12;
 
-constexpr int kVerticalSuggestionCrossAxisEdgePadding = 2;
-constexpr int kVerticalSuggestionCandidateGap = 1;
-constexpr int kVerticalSuggestionCardVerticalPadding = 4;
-constexpr int kVerticalSuggestionShortcutBodyGap = 3;
-constexpr int kVerticalSuggestionValueDescriptionGap = 7;
-
 constexpr int kVerticalCoreTextSafety = 4;
 constexpr int kVerticalInformationMarkerGap = 2;
 constexpr int kVerticalInformationMarkerWidth = 14;
@@ -465,11 +459,16 @@ struct FooterHint {
   const char *label;
 };
 
+// The suggestion window (shown while typing, nothing chosen yet) has the same
+// footer as the other two, so the window keeps its height when Tab, Space or
+// an arrow key turns it into a prediction or conversion window. Its hints say
+// what the keys do in that state: Tab enters the list, Enter commits.
 std::vector<FooterHint> FooterHintsFor(mozc::commands::Category category) {
   switch (category) {
     case mozc::commands::CONVERSION:
       return {{"Space", "次へ"}, {"Enter", "確定"}};
     case mozc::commands::PREDICTION:
+    case mozc::commands::SUGGESTION:
       return {{"Tab", "選択"}, {"Enter", "確定"}};
     default:
       return {};
@@ -956,6 +955,13 @@ void DrawRightAlignedLabel(const std::string &text,
           mozc::Size(static_cast<int>(std::ceil(trailing)), cellHeight));
     }
   }
+  // The number column keeps its width when no row has a number (a
+  // suggestion, or a list before Tab entered it), so the candidates stay where
+  // they are when the numbers appear; the column is left blank.
+  shortcutColumnWidth =
+      std::max(shortcutColumnWidth,
+               numberMinWidth + style_.shortcut_style().left_padding() +
+                   style_.shortcut_style().right_padding());
   tableLayout_.EnsureCellSize(kColumnShortcut,
                               mozc::Size(shortcutColumnWidth, cellHeight));
 
@@ -1018,7 +1024,10 @@ void DrawRightAlignedLabel(const std::string &text,
     hasOperationalText = true;
   }
 
-  if (footer.index_visible()) {
+  // The index keeps its space while it is hidden (a suggestion, where nothing
+  // is chosen yet), so the window does not change size when Tab, Space or an
+  // arrow key shows it.
+  {
     const NSString *footerIndex = [NSString
         stringWithFormat:@"%d/%d", candidate_window_.focused_index() + 1,
                          candidate_window_.size()];
@@ -1119,9 +1128,13 @@ void DrawRightAlignedLabel(const std::string &text,
     const NSAttributedString *description = MakeVerticalAttributedString(
         candidate.annotation().description(), style_.description_style());
 
+    // A row without a number (a suggestion, or a list without shortcuts)
+    // keeps the space of one, left blank, so the text does not move when Space
+    // or an arrow key brings the numbers.
     const NSSize shortcutSize = [shortcut length] > 0
         ? [shortcut size]
-        : NSZeroSize;
+        : [MacViewUtil::ToNSAttributedString("1", style_.shortcut_style())
+              size];
     const VerticalTextMeasurement valueMeasurement =
         MeasureVerticalAttributedString(candidateValue);
     const VerticalTextMeasurement descriptionMeasurement =
@@ -1146,27 +1159,17 @@ void DrawRightAlignedLabel(const std::string &text,
                                                    description, nil]];
   }
 
-  const bool isPassiveSuggestion =
-      candidate_window_.category() == mozc::commands::SUGGESTION;
-
+  // Suggestions use the same geometry as conversion and prediction, so the
+  // window does not change shape when Space or an arrow key turns one into
+  // the other.
   MacVerticalCandidateLayout::Parameters parameters;
   parameters.window_border = style_.window_border();
-  parameters.cross_axis_edge_padding =
-      isPassiveSuggestion ? kVerticalSuggestionCrossAxisEdgePadding
-                          : kVerticalCrossAxisEdgePadding;
-  parameters.candidate_gap =
-      isPassiveSuggestion ? kVerticalSuggestionCandidateGap
-                          : kVerticalCandidateGap;
+  parameters.cross_axis_edge_padding = kVerticalCrossAxisEdgePadding;
+  parameters.candidate_gap = kVerticalCandidateGap;
   parameters.card_horizontal_padding = kVerticalCardHorizontalPadding;
-  parameters.card_vertical_padding =
-      isPassiveSuggestion ? kVerticalSuggestionCardVerticalPadding
-                          : kVerticalCardVerticalPadding;
-  parameters.shortcut_body_gap =
-      isPassiveSuggestion ? kVerticalSuggestionShortcutBodyGap
-                          : kVerticalShortcutBodyGap;
-  parameters.value_description_gap =
-      isPassiveSuggestion ? kVerticalSuggestionValueDescriptionGap
-                          : kVerticalValueDescriptionGap;
+  parameters.card_vertical_padding = kVerticalCardVerticalPadding;
+  parameters.shortcut_body_gap = kVerticalShortcutBodyGap;
+  parameters.value_description_gap = kVerticalValueDescriptionGap;
   parameters.information_marker_gap = kVerticalInformationMarkerGap;
 
   // Establish the candidate body's natural cross-axis width first. Footer

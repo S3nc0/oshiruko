@@ -57,23 +57,50 @@ candidate window, in the order of the table below, with a live preview on top:
 * Two switches: "用例を表示" (the usage panel) and "AI が選んだ候補にラベルを付ける"
   (the AI label and the AI note).
 
-Below it are the tabs that were there before, one for the candidate, suggestion
-and ruby window: size, font, font weight, shadow and the custom palette. The
-theme, corner radius and opacity of the candidate window moved up into the new
-section (the same controls, not a second set); the suggestion window keeps its
-own theme, corner radius and opacity in its tab, with the same limits, and a
-preview of its own. The indicator and conversion-status settings are unchanged.
-The "Reset" button above the tabs also returns this section to the defaults
-(Auto, green, 16 px, 100 %, both switches on), together with the tabs. The
-defaults are those of a profile without the fields: the shadows are read from
-the `Config` field defaults (candidate and suggestion: 8 px, 20 %, 90 degrees,
-distance 2; ruby: 5 px, 8 %, 45 degrees, distance 3), so Reset and a fresh
-profile show the same look.
+Below it are two tabs, one for the candidate window and one for the ruby
+window: size, font, font weight, shadow and the custom palette. The theme,
+corner radius and opacity of the candidate window moved up into the new section
+(the same controls, not a second set). The indicator and conversion-status
+settings are unchanged. The "Reset" button above the tabs also returns this
+section to the defaults (Auto, green, 16 px, 100 %, both switches on), together
+with the tabs. The defaults are those of a profile without the fields: the
+shadows are read from the `Config` field defaults (candidate: 8 px, 20 %, 90
+degrees, distance 2; ruby: 5 px, 8 %, 45 degrees, distance 3), so Reset and a
+fresh profile show the same look.
+
+**One look for the window while typing and after Space.** The window shown while
+you type (Japanese suggestions and predictions, and English mode) is drawn with
+exactly the look of the conversion window: theme, base colour, corner radius,
+opacity, font, size, shadow, row height, padding, width, AI label, usage panel
+and footer. There is no suggestion tab any more. The older `suggest_window_*`
+fields (theme 138, corner radius 143, opacity 149, size, font, weight, shadow
+and palette) stay in the profile as they were: the renderer does not read them
+and the settings page does not write or delete them, so going back to an older
+version keeps them. Only "Reset to defaults" for the whole dialog, which starts
+from the product defaults, drops them. On Linux the settings still show a
+suggestion tab; it has no effect any more. On Windows the renderer draws the
+one look, but the layout differences between the two windows there (footer,
+number column, padding) were not changed or checked. The layout does not jump when Space or an arrow key turns
+one window into the other:
+
+* The number column (in vertical writing, the number above each candidate)
+  keeps its space when the list has no shortcut numbers (a suggestion, or a
+  conversion without numbers); it is left blank.
+* The footer is drawn in both states with the same height. Its keys follow the
+  state (Tab 選択, Enter 確定 while typing; the conversion keys after Space) and
+  the page count is left blank while typing.
+* The vertical list uses the conversion padding in both states and keeps the
+  space of the page count.
+
+What still differs is what the window shows, not how: the rows, the focused
+row, the key hints and the page count. With several segments, the conversion
+window moves to the segment you are converting; for the first segment it stays
+where the suggestion window was.
 
 **The preview** is drawn by `OshirukoWindowPreview`
 (`src/gui/config_dialog/oshiruko_window_preview.cc`) from
 `renderer::BuildCandidateWindowLook()`. That is the function the renderer itself
-uses to build the candidate and suggestion styles from the settings, so the
+uses to build the style of both windows from the settings, so the
 preview takes the colours of the table above for the theme, seed and custom
 palette, the size, the font family and weight of the candidate text, and clamps
 the radius and opacity like the real window. (The focused row is at least
@@ -92,8 +119,8 @@ AUTO follows macOS.
 **Opening the dialog and pressing OK or Apply changes nothing you did not
 touch.** This holds for every field the Appearance tab writes: the base colour
 and the two switches, the three window themes, the sizes, font names, font
-weights, corner radii, opacities and shadows of the candidate, suggestion and
-ruby windows, the ruby padding, gap and placement, the three custom palettes
+weights, corner radii, opacities and shadows of the candidate and ruby
+windows, the ruby padding, gap and placement, the three custom palettes
 and the whole conversion status indicator style. A field is written only when
 its control shows something other than what the stored value shows. A field
 that was absent stays absent (so a later change of a default still reaches
@@ -105,8 +132,8 @@ window size of 400 %, a font weight of 450 (shown as 500) or a shadow angle of
 you move that control; the renderer clamps it when drawing. When you do change a
 control, only its own field is written. One side effect is on purpose: when you
 change the candidate font, the older shared font field (`candidate_ruby_font_name`)
-follows it, as before, and a suggestion or ruby window that had no font of its
-own then gets its own font name, so that it keeps the font it showed. An older
+follows it, as before, and a ruby window that had no font of its own then gets
+its own font name, so that it keeps the font it showed. An older
 profile that only has the dark-mode switch still shows Dark. The status
 indicator's `use_custom_colors` is recalculated only when one of its five
 colours was changed in the dialog. The other tabs of the settings dialog write
@@ -134,8 +161,8 @@ Stored in `config1.db` like every other setting.
 | Base colour | `oshiruko_theme_seed` | 5100 | green | five seeds |
 | Show the AI label | `oshiruko_show_ai_label` | 5101 | on | |
 | Show the usage panel | `oshiruko_show_usage_panel` | 5102 | on | |
-| Corner radius (candidate, suggestion) | `candidate_window_custom_corner_radius`, `suggest_window_custom_corner_radius` | 142, 143 | 16 | 4 to 28 |
-| Opacity (candidate, suggestion) | `candidate_window_opacity_percent`, `suggest_window_opacity_percent` | 148, 149 | 100 | 70 to 100 |
+| Corner radius | `candidate_window_custom_corner_radius` | 142 | 16 | 4 to 28 |
+| Opacity | `candidate_window_opacity_percent` | 148 | 100 | 70 to 100 |
 | Size | `candidate_window_size_percent` | 145 | 100 | 80 to 300 |
 
 The new Oshiruko fields use 5100 to 5149, away from upstream's 1 to 1999. The
@@ -143,9 +170,11 @@ ruby window keeps its own limits (radius 0 to 24, opacity 20 to 100). Values
 saved earlier outside the new limits are moved into range when drawn; the stored
 value is not changed, also not by the settings page.
 
-The row radius is the window radius minus 4, at every size percentage. The
+These settings are used for both the conversion window and the window shown
+while typing; the `suggest_window_*` fields are kept but not read. The row
+radius is the window radius minus 4, at every size percentage. The
 window has a 1 px `outlineVariant` outline. The shadow defaults of the candidate
-and suggestion windows were changed to an elevation 2 look (size 8, 20 %,
+window were changed to an elevation 2 look (size 8, 20 %,
 straight down, distance 2); the ruby window keeps its own (5, 8 %, 45 degrees,
 3).
 
@@ -203,7 +232,9 @@ bazelisk run --config=oss_macos --macos_cpus=arm64 //renderer:candidate_view_sna
 
 This draws the candidate window, the usage panel and the vertical layouts to
 PNG files (light and dark, five seeds, radius 4 and 28, 150 % size, AI label on
-and off). It builds its styles directly, so it reads and writes no settings. A
+and off). The `same-text-*` files show the same three rows as a suggestion, a
+prediction and a conversion, and the tool fails if their size or the position
+of their text differs. It builds its styles directly, so it reads and writes no settings. A
 fake AI flag is set on some candidates. The real window shadow is a separate
 window and is replaced by a soft drop shadow in the images.
 
