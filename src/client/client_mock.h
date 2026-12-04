@@ -72,6 +72,15 @@ class ClientMock : public client::ClientInterface {
               (const, override));
   MOCK_METHOD(bool, GetConfig, (config::Config * config), (override));
   MOCK_METHOD(bool, SetConfig, (const config::Config &config), (override));
+  MOCK_METHOD(commands::Output::ConfigUpdateResult, CompareAndSetConfig,
+              (const config::Config &expected, const config::Config &config,
+               config::Config *committed),
+              (override));
+  MOCK_METHOD(commands::Output::ConfigUpdateResult,
+              CompareAndUpdateStoredConfig,
+              (const config::Config &expected, const config::Config &fields,
+               config::Config *committed),
+              (override));
   MOCK_METHOD(bool, ClearUserHistory, (), (override));
   MOCK_METHOD(bool, ClearUserPrediction, (), (override));
   MOCK_METHOD(bool, ClearUnusedUserPrediction, (), (override));

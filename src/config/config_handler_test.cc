@@ -51,14 +51,21 @@
 #include "base/system_util.h"
 #include "base/thread.h"
 #include "config/external_dictionary_config.h"
+#include "config/stored_config_test_util.h"
 #include "protocol/config.pb.h"
 #include "testing/gmock.h"
 #include "testing/gunit.h"
 #include "testing/mozctest.h"
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif  // _WIN32
+
 namespace mozc {
 namespace config {
 namespace {
+
+using ::testing::ElementsAre;
 
 class ConfigHandlerTest : public testing::TestWithTempUserProfile {
  protected:
@@ -1432,6 +1439,201 @@ TEST_F(ConfigHandlerTest, LegacyConfigWriteFailureAppliesAndRetries) {
             Result::kSuccess);
   ConfigHandler::Reload();
   EXPECT_TRUE(ConfigHandler::GetCopiedConfig().incognito_mode());
+}
+
+// Most stored configs hold only the fields someone changed.
+Config SparseStoredConfig() {
+  Config config;
+  config.set_use_emoji_conversion(false);
+  config.set_english_direct_input_apps("com.example.Terminal");
+  config.set_candidate_window_custom_corner_radius(12);
+  config.mutable_general_config()->set_config_version(1);
+  config.mutable_general_config()->set_last_modified_time(5);
+  // A field from a newer version.
+  config.mutable_unknown_fields()->AddVarint(536870000, 7);
+  return config;
+}
+
+std::string ReadBytes(const std::string &file) {
+  std::ifstream ifs(file, std::ios::binary);
+  return std::string(std::istreambuf_iterator<char>(ifs),
+                     std::istreambuf_iterator<char>());
+}
+
+TEST_F(ConfigHandlerTest, CompareAndUpdateStoredFieldsKeepsTheRestOfTheFile) {
+  TempDirectory temp_dir = testing::MakeTempDirectoryOrDie();
+  const std::string file = FileUtil::JoinPath(temp_dir.path(), "sparse.db");
+  ASSERT_TRUE(FileUtil::SetContents(file, SparseStoredConfig().SerializeAsString()).ok());
+  ConfigHandler::SetConfigFileNameForTesting(file);
+  const Config before = ConfigHandler::GetCopiedConfig();
+  ASSERT_TRUE(before.english_suggestions());
+
+  Config field;
+  field.set_english_suggestions(false);
+  Config committed;
+  using Result = ConfigHandler::UpdateResult;
+  ASSERT_EQ(ConfigHandler::CompareAndUpdateStoredFields(before, field,
+                                                        &committed),
+            Result::kSuccess);
+  Config stored;
+  ASSERT_TRUE(ReadRawConfigFile(&stored));
+  EXPECT_THAT(ChangedStoredFields(SparseStoredConfig(), stored),
+              ElementsAre("english_suggestions"));
+  EXPECT_FALSE(stored.english_suggestions());
+  EXPECT_FALSE(committed.english_suggestions());
+  EXPECT_EQ(committed.SerializeAsString(),
+            ConfigHandler::GetCopiedConfig().SerializeAsString());
+  Config rest = committed;
+  rest.clear_english_suggestions();
+  EXPECT_EQ(rest.SerializeAsString(), before.SerializeAsString());
+
+  // And back on: still only that field.
+  field.set_english_suggestions(true);
+  ASSERT_EQ(ConfigHandler::CompareAndUpdateStoredFields(committed, field,
+                                                        &committed),
+            Result::kSuccess);
+  ASSERT_TRUE(ReadRawConfigFile(&stored));
+  EXPECT_THAT(ChangedStoredFields(SparseStoredConfig(), stored),
+              ElementsAre("english_suggestions"));
+  EXPECT_TRUE(stored.english_suggestions());
+  ConfigHandler::Reload();
+  EXPECT_TRUE(ConfigHandler::GetCopiedConfig().english_suggestions());
+}
+
+TEST_F(ConfigHandlerTest, CompareAndUpdateStoredFieldsWithoutAFile) {
+  TempDirectory temp_dir = testing::MakeTempDirectoryOrDie();
+  const std::string file = FileUtil::JoinPath(temp_dir.path(), "none.db");
+  ConfigHandler::SetConfigFileNameForTesting(file);
+  Config field;
+  field.set_english_suggestions(false);
+  Config committed;
+  ASSERT_EQ(ConfigHandler::CompareAndUpdateStoredFields(
+                ConfigHandler::GetCopiedConfig(), field, &committed),
+            ConfigHandler::UpdateResult::kSuccess);
+  Config stored;
+  ASSERT_TRUE(ReadRawConfigFile(&stored));
+  EXPECT_EQ(stored.SerializeAsString(), field.SerializeAsString());
+  EXPECT_FALSE(committed.english_suggestions());
+}
+
+#ifndef _WIN32
+// A stored file that is there but cannot be read or parsed holds the
+// person's settings (the converter runs on defaults meanwhile): writing a
+// one-field file over it would lose them.
+TEST_F(ConfigHandlerTest, CompareAndUpdateStoredFieldsKeepsAnUnreadableFile) {
+  TempDirectory temp_dir = testing::MakeTempDirectoryOrDie();
+  const std::string file = FileUtil::JoinPath(temp_dir.path(), "unreadable.db");
+  const std::string bytes = SparseStoredConfig().SerializeAsString();
+  ASSERT_TRUE(FileUtil::SetContents(file, bytes).ok());
+  ASSERT_EQ(::chmod(file.c_str(), 0), 0);
+  struct RestoreMode {
+    std::string file;
+    ~RestoreMode() { ::chmod(file.c_str(), 0600); }
+  } restore{file};
+  std::ifstream probe(file, std::ios::binary);
+  if (probe) {
+    GTEST_SKIP() << "Running with permission to read any file";
+  }
+  ConfigHandler::SetConfigFileNameForTesting(file);
+  const Config current = ConfigHandler::GetCopiedConfig();
+  Config field;
+  field.set_english_suggestions(false);
+  Config committed;
+  committed.set_verbose_level(42);
+  EXPECT_EQ(ConfigHandler::CompareAndUpdateStoredFields(current, field,
+                                                        &committed),
+            ConfigHandler::UpdateResult::kFailure);
+  EXPECT_EQ(committed.verbose_level(), 42);
+  EXPECT_EQ(ConfigHandler::GetCopiedConfig().SerializeAsString(),
+            current.SerializeAsString());
+  ASSERT_EQ(::chmod(file.c_str(), 0600), 0);
+  EXPECT_EQ(ReadBytes(file), bytes);
+}
+#endif  // _WIN32
+
+TEST_F(ConfigHandlerTest, CompareAndUpdateStoredFieldsKeepsABrokenFile) {
+  TempDirectory temp_dir = testing::MakeTempDirectoryOrDie();
+  const std::string file = FileUtil::JoinPath(temp_dir.path(), "broken.db");
+  // Field 13 with wire type 6, which does not exist: not a config.
+  const std::string bytes = "not a config file";
+  ASSERT_TRUE(FileUtil::SetContents(file, bytes).ok());
+  ConfigHandler::SetConfigFileNameForTesting(file);
+  const Config current = ConfigHandler::GetCopiedConfig();
+  Config field;
+  field.set_english_suggestions(false);
+  Config committed;
+  EXPECT_EQ(ConfigHandler::CompareAndUpdateStoredFields(current, field,
+                                                        &committed),
+            ConfigHandler::UpdateResult::kFailure);
+  EXPECT_EQ(ReadBytes(file), bytes);
+  EXPECT_EQ(ConfigHandler::GetCopiedConfig().SerializeAsString(),
+            current.SerializeAsString());
+}
+
+TEST_F(ConfigHandlerTest, CompareAndUpdateStoredFieldsWritesNothingOnRefusal) {
+  TempDirectory temp_dir = testing::MakeTempDirectoryOrDie();
+  const std::string file = FileUtil::JoinPath(temp_dir.path(), "refused.db");
+  ASSERT_TRUE(FileUtil::SetContents(file, SparseStoredConfig().SerializeAsString()).ok());
+  ConfigHandler::SetConfigFileNameForTesting(file);
+  const Config current = ConfigHandler::GetCopiedConfig();
+  const std::string bytes = ReadBytes(file);
+  using Result = ConfigHandler::UpdateResult;
+  Config untouched;
+  untouched.set_verbose_level(42);
+
+  Config field;
+  field.set_english_suggestions(false);
+  // Someone else changed the settings since `stale` was read.
+  Config stale = current;
+  stale.set_use_emoji_conversion(true);
+  EXPECT_EQ(ConfigHandler::CompareAndUpdateStoredFields(stale, field,
+                                                        &untouched),
+            Result::kConflict);
+
+  // Only singular fields.
+  Config repeated = field;
+  repeated.add_character_form_rules()->set_group("a");
+  Config metadata = field;
+  metadata.mutable_general_config()->set_last_modified_time(1);
+  for (const Config &fields : {Config(), repeated, metadata}) {
+    EXPECT_EQ(ConfigHandler::CompareAndUpdateStoredFields(current, fields,
+                                                          &untouched),
+              Result::kFailure);
+  }
+  EXPECT_EQ(ConfigHandler::CompareAndUpdateStoredFields(current, field,
+                                                        nullptr),
+            Result::kFailure);
+
+  // The file changed under the converter: it is not the config in use.
+  Config other = SparseStoredConfig();
+  other.set_use_emoji_conversion(true);
+  ASSERT_TRUE(FileUtil::SetContents(file, other.SerializeAsString()).ok());
+  EXPECT_EQ(ConfigHandler::CompareAndUpdateStoredFields(current, field,
+                                                        &untouched),
+            Result::kFailure);
+  EXPECT_EQ(ReadBytes(file), other.SerializeAsString());
+  ASSERT_TRUE(FileUtil::SetContents(file, bytes).ok());
+
+  EXPECT_EQ(ReadBytes(file), bytes);
+  EXPECT_EQ(untouched.verbose_level(), 42);
+  EXPECT_EQ(ConfigHandler::GetCopiedConfig().SerializeAsString(),
+            current.SerializeAsString());
+}
+
+TEST_F(ConfigHandlerTest, CompareAndUpdateStoredFieldsWriteFailure) {
+  TempDirectory temp_dir = testing::MakeTempDirectoryOrDie();
+  const std::string file = FileUtil::JoinPath(
+      FileUtil::JoinPath(temp_dir.path(), "missing_parent"), "config.db");
+  ConfigHandler::SetConfigFileNameForTesting(file);
+  const Config current = ConfigHandler::GetCopiedConfig();
+  Config field;
+  field.set_english_suggestions(false);
+  Config committed;
+  EXPECT_EQ(ConfigHandler::CompareAndUpdateStoredFields(current, field,
+                                                        &committed),
+            ConfigHandler::UpdateResult::kFailure);
+  EXPECT_EQ(ConfigHandler::GetCopiedConfig().SerializeAsString(),
+            current.SerializeAsString());
 }
 
 TEST_F(ConfigHandlerTest, CompareAndSetConfigAllowsOnlyOneConcurrentWriter) {

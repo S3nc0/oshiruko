@@ -161,6 +161,13 @@ class ClientInterface {
     return commands::Output::CONFIG_UPDATE_FAILED;
   }
 
+  // Like CompareAndSetConfig, but `fields` holds only the fields to set; they
+  // are set in the stored config and the rest of it is kept as it is.
+  virtual commands::Output::ConfigUpdateResult CompareAndUpdateStoredConfig(
+      const config::Config&, const config::Config&, config::Config*) {
+    return commands::Output::CONFIG_UPDATE_FAILED;
+  }
+
   // Clear history data
   virtual bool ClearUserHistory() = 0;
   virtual bool ClearUserPrediction() = 0;

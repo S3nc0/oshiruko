@@ -762,6 +762,7 @@ mozc_cc_test(
         "//base:system_util",
         "//composer:query",
         "//config:config_handler",
+        "//config:stored_config_test_util",
         "//data_manager",
         "//data_manager/testing:mock_data_manager",
         "//engine",

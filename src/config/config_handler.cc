@@ -43,6 +43,7 @@
 #include "absl/base/no_destructor.h"
 #include "absl/base/thread_annotations.h"
 #include "absl/log/log.h"
+#include "absl/status/status.h"
 #include "absl/strings/ascii.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_split.h"
@@ -51,6 +52,7 @@
 #include "absl/time/time.h"
 #include "base/clock.h"
 #include "base/config_file_stream.h"
+#include "base/file_util.h"
 #include "base/hash.h"
 #include "base/port.h"
 #include "base/strings/assign.h"
@@ -561,6 +563,8 @@ class ConfigHandlerImpl final {
   bool SetConfig(Config config);
   ConfigHandler::UpdateResult CompareAndSetConfig(
       const Config& expected, Config config, Config* committed);
+  ConfigHandler::UpdateResult CompareAndUpdateStoredFields(
+      const Config& expected, const Config& fields, Config* committed);
   void Reload();
 
   void SetConfigFileName(absl::string_view filename)
@@ -619,6 +623,76 @@ ConfigHandler::UpdateResult ConfigHandlerImpl::CompareAndSetConfig(
   if (!SetConfigLocked(std::move(config), /*require_persistence=*/true)) {
     return ConfigHandler::UpdateResult::kFailure;
   }
+  *committed = *GetSharedConfig();
+  return ConfigHandler::UpdateResult::kSuccess;
+}
+
+// Singular fields only: MergeFrom would append repeated fields, and
+// general_config holds the server's metadata.
+bool IsStoredFieldsUpdate(const Config& fields) {
+  std::vector<const google::protobuf::FieldDescriptor*> set_fields;
+  Config::GetReflection()->ListFields(fields, &set_fields);
+  if (set_fields.empty() ||
+      !Config::GetReflection()->GetUnknownFields(fields).empty()) {
+    return false;
+  }
+  for (const auto* field : set_fields) {
+    if (field->is_repeated() ||
+        field->number() == Config::kGeneralConfigFieldNumber) {
+      return false;
+    }
+  }
+  return true;
+}
+
+ConfigHandler::UpdateResult ConfigHandlerImpl::CompareAndUpdateStoredFields(
+    const Config& expected, const Config& fields, Config* committed) {
+  if (committed == nullptr || !IsStoredFieldsUpdate(fields)) {
+    return ConfigHandler::UpdateResult::kFailure;
+  }
+  absl::WriterMutexLock lock(mutex_);
+  const std::shared_ptr<const Config> current = GetSharedConfig();
+  if (current->SerializeAsString() != expected.SerializeAsString()) {
+    return ConfigHandler::UpdateResult::kConflict;
+  }
+  const std::string& filename = filename_;
+  Config stored;
+  {
+    std::unique_ptr<std::istream> is(
+        ConfigFileStream::OpenReadBinary(filename));
+    if (is == nullptr) {
+      // Nothing stored yet is fine. A file that is there but cannot be opened
+      // still holds the person's settings (the config in use is then the
+      // default one): writing would replace them.
+      const std::string path = ConfigFileStream::GetFileName(filename);
+      if (!path.empty() && !absl::IsNotFound(FileUtil::FileExists(path))) {
+        LOG(ERROR) << "Cannot read the stored config";
+        return ConfigHandler::UpdateResult::kFailure;
+      }
+    } else if (!stored.ParseFromIstream(is.get())) {
+      LOG(ERROR) << "The stored config is broken";
+      return ConfigHandler::UpdateResult::kFailure;
+    }
+  }
+  // The file must give the config in use; it does not after a save that
+  // could not be written (SetConfig keeps that one in memory only).
+  Config in_use = stored;
+  MaybeMigrateMozkeyCustomKeymap(&in_use);
+  NormalizeConfig(&in_use);
+  if (in_use.SerializeAsString() != current->SerializeAsString()) {
+    mozc::internal::SetConfigVLogLevel(current->verbose_level());
+    LOG(ERROR) << "The stored config differs from the config in use";
+    return ConfigHandler::UpdateResult::kFailure;
+  }
+  stored.MergeFrom(fields);
+  if (!ConfigFileStream::AtomicUpdate(filename, stored.SerializeAsString())) {
+    LOG(ERROR) << "Failed to persist config";
+    return ConfigHandler::UpdateResult::kFailure;
+  }
+#ifdef _WIN32
+  ConfigFileStream::FixupFilePermission(filename);
+#endif  // _WIN32
+  ReloadLocked();
   *committed = *GetSharedConfig();
   return ConfigHandler::UpdateResult::kSuccess;
 }
@@ -775,6 +849,12 @@ ConfigHandler::UpdateResult ConfigHandler::CompareAndSetConfig(
     const Config& expected, Config config, Config* committed) {
   return GetConfigHandlerImpl()->CompareAndSetConfig(
       expected, std::move(config), committed);
+}
+
+ConfigHandler::UpdateResult ConfigHandler::CompareAndUpdateStoredFields(
+    const Config& expected, const Config& fields, Config* committed) {
+  return GetConfigHandlerImpl()->CompareAndUpdateStoredFields(
+      expected, fields, committed);
 }
 
 bool ConfigHandler::RequiresDisplayRefresh(const Config& requested,

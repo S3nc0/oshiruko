@@ -30,6 +30,7 @@
 load(
     "//:build_defs.bzl",
     "MOZC_TAGS",
+    "mozc_cc_binary",
     "mozc_cc_library",
     "mozc_cc_test",
     "mozc_macos_application",
@@ -190,6 +191,78 @@ mozc_cc_test(
     ],
 )
 
+mozc_cc_library(
+    name = "english_toggle",
+    srcs = ["english_toggle.cc"],
+    hdrs = ["english_toggle.h"],
+)
+
+mozc_cc_test(
+    name = "english_toggle_test",
+    size = "small",
+    srcs = ["english_toggle_test.cc"],
+    deps = [
+        ":english_toggle",
+        "//testing:gunit_main",
+    ],
+)
+
+mozc_objc_library(
+    name = "english_toggle_indicator",
+    srcs = ["english_toggle_indicator.mm"],
+    hdrs = ["english_toggle_indicator.h"],
+    sdk_frameworks = ["Cocoa"],
+    tags = ["manual"],
+    deps = [
+        ":english_toggle",
+        "//protocol:config_cc_proto",
+        "//protocol:renderer_cc_proto",
+        "//renderer:renderer_color_theme",
+        "//renderer:renderer_style_config",
+    ],
+)
+
+# A check by hand of the 英数 double press: shows the message window and saves
+# screenshots. Run it only with a temporary HOME; see the comment at the top of
+# the source.
+mozc_objc_library(
+    name = "english_toggle_hand_check_lib",
+    testonly = True,
+    srcs = ["english_toggle_hand_check.mm"],
+    sdk_frameworks = [
+        "Carbon",
+        "Cocoa",
+    ],
+    tags = ["manual"],
+    alwayslink = True,
+    deps = [
+        ":english_toggle",
+        ":english_toggle_indicator",
+        ":mozc_imk_input_controller",
+        "//base:file_util",
+        "//base:system_util",
+        "//base/protobuf:text_format",
+        "//client:client_mock",
+        "//config:config_handler",
+        "//config:stored_config_test_util",
+        "//protocol:commands_cc_proto",
+        "//protocol:config_cc_proto",
+        "//renderer:renderer_interface",
+        "//testing:gunit",
+    ],
+)
+
+mozc_cc_binary(
+    name = "english_toggle_hand_check",
+    testonly = True,
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [
+        ":english_toggle_hand_check_lib",
+        "//testing:gunit_main",
+    ],
+)
+
 mozc_objc_library(
     name = "mozc_imk_input_controller",
     srcs = ["mozc_imk_input_controller.mm"],
@@ -206,6 +279,8 @@ mozc_objc_library(
     tags = ["manual"],
     deps = [
         ":common",
+        ":english_toggle",
+        ":english_toggle_indicator",
         ":keycode_map",
         ":renderer_receiver",
         ":zenz_context_acquisition",
@@ -222,7 +297,9 @@ mozc_objc_library(
         "//protocol:config_cc_proto",
         "//protocol:renderer_cc_proto",
         "//renderer:renderer_client",
+        "//renderer:renderer_color_theme",
         "//renderer:renderer_interface",
+        "//renderer:renderer_style_config",
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/strings",
     ],
@@ -233,15 +310,21 @@ mozc_objc_test(
     size = "small",
     srcs = ["mozc_imk_input_controller_test.mm"],
     deps = [
+        ":english_toggle",
         ":keycode_map",
         ":mozc_imk_input_controller",
+        "//base:system_util",
+        "//base/file:temp_dir",
         "//base/mac:mac_util",
         "//client:client_mock",
+        "//config:config_handler",
+        "//config:stored_config_test_util",
         "//protocol:candidate_window_cc_proto",
         "//renderer:renderer_interface",
         "//testing:gunit_main_objc",
         "@com_google_absl//absl/container:flat_hash_map",
         "@com_google_absl//absl/log",
+        "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/time",
     ],
 )

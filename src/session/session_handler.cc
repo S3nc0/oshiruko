@@ -407,6 +407,8 @@ bool SessionHandler::SetConfig(commands::Command* command) {
   return true;
 }
 
+// Also COMPARE_AND_UPDATE_STORED_CONFIG, where `config` holds only the fields
+// to set in the stored config.
 bool SessionHandler::CompareAndSetConfig(commands::Command* command) {
   if (!command->input().has_config() ||
       !command->input().has_expected_config()) {
@@ -414,9 +416,15 @@ bool SessionHandler::CompareAndSetConfig(commands::Command* command) {
   }
   using UpdateResult = config::ConfigHandler::UpdateResult;
   config::Config committed;
-  const UpdateResult result = config::ConfigHandler::CompareAndSetConfig(
-      command->input().expected_config(), command->input().config(),
-      &committed);
+  const UpdateResult result =
+      command->input().type() ==
+              commands::Input::COMPARE_AND_UPDATE_STORED_CONFIG
+          ? config::ConfigHandler::CompareAndUpdateStoredFields(
+                command->input().expected_config(), command->input().config(),
+                &committed)
+          : config::ConfigHandler::CompareAndSetConfig(
+                command->input().expected_config(), command->input().config(),
+                &committed);
   auto* output = command->mutable_output();
   switch (result) {
     case UpdateResult::kSuccess:
@@ -494,6 +502,7 @@ bool SessionHandler::EvalCommand(commands::Command* command) {
       eval_succeeded = SetConfig(command);
       break;
     case commands::Input::COMPARE_AND_SET_CONFIG:
+    case commands::Input::COMPARE_AND_UPDATE_STORED_CONFIG:
       eval_succeeded = CompareAndSetConfig(command);
       break;
     case commands::Input::SET_REQUEST:

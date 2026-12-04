@@ -135,6 +135,79 @@ call to it fails, the key still goes to the app (existing behaviour).
 - The client's crash dump (`query_of_death.log`) is skipped while its replay history
   contains English keys.
 
+### Turning suggestions on and off with 英数 (as built, 2026-12-04)
+
+Owner's decision: pressing 英数 twice turns `english_suggestions` on or off. In
+`handleEvent:` of `mozc_imk_input_controller.mm`, with the pure part in
+`mac/english_toggle.{h,cc}` and the message window in
+`mac/english_toggle_indicator.{h,mm}`:
+
+- A plain 英数 press (no Shift, Control, Option or Command, not a key repeat,
+  no Secure Event Input) that leaves "A" selected (`DIRECT` or `ENGLISH`) arms
+  `EnglishToggleDoublePress` with the event's timestamp. The next plain 英数
+  press within `kEnglishToggleDoublePressSeconds` (0.4 s, measured between the
+  two key-down events) toggles. Every other key-down, every modifier change
+  (`NSEventTypeFlagsChanged`), a key repeat, activation and deactivation cancel
+  it. The toggle press does not arm again, so a third quick press is a new first
+  press. 0.4 s: a relaxed double press is about 150-300 ms apart, and a window a
+  little shorter than Mozc's 0.5 s double taps makes two separate presses
+  ("A", then once more to be sure) less likely to change a setting that is kept.
+- The first press is unchanged: it selects "A" and commits an English word. A
+  first press inside a Japanese composition switches the letters to half-width
+  (`HALF_ASCII`) and does not arm, so the second press still sends
+  `COMMIT_RAW_TEXT`, as before. A press that sent `COMMIT_RAW_TEXT` does not
+  arm either, so a third quick press there starts over instead of toggling.
+  An event without a timestamp (0) is timed by the clock instead.
+- The toggle reads the config (`GET_CONFIG`) and sends only
+  `english_suggestions` (flipped) with `COMPARE_AND_UPDATE_STORED_CONFIG`
+  (`Client::CompareAndUpdateStoredConfig`). The converter checks, under the
+  same lock as `COMPARE_AND_SET_CONFIG`, that the config in use is still the
+  one read (`ConfigHandler::CompareAndUpdateStoredFields`), reads the stored
+  `config1.db` as it is (not normalized), checks that it still gives the config
+  in use, sets that one field, writes the file back and reloads it. Nothing
+  else in the file changes: fields never set stay absent (so product defaults,
+  the keymap and the recommended `english_input_exceptions` are not written
+  out), and the stored metadata is kept. Only singular fields can be sent this
+  way. With no `config1.db` yet, the file gets just that field; a
+  `config1.db` that is there but cannot be opened or parsed is never written
+  over (the converter then runs on defaults, and the file still holds the
+  person's settings), so the toggle fails. After a conflict the controller reads once more and retries. Sessions
+  get the new value at once (`UpdateSessions`). On failure nothing changes and
+  no message appears. (A first version stored the converter's whole
+  normalized config with `COMPARE_AND_SET_CONFIG`, which turned a three-field
+  `config1.db` into about 2,050 lines.)
+- Then the controller applies the stored config and switches to
+  `directOrEnglishMode`: off sends `OFF`, which commits nothing new (the first
+  press already did), drops a next-word list, its poll and the pending request
+  (`OffAndSettingOffCancelThePendingRequest`); on starts English mode, so the
+  next word gets its list. The input source stays "A". In an app on the
+  direct-input list the setting changes but "A" stays direct input there.
+- The message ("Suggestions on/off", or 英語の候補: オン/オフ when the first
+  preferred macOS language is Japanese) is a borderless, non-activating
+  `NSPanel` at the candidate window's level, ignoring the mouse, under the
+  cursor line (`attributesForCharacterIndex:0`), above it at the bottom of the
+  screen, at the mouse if the app reports no cursor. The screen is the one
+  holding most of the cursor rectangle, else the one with the mouse, else the
+  main screen; it is not checked on more than one display. It uses the focused-row
+  colours (secondaryContainer), the corner radius (at most a pill) and the
+  opacity of `BuildCandidateWindowLook`, and hides after
+  `kEnglishToggleMessageSeconds` (1 s). There is no mode indicator on macOS to
+  reuse, and the conversion status badge belongs to a composition, so the
+  message is drawn by the input method process itself; the renderer is unchanged.
+- Other apps see the new value when they are activated (off) or when "A" is
+  next selected (on), as with the settings dialog.
+- Tests: `mozc_imk_input_controller_test.mm` (`EnglishToggle*`: double press,
+  time window, key repeat, a key or modifier in between, the field sent,
+  list and poll clearing, password and Secure Event Input, store failure and
+  conflict, a triple press after a raw commit, timestamp 0;
+  `EnglishToggleStoredFileTest` runs the real config code over a sparse raw
+  `config1.db` and compares the file field by field), `english_toggle_test.cc`,
+  `ConfigHandlerTest.CompareAndUpdateStoredFields*`, and
+  `SessionHandlerTest.EnglishSuggestionsToggleStoresOnlyItsField` (from a
+  sparse raw file: the file afterwards differs only in `english_suggestions`,
+  read again as after a restart, the session follows). `//mac:english_toggle_hand_check`
+  shows the real window for a check by hand with a temporary HOME.
+
 ## Keys
 
 | Key | While typing a word | List entered (Tab or ↓) | Next-word list (AI) |
@@ -148,7 +221,7 @@ call to it fails, the key still goes to the app (existing behaviour).
 | Punctuation | Commit typed word plus the mark | Same | Close, pass the key |
 | Backspace | Delete one letter | Same, leave the list | Close, pass the key |
 | Esc | Close the window, keep the preedit; a second Esc commits and passes | Leave the list | Close and pass; once the list is entered, close only |
-| ←, →, shortcuts, 英数/かな, focus change | Commit typed word first, then act | Same | Close |
+| ←, →, shortcuts, 英数/かな, focus change | Commit typed word first, then act (英数 twice: also turn suggestions off, see above) | Same | Close |
 
 - **Nothing typed and no list open**: only a letter starts a preedit. Every other key
   goes to the app, as today.

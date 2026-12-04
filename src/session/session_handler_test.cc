@@ -51,6 +51,7 @@
 #include "base/port.h"
 #include "base/system_util.h"
 #include "config/config_handler.h"
+#include "config/stored_config_test_util.h"
 #include "data_manager/data_manager.h"
 #include "data_manager/testing/mock_data_manager.h"
 #include "engine/engine.h"
@@ -112,6 +113,7 @@ class KeyMapManagerAccessorTestPeer : public testing::TestPeer<SessionHandler> {
 namespace {
 
 using ::mozc::session::testing::SessionHandlerTestBase;
+using ::testing::ElementsAre;
 using ::testing::Return;
 
 EngineReloadResponse::Status SendMockEngineReloadRequest(
@@ -552,6 +554,92 @@ TEST_F(SessionHandlerTest, CompareAndSetConfigRoundTrip) {
   EXPECT_EQ(malformed.output().error_code(), commands::Output::SESSION_FAILURE);
   EXPECT_EQ(config::ConfigHandler::GetCopiedConfig().SerializeAsString(),
             second.config().SerializeAsString());
+}
+
+// Pressing 英数 twice in the Mac controller sends only english_suggestions
+// with COMPARE_AND_UPDATE_STORED_CONFIG. Most stored configs hold only the
+// fields someone changed; the file afterwards must differ only in this one.
+// It is kept after a restart, and sessions follow at once.
+TEST_F(SessionHandlerTest, EnglishSuggestionsToggleStoresOnlyItsField) {
+  config::Config profile;
+  profile.set_use_emoji_conversion(false);
+  profile.set_english_direct_input_apps("com.example.Terminal");
+  profile.set_candidate_window_custom_corner_radius(12);
+  ASSERT_TRUE(config::WriteRawConfigFile(profile));
+
+  SessionHandler handler(CreateMockDataEngine());
+  uint64_t id = 0;
+  ASSERT_TRUE(CreateSession(handler, &id));
+  const auto get_config = [&]() {
+    commands::Command read;
+    read.mutable_input()->set_type(commands::Input::GET_CONFIG);
+    EXPECT_TRUE(handler.EvalCommand(&read));
+    return read.output().config();
+  };
+  const auto toggle = [&]() {
+    const config::Config snapshot = get_config();
+    commands::Command command;
+    command.mutable_input()->set_type(
+        commands::Input::COMPARE_AND_UPDATE_STORED_CONFIG);
+    *command.mutable_input()->mutable_expected_config() = snapshot;
+    command.mutable_input()->mutable_config()->set_english_suggestions(
+        !snapshot.english_suggestions());
+    EXPECT_TRUE(handler.EvalCommand(&command));
+    EXPECT_EQ(command.output().config_update_result(),
+              commands::Output::CONFIG_UPDATE_SUCCESS);
+    return command.output().config();
+  };
+  const auto stored_file = []() {
+    config::Config stored;
+    EXPECT_TRUE(config::ReadRawConfigFile(&stored));
+    return stored;
+  };
+  const auto english_mode = [&]() {
+    commands::Command command;
+    command.mutable_input()->set_id(id);
+    command.mutable_input()->set_type(commands::Input::SEND_COMMAND);
+    command.mutable_input()->mutable_command()->set_type(
+        commands::SessionCommand::SWITCH_COMPOSITION_MODE);
+    command.mutable_input()->mutable_command()->set_composition_mode(
+        commands::ENGLISH);
+    EXPECT_TRUE(handler.EvalCommand(&command));
+    return command.output().mode();
+  };
+
+  EXPECT_EQ(english_mode(), commands::ENGLISH);
+  const config::Config before = get_config();
+  const config::Config off = toggle();
+  EXPECT_FALSE(off.english_suggestions());
+  EXPECT_THAT(config::ChangedStoredFields(profile, stored_file()),
+              ElementsAre("english_suggestions"));
+  EXPECT_FALSE(stored_file().english_suggestions());
+  // In use: the same config as before, but for the one field.
+  config::Config rest = off;
+  rest.clear_english_suggestions();
+  EXPECT_EQ(rest.SerializeAsString(), before.SerializeAsString());
+  // Read from the file again, as after a restart.
+  config::ConfigHandler::Reload();
+  EXPECT_EQ(get_config().SerializeAsString(), off.SerializeAsString());
+  // The session follows at once: the next key (the controller sends OFF)
+  // ends English mode and goes to the app, and English mode is refused.
+  {
+    commands::Command key;
+    key.mutable_input()->set_id(id);
+    key.mutable_input()->set_type(commands::Input::SEND_KEY);
+    key.mutable_input()->mutable_key()->set_key_code('a');
+    key.mutable_input()->mutable_key()->set_mode(commands::ENGLISH);
+    EXPECT_TRUE(handler.EvalCommand(&key));
+    EXPECT_EQ(key.output().mode(), commands::DIRECT);
+    EXPECT_FALSE(key.output().has_preedit());
+    EXPECT_FALSE(key.output().has_candidate_window());
+  }
+  EXPECT_EQ(english_mode(), commands::DIRECT);
+
+  EXPECT_TRUE(toggle().english_suggestions());
+  EXPECT_THAT(config::ChangedStoredFields(profile, stored_file()),
+              ElementsAre("english_suggestions"));
+  EXPECT_TRUE(stored_file().english_suggestions());
+  EXPECT_EQ(english_mode(), commands::ENGLISH);
 }
 
 TEST_F(SessionHandlerTest, LegacyConfigFailurePreservesRuntimeAndSession) {

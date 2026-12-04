@@ -8,7 +8,7 @@ itself is in [the design note](design/english-mode.md).
 
 | Control | Setting | Default | When it applies |
 | --- | --- | --- | --- |
-| English suggestions | `english_suggestions` | on | Turning it off: when you return to the app. Turning it on: when you next switch to "A" or change input source |
+| English suggestions | `english_suggestions` | on | Turning it off: when you return to the app. Turning it on: when you next switch to "A" or change input source. Pressing 英数 twice changes it in the app you are typing in at once (see below) |
 | Keep direct input in these apps | `english_direct_input_apps` | Terminal, iTerm2, Ghostty, kitty, WezTerm, Alacritty, Warp, VS Code, Xcode | Adding the app you are typing in: when you return to it. Removing an app: when you next switch to "A" or change input source |
 | Learn my words | `english_learn_words` | off | At once: the converter reads it on every key |
 
@@ -52,6 +52,40 @@ values are kept and saved as they are.
 
 The **Reset** button at the top of the tab puts all three controls back to what a
 profile without these settings gives: on, the default list, off.
+
+## Shortcut: press 英数 twice
+
+Pressing the 英数 key twice within 0.4 seconds turns **English suggestions** on
+or off, without opening the settings. It changes the same setting as the switch
+on this tab, for every app, and it is kept after a restart.
+
+- The first press does what 英数 always does: it selects "A" and commits a word
+  you were typing. Only the second press turns the setting on or off.
+- For a moment (about 1 second) "Suggestions on" or "Suggestions off" appears
+  under the cursor, in Japanese "英語の候補: オン" or "英語の候補: オフ" when
+  macOS is set to Japanese. It takes no focus and no clicks, and is drawn in the
+  colours, corner radius and opacity of the candidate window.
+- Off: "A" becomes direct input at once. A word, a candidate list or a pending
+  next-word request is closed right away. On: the next word you type in "A"
+  gets its list again, unless the app is on the list below.
+- Not a double press: holding the key down (key repeat), a press with Shift,
+  Control, Option or Command, any other key or modifier between the two presses,
+  or leaving the app between them.
+- Inside a Japanese composition the double press keeps its old meaning: the
+  first press switches the letters to half-width, the second commits them as
+  typed. The setting does not change.
+- In password fields and while Secure Event Input is on, the shortcut does
+  nothing.
+- The tab shows the new value the next time the settings open. The shortcut
+  writes only `english_suggestions`: every other field in the stored settings
+  stays exactly as it was, and a field you never set stays absent, so a later
+  change of its default still reaches you. It writes only if the settings did
+  not change in the meantime (otherwise it reads them again once).
+- In an app on the direct-input list below, the setting changes (and the
+  message says so), but "A" stays direct input in that app.
+- If the settings cannot be stored, nothing changes and no message appears.
+  This includes a settings file that is there but cannot be read: the
+  shortcut never writes over it.
 
 ## What OK and Apply write
 

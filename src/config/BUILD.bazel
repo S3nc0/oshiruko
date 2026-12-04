@@ -79,6 +79,7 @@ mozc_cc_library(
         ":roman_table_presets",
         "//base:clock",
         "//base:config_file_stream",
+        "//base:file_util",
         "//base:hash",
         "//base:port",
         "//base:system_util",
@@ -90,6 +91,7 @@ mozc_cc_library(
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/base:no_destructor",
         "@com_google_absl//absl/log",
+        "@com_google_absl//absl/status",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:str_format",
         "@com_google_absl//absl/synchronization",
@@ -108,6 +110,7 @@ mozc_cc_test(
     deps = [
         ":config_handler",
         ":external_dictionary_config",
+        ":stored_config_test_util",
         "//base:clock",
         "//base:clock_mock",
         "//base:file_util",
@@ -122,6 +125,19 @@ mozc_cc_test(
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/synchronization",
         "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_library(
+    name = "stored_config_test_util",
+    testonly = True,
+    srcs = ["stored_config_test_util.cc"],
+    hdrs = ["stored_config_test_util.h"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":config_handler",
+        "//base:config_file_stream",
+        "//protocol:config_cc_proto",
     ],
 )
 
