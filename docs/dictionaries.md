@@ -34,13 +34,13 @@ Regenerate both scripts after any upstream Mozc merge that updates `id.def`.
 
 ## 2. Japanese user dictionaries
 
-Keep Japanese user dictionaries in a local folder outside the repository (for example, `~/ime/user-dicts/`) and import them through the Mozc Dictionary Tool rather than compiling them into the system dictionary.
+Keep Japanese user dictionaries in a local folder outside the repository (for example, `~/ime/user-dicts/`) and import them through the dictionary tool rather than compiling them into the system dictionary.
 
 ### UniDic-to-Mozc (~267k words)
 
 1.  Obtain or generate the converted Mozc user-dictionary text file from [UniDic-to-Mozc](https://github.com/jassdack/UniDic-to-Mozc) (do not import raw UniDic `lex.csv`).
 2.  Save it in your local user-dictionaries folder (for example, `~/ime/user-dicts/`).
-3.  Open the Mozc Dictionary Tool (`辞書ツール`).
+3.  Open the dictionary tool (Dictionary Tool, `辞書ツール`).
 4.  Choose **管理** (Manage) -> **新規辞書にインポート...** (Import to new dictionary...), select the file (UTF-8), and name the dictionary (for example, `UniDic`).
 
 ### Personal words (`personal.tsv`)

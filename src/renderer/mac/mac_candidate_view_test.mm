@@ -41,6 +41,7 @@
 #include "protocol/config.pb.h"
 #include "protocol/renderer_style.pb.h"
 #include "renderer/mac/CandidateView.h"
+#include "renderer/mac/ConversionStatusWindow.h"
 #include "renderer/mac/InfolistView.h"
 #include "renderer/mac/mac_view_util.h"
 #include "renderer/mac/mac_writing_direction.h"
@@ -56,6 +57,7 @@ namespace mac {
 namespace {
 
 using commands::CandidateWindow;
+using ::mozc::renderer::ConversionDisplayStatus;
 
 // Installs the look the renderer would build for |config|.
 void InstallLook(const config::Config &config) {
@@ -317,6 +319,79 @@ TEST_F(MacCandidateViewTest, WindowsFollowTheWindowSize) {
   EXPECT_NEAR(0.8, horizontal[1].height / horizontal[2].height, 0.06);
   EXPECT_NEAR(0.8, horizontal[1].width / horizontal[2].width, 0.06);
   EXPECT_NEAR(0.8, usage[1].width / usage[2].width, 0.06);
+}
+
+
+// --- the text of the windows follows the macOS language ---------------------
+
+bool HasJapanese(NSString *text) {
+  for (NSUInteger i = 0; i < text.length; ++i) {
+    const unichar c = [text characterAtIndex:i];
+    if ((c >= 0x3041 && c <= 0x30FA) || (c >= 0x30FC && c <= 0x30FF) ||
+        (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xFF66 && c <= 0xFF9F)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+class ScopedPreferredLanguages {
+ public:
+  explicit ScopedPreferredLanguages(NSArray<NSString *> *languages) {
+    MacViewUtil::SetPreferredLanguagesForTesting(languages);
+  }
+  ~ScopedPreferredLanguages() { MacViewUtil::SetPreferredLanguagesForTesting(nil); }
+};
+
+TEST(MacViewUtilLanguageTest, TheFirstOfJapaneseAndEnglishWins) {
+  EXPECT_TRUE(MacViewUtil::IsJapaneseUiForLanguages(@[ @"ja-JP", @"en-US" ]));
+  EXPECT_FALSE(MacViewUtil::IsJapaneseUiForLanguages(@[ @"en-GB", @"ja-JP" ]));
+  EXPECT_TRUE(MacViewUtil::IsJapaneseUiForLanguages(@[ @"fr-FR", @"ja" ]));
+  EXPECT_FALSE(MacViewUtil::IsJapaneseUiForLanguages(@[ @"fr-FR" ]));
+  EXPECT_FALSE(MacViewUtil::IsJapaneseUiForLanguages(@[]));
+}
+
+// The footer of the conversion and suggestion windows (also the English list),
+// the pin item of the right-click menu, the usage panel's AI note and the
+// conversion status indicator: English words in the English UI, Japanese in
+// the Japanese UI. The English list showed "Tab 選択 / Enter 確定" before.
+TEST(MacRendererLanguageTest, WindowTextFollowsTheMacOSLanguage) {
+  using config::Config;
+  for (const bool japanese : {false, true}) {
+    SCOPED_TRACE(japanese ? "ja" : "en");
+    const ScopedPreferredLanguages languages(japanese ? @[ @"ja-JP" ]
+                                                      : @[ @"en-US" ]);
+    ASSERT_EQ(japanese, MacViewUtil::IsJapaneseUi());
+    NSArray<NSString *> *texts = @[
+      [CandidateView footerHintTextForCategory:commands::CONVERSION],
+      [CandidateView footerHintTextForCategory:commands::SUGGESTION],
+      [CandidateView footerHintTextForCategory:commands::PREDICTION],
+      [CandidateView pinMenuTitleForPinnedCandidate:NO],
+      [CandidateView pinMenuTitleForPinnedCandidate:YES],
+      [InfolistView aiNoteText],
+      @(ConversionStatusWindow::LabelText(ConversionDisplayStatus::kMozc,
+                                          Config::CONVERSION_STATUS_FULL_LABEL)
+            .c_str()),
+      @(ConversionStatusWindow::LabelText(ConversionDisplayStatus::kReading,
+                                          Config::CONVERSION_STATUS_FULL_LABEL)
+            .c_str()),
+      @(ConversionStatusWindow::LabelText(ConversionDisplayStatus::kMozc,
+                                          Config::CONVERSION_STATUS_SYMBOL)
+            .c_str()),
+    ];
+    for (NSString *text in texts) {
+      ASSERT_GT(text.length, 0u);
+      EXPECT_EQ(japanese, HasJapanese(text)) << text.UTF8String;
+    }
+    EXPECT_STREQ(japanese ? "Space 次へ Enter 確定" : "Space Next Enter Commit",
+                 [CandidateView footerHintTextForCategory:commands::CONVERSION]
+                     .UTF8String);
+    for (const commands::Category category :
+         {commands::SUGGESTION, commands::PREDICTION}) {
+      EXPECT_STREQ(japanese ? "Tab 選択 Enter 確定" : "Tab Select Enter Commit",
+                   [CandidateView footerHintTextForCategory:category].UTF8String);
+    }
+  }
 }
 
 }  // namespace

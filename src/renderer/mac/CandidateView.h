@@ -88,4 +88,11 @@ enum ColumnType {
 // For the current horizontal path this preserves the historical row +
 // scrollbar geometry exactly.
 - (mozc::Rect)cascadingAnchorRectForRow:(size_t)row;
+
+// The title of the right-click item that pins or unpins a candidate, in the
+// macOS language (MacViewUtil::IsJapaneseUi).
++ (NSString *)pinMenuTitleForPinnedCandidate:(BOOL)pinned;
+
+// The key hints of the footer for |category|, as "Space Next Enter Commit".
++ (NSString *)footerHintTextForCategory:(mozc::commands::Category)category;
 @end

@@ -402,6 +402,16 @@ The target dictionary can have maximum %1 entries.</source>
         <source>%1: %2 entries</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="dictionary_tool.cc" line="0"/>
+        <source>%1: 1 entry</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="dictionary_tool.cc" line="0"/>
+        <source>1 entry was imported to %1.</source>
+        <translation></translation>
+    </message>
 </context>
 <context>
     <name>mozc::gui::FindDialog</name>
@@ -470,6 +480,11 @@ The target dictionary can have maximum %1 entries.</source>
     <message>
         <location filename="import_dialog.cc" line="163"/>
         <source>Text Files (*.txt);;All Files (*)</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="import_dialog.cc" line="0"/>
+        <source>Text Files (*.txt *.tsv);;All Files (*)</source>
         <translation></translation>
     </message>
 </context>

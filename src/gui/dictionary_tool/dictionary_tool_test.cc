@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QCoreApplication>
+#include <QDialog>
 #include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
@@ -22,9 +23,11 @@
 #include <QPoint>
 #include <QPushButton>
 #include <QStyleHints>
+#include <QStatusBar>
 #include <QTableWidget>
 #include <QTimer>
 #include <QTranslator>
+#include <functional>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
@@ -35,6 +38,8 @@
 #include "client/client_interface.h"
 #include "client/client_mock.h"
 #include "dictionary/user_dictionary_storage.h"
+#include "protocol/config.pb.h"
+#include "gui/base/ui_language_check.h"
 #include "gui/base/util.h"
 #include "gui/dictionary_tool/dictionary_tool.h"
 #include "gui/dictionary_tool/find_dialog.h"
@@ -66,6 +71,10 @@ class FakeClient : public client::ClientMock {
   }
   bool Reload() override {
     ++server_->reload_count;
+    return true;
+  }
+  bool GetConfig(config::Config* config) override {
+    config->Clear();
     return true;
   }
 
@@ -514,6 +523,152 @@ TEST_F(DictionaryToolTest, Snapshots) {
     }
   }
   SetDarkChrome(false);
+}
+
+// The status bar names the dictionary and counts its words, with the name
+// first, for 0, 1 and 2 words in each UI language.
+TEST_F(DictionaryToolTest, StatusBarNamesTheDictionaryAndCountsItsWords) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "dictionary_tool"});
+    DictionaryTool tool;
+    ASSERT_TRUE(tool.IsAvailable());
+    tool.show();
+    QCoreApplication::processEvents();
+
+    auto* table = tool.findChild<QTableWidget*>("dic_content_");
+    auto* list = tool.findChild<QListWidget*>("dic_list_");
+    auto* status = tool.findChild<QStatusBar*>();
+    ASSERT_NE(table, nullptr);
+    ASSERT_NE(list, nullptr);
+    ASSERT_NE(status, nullptr);
+    ASSERT_NE(list->currentItem(), nullptr);
+    const QString name = list->currentItem()->text();
+    ASSERT_FALSE(name.isEmpty());
+
+    const auto expected = [&](int count) {
+      if (ui.japanese()) {
+        return name + QStringLiteral(": 総数 %1 個").arg(count);
+      }
+      return name + (count == 1 ? QStringLiteral(": 1 entry")
+                                : QStringLiteral(": %1 entries").arg(count));
+    };
+
+    table->setRowCount(0);
+    ASSERT_TRUE(QMetaObject::invokeMethod(&tool, "UpdateUIStatus",
+                                          Qt::DirectConnection));
+    EXPECT_EQ(expected(0).toStdString(),
+              status->currentMessage().toStdString());
+    for (int count : {1, 2}) {
+      ASSERT_TRUE(
+          QMetaObject::invokeMethod(&tool, "AddWord", Qt::DirectConnection));
+      ASSERT_EQ(count, table->rowCount());
+      EXPECT_EQ(expected(count).toStdString(),
+                status->currentMessage().toStdString());
+    }
+    tool.close();
+  }
+}
+
+// Every visible string of the dictionary tool, its menus and the windows it
+// opens is in the UI language: Japanese in the English UI or English in the
+// Japanese UI fails.
+TEST_F(DictionaryToolTest, EveryVisibleTextIsInTheUiLanguage) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const ScopedUiLanguage ui(language, {"tr", "dictionary_tool"});
+    DictionaryTool tool;
+    ASSERT_TRUE(tool.IsAvailable());
+    tool.resize(640, 480);
+    tool.show();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(std::vector<std::string>(),
+              FindTextInTheWrongLanguage(&tool, ui.japanese()))
+        << "main window";
+
+    auto* table = tool.findChild<QTableWidget*>("dic_content_");
+    auto* list = tool.findChild<QListWidget*>("dic_list_");
+    ASSERT_NE(table, nullptr);
+    ASSERT_NE(list, nullptr);
+    ASSERT_GE(table->rowCount(), 1);
+    ASSERT_GE(list->count(), 1);
+    table->setCurrentCell(0, 0);
+
+    // The find window.
+    for (FindDialog* find : tool.findChildren<FindDialog*>()) {
+      find->show();
+      QCoreApplication::processEvents();
+      EXPECT_EQ(std::vector<std::string>(),
+                FindTextInTheWrongLanguage(find, ui.japanese()))
+          << "find";
+      find->hide();
+    }
+
+    // A window opened by |open|, checked and closed again.
+    const auto check_modal = [&](const char* what,
+                                 const std::function<void()>& open) {
+      std::vector<std::string> problems;
+      bool opened = false;
+      QTimer::singleShot(0, [&] {
+        auto* window =
+            qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (window == nullptr) {
+          return;
+        }
+        opened = true;
+        QCoreApplication::processEvents();
+        problems = FindTextInTheWrongLanguage(window, ui.japanese());
+        window->reject();
+      });
+      open();
+      EXPECT_TRUE(opened) << what;
+      EXPECT_EQ(std::vector<std::string>(), problems) << what;
+    };
+    check_modal("import as new", [&] {
+      QMetaObject::invokeMethod(&tool, "ImportAndCreateDictionary",
+                                Qt::DirectConnection);
+    });
+    check_modal("import to current", [&] {
+      QMetaObject::invokeMethod(&tool, "ImportAndAppendDictionary",
+                                Qt::DirectConnection);
+    });
+    int external_buttons = 0;
+    for (QPushButton* button : tool.findChildren<QPushButton*>()) {
+      if (button->text() == (ui.japanese()
+                                 ? QStringLiteral("外部辞書の設定")
+                                 : QStringLiteral("External Dictionaries"))) {
+        ++external_buttons;
+        check_modal("external dictionaries", [button] { button->click(); });
+      }
+    }
+    EXPECT_EQ(1, external_buttons);
+
+    // The context menus of the word list and of the dictionary list.
+    const auto check_menu = [&](const char* what, const char* slot,
+                                const QPoint& point) {
+      std::vector<std::string> problems;
+      bool opened = false;
+      QTimer::singleShot(0, [&] {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        if (menu == nullptr) {
+          return;
+        }
+        opened = true;
+        problems = FindTextInTheWrongLanguage(menu, ui.japanese());
+        menu->close();
+      });
+      ASSERT_TRUE(QMetaObject::invokeMethod(&tool, slot, Qt::DirectConnection,
+                                            Q_ARG(QPoint, point)));
+      QCoreApplication::processEvents();
+      EXPECT_TRUE(opened) << what;
+      EXPECT_EQ(std::vector<std::string>(), problems) << what;
+    };
+    check_menu("word menu", "OnContextMenuRequestedForContent",
+               table->visualItemRect(table->item(0, 0)).center());
+    check_menu("dictionary menu", "OnContextMenuRequestedForList",
+               list->visualItemRect(list->item(0)).center());
+    tool.close();
+  }
 }
 
 }  // namespace

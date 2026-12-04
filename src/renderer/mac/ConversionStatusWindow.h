@@ -2,6 +2,7 @@
 #define MOZC_RENDERER_MAC_CONVERSION_STATUS_WINDOW_H_
 
 #include <cstdint>
+#include <string>
 
 #include "protocol/renderer_command.pb.h"
 #include "renderer/conversion_status_indicator.h"
@@ -13,6 +14,11 @@ class ConversionStatusWindow : public RendererBaseWindow {
   ConversionStatusWindow() = default;
   ~ConversionStatusWindow() override = default;
   bool Update(const commands::RendererCommand& command, bool vertical);
+  // The text of the indicator for |status| and |label| (UTF-8), in the macOS
+  // language.
+  static std::string LabelText(
+      ConversionDisplayStatus status,
+      config::Config::ConversionStatusIndicatorLabel label);
 
  private:
   void ResetView() override;

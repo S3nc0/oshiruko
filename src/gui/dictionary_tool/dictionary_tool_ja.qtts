@@ -143,7 +143,7 @@
     <message>
         <location filename="dictionary_tool.cc" line="418"/>
         <source>Import from %1&apos;s user dictionary...</source>
-        <translation>%1 のユーザ辞書をインポート</translation>
+        <translation>%1 のユーザー辞書をインポート</translation>
     </message>
     <message>
         <location filename="dictionary_tool.cc" line="483"/>
@@ -153,7 +153,7 @@
     <message>
         <location filename="dictionary_tool.cc" line="529"/>
         <source>Making dangerously large user dictionary file. If the dictionary file turns out to be larger than 256Mbyte, the dictionary loader skips to handle all the words to prevent the converter from being halted.</source>
-        <translation>非常に大きなユーザ辞書を作成しようとしています。辞書サイズが 256MB を超える場合、変換エンジンプログラムのリソース不足による異常動作を回避するためすべての単語がロードされない場合があります。ご了承ください。</translation>
+        <translation>非常に大きなユーザー辞書を作成しようとしています。辞書サイズが 256MB を超える場合、変換エンジンプログラムのリソース不足による異常動作を回避するためすべての単語がロードされない場合があります。ご了承ください。</translation>
     </message>
     <message>
         <location filename="dictionary_tool.cc" line="612"/>
@@ -223,17 +223,17 @@ Some imported words were not recognized by %3. Please check the original import 
     <message>
         <location filename="dictionary_tool.cc" line="890"/>
         <source>Microsoft IME dictionary import function doesn&apos;t work on UAC-elevated process.</source>
-        <translation>UACで昇格されたアプリケーションからは、Microsoft IME のユーザ辞書を読み込むことができません。</translation>
+        <translation>UACで昇格されたアプリケーションからは、Microsoft IME のユーザー辞書を読み込むことができません。</translation>
     </message>
     <message>
         <location filename="dictionary_tool.cc" line="905"/>
         <source>All user-registered words in %1 are migrated into the current dictionary.</source>
-        <translation>%1 のユーザ辞書にある単語を選択された辞書にインポートします</translation>
+        <translation>%1 のユーザー辞書にある単語を選択された辞書にインポートします</translation>
     </message>
     <message>
         <location filename="dictionary_tool.cc" line="809"/>
         <source>Failed to open user dictionary</source>
-        <translation>ユーザ辞書のオープンに失敗しました。</translation>
+        <translation>ユーザー辞書のオープンに失敗しました。</translation>
     </message>
     <message>
         <location filename="dictionary_tool.cc" line="1465"/>
@@ -409,6 +409,16 @@ The target dictionary can have maximum %1 entries.</source>
         <source>%1: %2 entries</source>
         <translation>%1: 総数 %2 個</translation>
     </message>
+    <message>
+        <location filename="dictionary_tool.cc" line="0"/>
+        <source>%1: 1 entry</source>
+        <translation>%1: 総数 1 個</translation>
+    </message>
+    <message>
+        <location filename="dictionary_tool.cc" line="0"/>
+        <source>1 entry was imported to %1.</source>
+        <translation>%1 に 1 エントリーをインポートしました。</translation>
+    </message>
 </context>
 <context>
     <name>mozc::gui::FindDialog</name>
@@ -478,6 +488,11 @@ The target dictionary can have maximum %1 entries.</source>
         <location filename="import_dialog.cc" line="163"/>
         <source>Text Files (*.txt);;All Files (*)</source>
         <translation>テキスト ファイル (*.txt);;すべてのファイル(*)</translation>
+    </message>
+    <message>
+        <location filename="import_dialog.cc" line="0"/>
+        <source>Text Files (*.txt *.tsv);;All Files (*)</source>
+        <translation>テキストファイル (*.txt *.tsv);;すべてのファイル (*)</translation>
     </message>
 </context>
 </TS>

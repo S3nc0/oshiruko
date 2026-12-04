@@ -31,7 +31,7 @@
     <message>
         <location filename="word_register_dialog.ui" line="125"/>
         <source>Edit user dictionary...</source>
-        <translation>ユーザ辞書の編集...</translation>
+        <translation>ユーザー辞書の編集...</translation>
     </message>
 </context>
 <context>
@@ -49,7 +49,7 @@
     <message>
         <location filename="word_register_dialog.cc" line="63"/>
         <source>User Dictionary 1</source>
-        <translation>ユーザ辞書 1</translation>
+        <translation>ユーザー辞書 1</translation>
     </message>
     <message>
         <location filename="word_register_dialog.cc" line="132"/>

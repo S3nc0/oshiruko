@@ -9,6 +9,7 @@
 // With OSHIRUKO_SNAPSHOT_DIR set, the last test also draws the page to PNG
 // files (light and dark, English and Japanese).
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -40,11 +41,11 @@
 #include <QStyleHints>
 #include <QTabBar>
 #include <QTabWidget>
-#include <QTranslator>
 #include <cstdint>
 #include <cstdlib>
 #include <istream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,11 +55,13 @@
 #include "client/client_interface.h"
 #include "client/client_mock.h"
 #include "config/config_handler.h"
+#include "gui/base/ui_language_check.h"
 #include "gui/base/util.h"
 #include "gui/config_dialog/config_dialog.h"
 #include "gui/config_dialog/dialog_teardown.h"
 #include "gui/config_dialog/generic_table_editor.h"
 #include "gui/config_dialog/oshiruko_window_preview.h"
+#include "gui/config_dialog/roman_table_editor.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "protocol/renderer_style.pb.h"
@@ -182,27 +185,16 @@ class ConfigDialogAppearanceTest : public testing::TestWithTempUserProfile {
   // Opens the dialog on |config| in the given UI language ("en" or "ja").
   void Open(const Config& config, const char* language = "en") {
     dialog_.reset();
-    translators_.clear();
-    // Strings without a translation follow the system language (the older
-    // parts of the page): make that the language asked for.
-    QLocale::setDefault(QLocale(std::string(language) == "ja"
-                                    ? QLocale::Japanese
-                                    : QLocale::English));
+    // Strings without a translation follow the default locale (the older
+    // parts of the page): ScopedUiLanguage makes that the language asked for,
+    // whatever the language list of the Mac is.
+    ui_language_.reset();
+    ui_language_.emplace(language,
+                         QStringList{QStringLiteral("tr"),
+                                     QStringLiteral("config_dialog"),
+                                     QStringLiteral("keymap")});
     server_.stored = config;
-    for (const char* name : {"config_dialog", "keymap"}) {
-      auto translator = std::make_unique<QTranslator>();
-      if (translator->load(QString(":/%1_%2.qm").arg(name).arg(language))) {
-        qApp->installTranslator(translator.get());
-        translators_.push_back(std::move(translator));
-      }
-    }
     dialog_ = std::make_unique<ConfigDialog>();
-  }
-
-  ~ConfigDialogAppearanceTest() override {
-    for (auto& translator : translators_) {
-      qApp->removeTranslator(translator.get());
-    }
   }
 
   template <typename T>
@@ -238,8 +230,9 @@ class ConfigDialogAppearanceTest : public testing::TestWithTempUserProfile {
 
   FakeServer server_;
   std::unique_ptr<FakeClientFactory> factory_;
+  // Declared before the dialog, which goes first.
+  std::optional<ScopedUiLanguage> ui_language_;
   std::unique_ptr<ConfigDialog> dialog_;
-  std::vector<std::unique_ptr<QTranslator>> translators_;
 };
 
 // A profile with every field of the page set by hand, as an older profile
@@ -2985,47 +2978,60 @@ TEST_F(ConfigDialogAppearanceTest, ClickingTheSecretModeTextTogglesItOnce) {
 // The feedback manager (Advanced, Manage...) shows the auto-block and reading
 // length rules as they are on the page, also before Apply.
 TEST_F(ConfigDialogAppearanceTest, TheFeedbackManagerShowsTheRulesOnThePage) {
-  Config stored;
-  stored.set_use_zenz_feedback_recording(true);
-  stored.set_use_zenz_feedback_reuse(true);
-  stored.set_use_zenz_auto_block_rejected_correction(true);
-  stored.set_zenz_auto_block_reject_threshold(1);
-  stored.set_zenz_auto_block_minimum_reject_percentage(80);
-  stored.set_use_zenz_feedback_min_key_length(true);
-  stored.set_zenz_feedback_min_key_length(7);
-  Open(stored);
-  ShowAndSettle(dialog_.get());
-  QSpinBox* threshold = Spin("zenzFeedbackAutoBlockRejectThresholdSpinBox");
-  QSpinBox* percentage =
-      Spin("zenzFeedbackAutoBlockMinimumRejectPercentageSpinBox");
-  QSpinBox* length = Spin("zenzFeedbackMinKeyLengthSpinBox");
-  threshold->setValue(4);
-  percentage->setValue(60);
-  length->setValue(5);
-  ASSERT_EQ(4, threshold->value());
-  ASSERT_EQ(60, percentage->value());
-  ASSERT_EQ(5, length->value());
+  struct Expected {
+    const char* language;
+    const char* rules_marker;
+    const char* auto_block;
+    const char* length;
+  };
+  for (const Expected& expected :
+       {Expected{"en", "auto-block", "at 4 or more rejections and 60 % or more",
+                 "from 5 characters"},
+        Expected{"ja", "自動ブロック", "最低拒否 4 回 / 60 %",
+                 "5 文字以上"}}) {
+    Config stored;
+    stored.set_use_zenz_feedback_recording(true);
+    stored.set_use_zenz_feedback_reuse(true);
+    stored.set_use_zenz_auto_block_rejected_correction(true);
+    stored.set_zenz_auto_block_reject_threshold(1);
+    stored.set_zenz_auto_block_minimum_reject_percentage(80);
+    stored.set_use_zenz_feedback_min_key_length(true);
+    stored.set_zenz_feedback_min_key_length(7);
+    Open(stored, expected.language);
+    ShowAndSettle(dialog_.get());
+    QSpinBox* threshold = Spin("zenzFeedbackAutoBlockRejectThresholdSpinBox");
+    QSpinBox* percentage =
+        Spin("zenzFeedbackAutoBlockMinimumRejectPercentageSpinBox");
+    QSpinBox* length = Spin("zenzFeedbackMinKeyLengthSpinBox");
+    threshold->setValue(4);
+    percentage->setValue(60);
+    length->setValue(5);
+    ASSERT_EQ(4, threshold->value());
+    ASSERT_EQ(60, percentage->value());
+    ASSERT_EQ(5, length->value());
 
-  QString footer;
-  QTimer::singleShot(0, [&footer] {
-    QWidget* manager = QApplication::activeModalWidget();
-    ASSERT_NE(nullptr, manager);
-    for (QLabel* label : manager->findChildren<QLabel*>()) {
-      if (label->text().contains(QString::fromUtf8("自動ブロック"))) {
-        footer = label->text();
+    QString footer;
+    const QString marker = QString::fromUtf8(expected.rules_marker);
+    QTimer::singleShot(0, [&footer, &marker] {
+      QWidget* manager = QApplication::activeModalWidget();
+      ASSERT_NE(nullptr, manager);
+      for (QLabel* label : manager->findChildren<QLabel*>()) {
+        if (label->text().contains(marker)) {
+          footer = label->text();
+        }
       }
-    }
-    static_cast<QDialog*>(manager)->reject();
-  });
-  QPushButton* manage = Find<QPushButton>("editZenzFeedbackButton");
-  ASSERT_TRUE(manage->isEnabled());
-  manage->click();
-  EXPECT_TRUE(footer.contains(QString::fromUtf8("最低拒否 4 回 / 60 %")))
-      << footer.toStdString();
-  EXPECT_TRUE(footer.contains(QString::fromUtf8("5文字以上")))
-      << footer.toStdString();
-  // Nothing was saved by opening it.
-  EXPECT_EQ(0, server_.save_count);
+      static_cast<QDialog*>(manager)->reject();
+    });
+    QPushButton* manage = Find<QPushButton>("editZenzFeedbackButton");
+    ASSERT_TRUE(manage->isEnabled());
+    manage->click();
+    EXPECT_TRUE(footer.contains(QString::fromUtf8(expected.auto_block)))
+        << expected.language << ": " << footer.toStdString();
+    EXPECT_TRUE(footer.contains(QString::fromUtf8(expected.length)))
+        << expected.language << ": " << footer.toStdString();
+    // Nothing was saved by opening it.
+    EXPECT_EQ(0, server_.save_count) << expected.language;
+  }
 }
 
 // The window size: Medium on an untouched profile, which OK leaves
@@ -3111,6 +3117,177 @@ TEST_F(ConfigDialogAppearanceTest, ThePreviewChangesSizeWithTheWindow) {
   EXPECT_EQ(64u, small);
   EXPECT_EQ(100u, large);
   EXPECT_LT(small_font, preview->look().style.candidate_style().font_size());
+}
+
+}  // namespace
+}  // namespace gui
+}  // namespace mozc
+
+namespace mozc {
+namespace gui {
+namespace {
+
+// --- every visible string is in the UI language ---------------------------
+
+// Text that stays Japanese in the English UI: sample input and readings that
+// show what the user types, and names of data.
+QStringList JapaneseAllowedInTheEnglishUi() {
+  return {
+      // The name of the user dictionary that keeps hidden candidates.
+      "非表示候補",
+      // Readings in the examples of the external dictionary help.
+      "どるえん", "きょうのてんき", "きょうのにゅーす", "きょうのよてい",
+      "ぎっと", "めーる", "せいひんいちらん", "せいひんえー", "せいひんびー",
+      "せいひん", "ざいこあり"};
+}
+
+// Text that stays in Latin letters in the Japanese UI: the file name of the
+// test's own dictionary, shown as a placeholder.
+QStringList LatinAllowedInTheJapaneseUi() { return {"words.tsv"}; }
+
+std::string Join(const std::vector<std::string>& lines) {
+  std::string joined;
+  for (const std::string& line : lines) {
+    joined += "\n  " + line;
+  }
+  return joined;
+}
+
+// Clicks |button_name| in |owner| and checks the window it opens. Then, in
+// that window, clicks each button of |inner| in turn and checks the window
+// each one opens. Every window is closed again. Returns the problems, with
+// the window title in front.
+std::vector<std::string> CheckWindowsOpenedBy(
+    QWidget* owner, const char* button_name, bool japanese_ui,
+    const std::vector<const char*>& inner = {}) {
+  std::vector<std::string> problems;
+  auto* button = owner->findChild<QAbstractButton*>(button_name);
+  if (button == nullptr) {
+    return {std::string("no button ") + button_name};
+  }
+  const auto add = [&problems, japanese_ui](const QWidget* window) {
+    for (const std::string& line : FindTextInTheWrongLanguage(
+             window, japanese_ui,
+             japanese_ui ? LatinAllowedInTheJapaneseUi()
+                         : JapaneseAllowedInTheEnglishUi())) {
+      problems.push_back("[" + window->windowTitle().toStdString() + "] " +
+                         line);
+    }
+  };
+  bool opened = false;
+  QTimer::singleShot(0, [&] {
+    auto* window = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (window == nullptr || window == owner) {
+      return;
+    }
+    opened = true;
+    QApplication::processEvents();
+    add(window);
+    // Rows to work on, for buttons that need a selection.
+    for (QTableWidget* table : window->findChildren<QTableWidget*>()) {
+      if (table->rowCount() > 0) {
+        table->selectRow(0);
+      }
+    }
+    for (const char* name : inner) {
+      auto* inner_button = window->findChild<QAbstractButton*>(name);
+      if (inner_button == nullptr || !inner_button->isEnabled()) {
+        problems.push_back(std::string("no usable button ") + name);
+        continue;
+      }
+      bool inner_opened = false;
+      QTimer::singleShot(0, [&] {
+        auto* inner_window =
+            qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (inner_window == nullptr || inner_window == window) {
+          return;
+        }
+        inner_opened = true;
+        QApplication::processEvents();
+        add(inner_window);
+        inner_window->reject();
+      });
+      inner_button->click();
+      if (!inner_opened) {
+        problems.push_back(std::string("nothing opened by ") + name);
+      }
+    }
+    window->reject();
+  });
+  button->click();
+  if (!opened) {
+    problems.push_back(std::string("nothing opened by ") + button_name);
+  }
+  return problems;
+}
+
+// Japanese in the English UI, or English in the Japanese UI, on any page of
+// the settings or in a window opened from them, fails here. Untranslated
+// labels of the .ui file and strings outside tr() used to show up this way.
+TEST_F(ConfigDialogAppearanceTest, EveryVisibleTextIsInTheUiLanguage) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    const bool ja = std::string(language) == "ja";
+    Config config;
+    // Turn on what enables the buttons below, and give the external
+    // dictionary list a row.
+    config.set_use_zenz_feedback_recording(true);
+    config.set_use_zenz_feedback_reuse(true);
+    config.set_enable_external_dictionary(true);
+    config.add_external_dictionary_paths("/nonexistent/words.tsv");
+    Open(config, language);
+    ShowAndSettle(dialog_.get());
+
+    EXPECT_EQ(std::vector<std::string>(),
+              FindTextInTheWrongLanguage(
+                  dialog_.get(), ja,
+                  ja ? LatinAllowedInTheJapaneseUi()
+                     : JapaneseAllowedInTheEnglishUi()))
+        << "settings";
+    const struct {
+      const char* button;
+      std::vector<const char*> inner;
+    } kWindows[] = {
+        {"externalDictionariesButton",
+         {"externalDictionaryHelpButton", "externalDictionaryEditButton"}},
+        {"editZenzFeedbackButton", {"zenzFeedbackDetailsButton"}},
+        {"editEnglishExceptionsButton", {"englishDictionaryDetailsButton"}},
+        {"editKeymapButton", {}},
+        {"editRomanTableButton", {}},
+    };
+    for (const auto& window : kWindows) {
+      const std::vector<std::string> problems =
+          CheckWindowsOpenedBy(dialog_.get(), window.button, ja, window.inner);
+      EXPECT_TRUE(problems.empty()) << window.button << ":" << Join(problems);
+    }
+    EXPECT_EQ(0, server_.save_count);
+  }
+}
+
+// The fourth column of the Romaji table editor keeps its own header: a later
+// line used to put "Partial match" back over it.
+TEST_F(ConfigDialogAppearanceTest, RomanTableEditorHeadersAreInTheUiLanguage) {
+  for (const char* language : {"en", "ja"}) {
+    SCOPED_TRACE(language);
+    Open(Config(), language);
+    RomanTableEditorDialog editor(dialog_.get());
+    auto* table = editor.findChild<QTableWidget*>();
+    ASSERT_NE(nullptr, table);
+    ASSERT_EQ(4, table->columnCount());
+    QStringList headers;
+    for (int i = 0; i < table->columnCount(); ++i) {
+      headers << table->horizontalHeaderItem(i)->text();
+    }
+    EXPECT_EQ(std::string(language) == "ja"
+                  ? QStringList({QStringLiteral("入力"), QStringLiteral("出力"),
+                                 QStringLiteral("次の入力"),
+                                 QStringLiteral("途中一致でも表示")})
+                  : QStringList({QStringLiteral("Input"),
+                                 QStringLiteral("Output"),
+                                 QStringLiteral("Next input"),
+                                 QStringLiteral("Show early")}),
+              headers);
+  }
 }
 
 }  // namespace

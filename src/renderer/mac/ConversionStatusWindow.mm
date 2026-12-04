@@ -48,9 +48,13 @@ NSFont* StatusFont(
 NSString* Label(ConversionDisplayStatus status,
                 config::Config::ConversionStatusIndicatorLabel mode) {
   if (mode == config::Config::CONVERSION_STATUS_COLOR_ONLY) return @"";
+  using mozc::renderer::mac::MacViewUtil;
+  // kMozc is the dictionary converter's result (shown as 辞書 / Dictionary).
+  // The settings preview draws the same words (config_dialog.cc).
   if (mode == config::Config::CONVERSION_STATUS_SYMBOL) {
     switch (status) {
-      case ConversionDisplayStatus::kMozc: return @"M";
+      case ConversionDisplayStatus::kMozc:
+        return @(MacViewUtil::UiText("D", "辞"));
       case ConversionDisplayStatus::kZenzPending: return @"…";
       case ConversionDisplayStatus::kZenz: return @"Z";
       case ConversionDisplayStatus::kReading: return @"あ";
@@ -58,10 +62,12 @@ NSString* Label(ConversionDisplayStatus status,
     }
   }
   switch (status) {
-    case ConversionDisplayStatus::kMozc: return @"Mozc";
+    case ConversionDisplayStatus::kMozc:
+      return @(MacViewUtil::UiText("Dictionary", "辞書"));
     case ConversionDisplayStatus::kZenzPending: return @"Zenz…";
     case ConversionDisplayStatus::kZenz: return @"Zenz";
-    case ConversionDisplayStatus::kReading: return @"入力中";
+    case ConversionDisplayStatus::kReading:
+      return @(MacViewUtil::UiText("Reading", "入力中"));
     default: return @"";
   }
 }
@@ -176,6 +182,12 @@ NSString* Label(ConversionDisplayStatus status,
 @end
 
 namespace mozc::renderer::mac {
+std::string ConversionStatusWindow::LabelText(
+    ConversionDisplayStatus status,
+    config::Config::ConversionStatusIndicatorLabel label) {
+  return std::string([Label(status, label) UTF8String]);
+}
+
 void ConversionStatusWindow::ResetView() {
   view_ = [[MozkeyStatusView alloc] initWithFrame:NSMakeRect(0, 0, 1, 1)];
 }
