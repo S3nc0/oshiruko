@@ -88,7 +88,7 @@ Oshiruko は [Mozkey](https://github.com/koyasi777/mozkey)（Zenz モデルを m
   </tr>
   <tr>
     <td valign="top"><img src="docs/images/readme/icons/usage.svg" alt="" width="32"> <b>用例パネルと AI ラベル</b><br>候補の横に意味と例文。AI ラベルは、モデルが選んだ候補の目印です。</td>
-    <td valign="top"><img src="docs/images/readme/icons/privacy.svg" alt="" width="32"> <b>プライバシー重視</b><br>入力中は通信しません。英単語の学習とタイピングログはオプトインで、学習した英単語は暗号化して保存します。</td>
+    <td valign="top"><img src="docs/images/readme/icons/privacy.svg" alt="" width="32"> <b>プライバシー重視</b><br>入力中は通信しません。英単語の学習とタイピングログはオプトインで、どちらも暗号化して保存します。</td>
     <td valign="top"><img src="docs/images/readme/icons/layers.svg" alt="" width="32"> <b>大きな内蔵辞書</b><br>UT 辞書（SudachiDict、人名、地名）とニコニコ・pixiv 由来のネット用語。Wikipedia と NEologd は任意で追加。</td>
   </tr>
 </table>
@@ -141,6 +141,7 @@ cd oshiruko
 - 変換も AI の処理も Mac 上で実行します。入力中にネットワーク通信は行いません。
 - 英語の入力内容は記録しません。「A」では、すべてのキーが Mac 上の変換プロセスに送られ、メモリ上でのみ扱われます。ただし、パスワード欄、Secure Event Input の作動中、一覧に登録したアプリ、設定がオフのときは送られません。次の単語の提案では、Mac 上のモデルがカーソルの前の最大 128 文字を読み取ります。Zenz と同じフィルターを通し（URL、メールアドレス、パス、桁数の多い数字があれば提案しません）、メモリ上でのみ扱います。シークレットモードやプライベート入力では読み取りません。英単語の学習は、自分で有効にするまで行いません。有効にした場合も、単語とその使用回数だけを Mac 上の暗号化したファイルに保存し、シークレットモード中の入力やパスワード欄の内容は学習しません。履歴を消去すると、このファイルも削除されます（[詳細](docs/design/english-mode.md#passwords-incognito-recording)）。
 - タイピングログは、自分で有効にするまで記録されません。ログは Mac 上にのみ保存し、シークレットモード中の入力、パスワード欄、メールアドレス、桁数の多い数字、英数字・記号だけの文字列は記録しません。正確な条件と制限は[ガイド](docs/typing_logger.md)に記載しています。
+- タイピングログは 1 行ずつ暗号化してから書き込みます（AES-256 と HMAC-SHA256 による改ざん検出）。鍵はランダムに作り、この Mac のログインキーチェーンに保存します（iCloud には同期しません）。パッケージを更新するたびに新しい鍵を作ります。学習用に読み出すときは小さな読み出しツールを使い、macOS がそのツールに鍵の使用を許可するか尋ねてきます（1 回の実行につき鍵ごとに 1 回まで）。キーチェーンの鍵を削除すると、ログは二度と読めなくなります。FileVault とは別の仕組みなので、FileVault も引き続き有効にしておくことをおすすめします。詳しくは[ガイド](docs/typing_logger.md#encryption)をご覧ください。
 - Colab に送信するのはクリーニング済みの学習ペア（`train.jsonl` と `check.jsonl`）だけで、生のログや自分の文章フォルダは送信しません。`.gguf` をダウンロードしたら、Drive から削除してください。
 - 生成した辞書、モデル、ログ、自分の文章データを GitHub にプッシュすることはありません。
 

@@ -19,8 +19,16 @@ defined the English log schema). Entries marked non-Japanese (e.g.
 {"mode": "en"}) or lacking a Japanese "reading" field are counted and skipped
 for now; once the English typing-log format exists, extend load_entries().
 
+The IME writes the log encrypted (one record per line, see
+docs/typing_logger.md). Pass --reader with the typing_log_reader program
+built from src/rewriter: it is started once for all encrypted files, so macOS
+asks at most once per key in a run, and the plain lines stay in memory;
+nothing plain is written to disk. Files written before encryption are read as
+they are.
+
 Usage:
   python3 tools/ai/log_to_pairs.py \\
+    --reader src/bazel-bin/rewriter/typing_log_reader \\
     --log-dir "~/Library/Application Support/Mozc/typing_log" \\
     --out ~/ime/pairs/typing-log \\
     --exclude ~/ime/exclude.txt \\
@@ -35,6 +43,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import subprocess
 import sys
 from typing import Sequence
 
@@ -60,6 +70,90 @@ from tools.ai.zenz_prompt import (
 )
 
 DEFAULT_LOG_DIR = Path.home() / "Library/Application Support/Mozc/typing_log"
+
+# One encrypted record (src/rewriter/typing_log_crypto.h).
+_RECORD_RE = re.compile(
+    rb'^\{"enc":[0-9]+,"key":"[0-9a-f]{16}","seq":[1-9][0-9]{0,19},'
+    rb'"data":"[A-Za-z0-9+/]+={0,2}"\}\r?\n?$'
+)
+# The form of a record with any digits as "seq". A line of this form that is
+# not a valid record (seq 0, a leading zero, more than 20 digits, above
+# 2^64-1) was changed by hand: it is counted as damaged, never read as text.
+_RECORD_FORM_RE = re.compile(
+    rb'^\{"enc":[0-9]+,"key":"[0-9a-f]{16}","seq":[0-9]+,'
+    rb'"data":"[A-Za-z0-9+/]+={0,2}"\}\r?\n?$'
+)
+_SEQ_RE = re.compile(rb'"seq":([0-9]+),')
+_MAX_SEQ = 2**64 - 1
+# typing_log_reader exit codes: 3 = some lines had no usable key.
+_READER_MISSING_KEY = 3
+
+
+class EncryptedLogError(Exception):
+    """An encrypted log file was found, but no --reader was given."""
+
+
+class ReaderError(Exception):
+    """The reader program failed."""
+
+
+def _split_lines(data: bytes) -> list[bytes]:
+    """Like iterating over a binary file: split after each b"\\n" only."""
+    parts = data.split(b"\n")
+    lines = [part + b"\n" for part in parts[:-1]]
+    if parts[-1]:
+        lines.append(parts[-1])
+    return lines
+
+
+def _is_encrypted(lines: list[bytes]) -> bool:
+    return any(_RECORD_FORM_RE.match(line) for line in lines)
+
+
+def _is_damaged_record(line: bytes) -> bool:
+    """A record line whose "seq" the writer never makes."""
+    if not _RECORD_FORM_RE.match(line):
+        return False
+    if not _RECORD_RE.match(line):
+        return True  # 0, a leading zero or more than 20 digits.
+    m = _SEQ_RE.search(line)
+    return m is None or int(m.group(1)) > _MAX_SEQ
+
+
+def _read_encrypted(
+    paths: list[Path], reader: Path
+) -> dict[Path, list[tuple[int, bytes]]]:
+    """Plain lines of every encrypted file, from one run of `reader`.
+
+    One run reads each key from the Keychain once, so macOS asks at most once
+    per key. The output (`<file index>\\t<line number>\\t<text>`) is kept in
+    memory only; the reader's own messages (counts, missing keys, missing or
+    repeated lines) go to stderr.
+    """
+    proc = subprocess.run(
+        [str(reader), "--with-source", *[str(p) for p in paths]],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    if proc.returncode == _READER_MISSING_KEY:
+        print(
+            "WARNING: some encrypted lines could not be read (key missing or "
+            "not allowed); they are skipped.",
+            file=sys.stderr,
+        )
+    elif proc.returncode != 0:
+        raise ReaderError(f"{reader} failed (exit {proc.returncode})")
+    out: dict[Path, list[tuple[int, bytes]]] = {p: [] for p in paths}
+    for line in _split_lines(proc.stdout):
+        parts = line.split(b"\t", 2)
+        if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            raise ReaderError(f"{reader} printed a line of an unknown form")
+        index = int(parts[0])
+        if index >= len(paths):
+            raise ReaderError(f"{reader} printed a line of an unknown file")
+        out[paths[index]].append((int(parts[1]), parts[2]))
+    return out
 
 
 def _stable_split_bucket(reading_kata: str, output: str) -> int:
@@ -113,9 +207,12 @@ def _write_owner_only_jsonl(
         raise
 
 
-def load_entries(log_dir: Path) -> tuple[list[dict], set[int | str], int, int]:
+def load_entries(
+    log_dir: Path, reader: Path | None = None
+) -> tuple[list[dict], set[int | str], int, int]:
     """Load typing-*.jsonl files resiliently.
 
+    Encrypted files are read through `reader` (EncryptedLogError without it).
     Invalid UTF-8 bytes, malformed JSON, or unhashable revert values are
     counted as unreadable lines rather than crashing the run.
     Returns (japanese_entries, reverted_ids, bad_lines, english_deferred).
@@ -125,41 +222,62 @@ def load_entries(log_dir: Path) -> tuple[list[dict], set[int | str], int, int]:
     bad = 0
     english_deferred = 0
 
+    files: list[tuple[Path, list[tuple[int, bytes]] | None]] = []
     for path in sorted(log_dir.glob("typing-*.jsonl")):
-        with path.open("rb") as f:
-            for line_no, raw_bytes in enumerate(f, start=1):
-                try:
-                    line = raw_bytes.decode("utf-8")
-                except UnicodeDecodeError:
-                    bad += 1
-                    continue
-                if line_no == 1 and line.startswith("\ufeff"):
-                    line = line[1:]
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                except json.JSONDecodeError:
-                    bad += 1
-                    continue
-                if not isinstance(obj, dict):
-                    bad += 1
-                    continue
-                if "revert" in obj:
-                    rv = obj["revert"]
-                    if isinstance(rv, (int, str)) and not isinstance(rv, bool):
-                        reverted.add(rv)
-                    else:
-                        bad += 1
-                elif str(obj.get("mode", "")).lower() in ("en", "english"):
-                    # Deferred until A2/B1 defines the English typing-log format.
-                    english_deferred += 1
-                elif "reading" in obj and "output" in obj:
-                    obj["_source_loc"] = f"{path}:{line_no}"
-                    entries.append(obj)
+        lines = _split_lines(path.read_bytes())
+        if _is_encrypted(lines):
+            if reader is None:
+                raise EncryptedLogError(str(path))
+            # The reader leaves these out and counts them as damaged too.
+            damaged = sum(1 for line in lines if _is_damaged_record(line))
+            if damaged:
+                print(
+                    f"WARNING: {path}: {damaged} encrypted lines are damaged "
+                    "(line number out of range); they are skipped.",
+                    file=sys.stderr,
+                )
+                bad += damaged
+            files.append((path, None))
+        else:
+            files.append((path, list(enumerate(lines, start=1))))
+    encrypted = [path for path, lines in files if lines is None]
+    decrypted = _read_encrypted(encrypted, reader) if encrypted else {}
+
+    for path, plain in files:
+        numbered = decrypted[path] if plain is None else plain
+        for line_no, raw_bytes in numbered:
+            try:
+                line = raw_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                bad += 1
+                continue
+            if line_no == 1 and line.startswith("\ufeff"):
+                line = line[1:]
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                bad += 1
+                continue
+            if not isinstance(obj, dict):
+                bad += 1
+                continue
+            if "revert" in obj:
+                rv = obj["revert"]
+                if isinstance(rv, (int, str)) and not isinstance(rv, bool):
+                    reverted.add(rv)
                 else:
-                    english_deferred += 1
+                    bad += 1
+            elif str(obj.get("mode", "")).lower() in ("en", "english"):
+                # Deferred until A2/B1 defines the English typing-log format.
+                english_deferred += 1
+            elif "reading" in obj and "output" in obj:
+                obj["_source_loc"] = f"{path}:{line_no}"
+                entries.append(obj)
+            else:
+                english_deferred += 1
     return entries, reverted, bad, english_deferred
 
 
@@ -318,6 +436,13 @@ def build_pairs_from_entries(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--log-dir", type=Path, default=DEFAULT_LOG_DIR)
+    ap.add_argument(
+        "--reader",
+        type=Path,
+        help="typing_log_reader program for encrypted logs "
+        "(src/bazel-bin/rewriter/typing_log_reader); macOS may ask you to "
+        "allow it to read the key from the Keychain",
+    )
     ap.add_argument("--out", type=Path, default=Path("pairs/typing-log"))
     ap.add_argument(
         "--exclude",
@@ -417,7 +542,22 @@ def main(argv: list[str] | None = None) -> int:
     left_limit = None if args.left_context_max_chars < 0 else args.left_context_max_chars
     right_limit = None if args.right_context_max_chars < 0 else args.right_context_max_chars
 
-    entries, reverted, bad, english_deferred = load_entries(args.log_dir)
+    try:
+        entries, reverted, bad, english_deferred = load_entries(
+            args.log_dir, args.reader
+        )
+    except EncryptedLogError as e:
+        print(
+            f"ERROR: {e} is encrypted. Build the reader "
+            "(cd src && bazelisk build --config oss_macos "
+            "//rewriter:typing_log_reader) and pass "
+            "--reader src/bazel-bin/rewriter/typing_log_reader.",
+            file=sys.stderr,
+        )
+        return 2
+    except (ReaderError, OSError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     (
         train,
         check,

@@ -1345,6 +1345,10 @@ mozc_cc_test(
         "//data_manager/oss:mozc.data",
     ],
     deps = [
+        "//rewriter:typing_log_fake_key_store",
+        "//rewriter:typing_log_key_chooser",
+        "//rewriter:typing_log_reader_lib",
+        "//rewriter:typing_log_writer",
         ":session_handler_test_util",
         ":session_handler_tool",
         "//base:file_stream",

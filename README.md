@@ -88,7 +88,7 @@ Screenshots of a local build at the default Medium size, with made-up text. The 
   </tr>
   <tr>
     <td valign="top"><img src="docs/images/readme/icons/usage.svg" alt="" width="32"> <b>Usage panel and AI label</b><br>Meanings and examples beside the list. The AI label marks the word the model chose.</td>
-    <td valign="top"><img src="docs/images/readme/icons/privacy.svg" alt="" width="32"> <b>Private by design</b><br>No network while typing. Learning your English words and the typing log are opt-in; that word list is encrypted.</td>
+    <td valign="top"><img src="docs/images/readme/icons/privacy.svg" alt="" width="32"> <b>Private by design</b><br>No network while typing. Learning your English words and the typing log are opt-in, and both are stored encrypted.</td>
     <td valign="top"><img src="docs/images/readme/icons/layers.svg" alt="" width="32"> <b>Big built-in dictionaries</b><br>UT dictionaries (SudachiDict, names, places) and net words from nico/pixiv; Wikipedia and NEologd optional.</td>
   </tr>
 </table>
@@ -141,6 +141,7 @@ Details: [English mode keys](docs/design/english-mode.md#keys), [英数 twice](d
 - Conversion and AI run on your Mac. No network calls while typing.
 - English typing is not logged. In "A", every key goes to the converter process on your Mac and is kept in memory only, except in password fields, during Secure Event Input, in the listed apps and with the setting off. For next-word ideas the model on your Mac reads at most 128 characters before the cursor, after the same filter Zenz uses (URLs, emails, paths and long numbers mean no request), in memory only; nothing is read in incognito or private input. Learning your English words is off until you turn it on. It keeps single words and their counts in an encrypted file on your Mac, and nothing from incognito mode or password fields. Clearing the history deletes it ([details](docs/design/english-mode.md#passwords-incognito-recording)).
 - The typing log is off until you turn it on and stays on your Mac. It skips incognito mode, password fields, emails, long numbers and ASCII-only text; [the guide](docs/typing_logger.md) lists the exact rules and limits.
+- Every line of the typing log is encrypted before it is written (AES-256 with an HMAC-SHA256 check), with a random key kept in your login Keychain on this Mac, not in iCloud; each update of the package starts a new key. Reading it back for training goes through a small reader that macOS asks you to allow, once per key in a run; deleting the Keychain key makes the log unreadable for good. FileVault is separate and still worth having. See [the guide](docs/typing_logger.md#encryption).
 - Only cleaned training pairs (`train.jsonl` and `check.jsonl`) go to Colab, never raw logs or your writing folder; delete them from Drive after downloading the `.gguf`.
 - Generated dictionaries, models, logs and your corpus are never pushed to GitHub.
 

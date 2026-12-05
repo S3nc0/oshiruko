@@ -37,27 +37,35 @@
 // permissions). Incognito mode, any history learning level but the default,
 // password fields, and anything that looks like an email address or a long
 // number or is ASCII-only are skipped. "Clear user history" in the settings also deletes
-// the logs. docs/typing_logger.md is the user guide.
+// the logs. Lines are encrypted before they reach the disk, on a thread of
+// their own (typing_log_writer.h). docs/typing_logger.md is the user guide.
 
 #ifndef MOZC_REWRITER_TYPING_LOG_REWRITER_H_
 #define MOZC_REWRITER_TYPING_LOG_REWRITER_H_
 
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 
 #include "absl/strings/string_view.h"
 #include "converter/segments.h"
 #include "request/conversion_request.h"
 #include "rewriter/rewriter_interface.h"
+#include "rewriter/typing_log_key_chooser.h"
+#include "rewriter/typing_log_key_store.h"
+#include "rewriter/typing_log_writer.h"
 
 namespace mozc {
 
 class TypingLogRewriter : public RewriterInterface {
  public:
   TypingLogRewriter();
-  // For tests: write logs under `log_dir` instead of the profile directory.
+  // For tests: write logs under `log_dir` instead of the profile directory,
+  // with keys from `store` (the default store if not given).
   explicit TypingLogRewriter(std::string log_dir);
+  TypingLogRewriter(std::string log_dir,
+                    std::unique_ptr<typing_log::KeyStore> store);
 
   // Never changes candidates.
   int capability(const ConversionRequest& request) const override {
@@ -85,6 +93,7 @@ class TypingLogRewriter : public RewriterInterface {
   // Exposed for tests.
   static bool LooksSensitive(absl::string_view text);
   static std::string JsonEscape(absl::string_view text);
+  TypingLogWriter& writer_for_testing() { return *writer_; }
 
  private:
   // The number checks alone; used on each segment.
@@ -93,10 +102,8 @@ class TypingLogRewriter : public RewriterInterface {
   static bool HasNumberPattern(absl::string_view half);
   static bool HasDigitRun(absl::string_view text);
   static bool HasSeparatedNumber(absl::string_view text);
-  static bool IsLogFileName(absl::string_view name);
 
   bool IsEnabled() const;
-  bool AppendLine(absl::string_view line) const;
   // Returns false if the committed text must not appear in the log.
   bool MaybeLog(const ConversionRequest& request, const Segments& segments);
   std::string GetContext(const Segments& segments) const;
@@ -104,9 +111,10 @@ class TypingLogRewriter : public RewriterInterface {
   void LogRevert(uint64_t revert_id);
 
   const std::string log_dir_;
+  const std::unique_ptr<TypingLogWriter> writer_;
   // End of the text logged since the last commit that was kept out of the log.
   std::string logged_text_;
-  // Logged commits that can still be undone.
+  // Logged (queued) commits that can still be undone.
   std::deque<uint64_t> logged_ids_;
 };
 

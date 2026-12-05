@@ -63,6 +63,10 @@
 #include "protocol/candidate_window.pb.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
+#include "rewriter/typing_log_fake_key_store.h"
+#include "rewriter/typing_log_key_chooser.h"
+#include "rewriter/typing_log_reader.h"
+#include "rewriter/typing_log_writer.h"
 #include "session/session_handler_test_util.h"
 #include "session/session_handler_tool.h"
 #include "testing/gmock.h"
@@ -312,6 +316,10 @@ class TypingLogFlowTest : public InputFlowBase {
   void SetUp() override {
     InputFlowBase::SetUp();
     handler_.reset();  // This fixture talks to the session handler directly.
+    // The engine's typing log keeps its keys here, never in a keychain.
+    typing_log::SetDefaultKeyStoreFactoryForTesting([keys = keys_] {
+      return std::make_unique<typing_log::FakeKeyStore>(keys);
+    });
     auto engine = CreateOssEngine();
     ASSERT_TRUE(engine.ok()) << engine.status();
     client_ =
@@ -325,6 +333,7 @@ class TypingLogFlowTest : public InputFlowBase {
 
   void TearDown() override {
     client_.reset();
+    typing_log::SetDefaultKeyStoreFactoryForTesting(nullptr);
     InputFlowBase::TearDown();
   }
 
@@ -372,16 +381,21 @@ class TypingLogFlowTest : public InputFlowBase {
     ASSERT_FALSE(output_.result().value().empty());
   }
 
-  // All log files together.
+  // All log files together, decrypted. Every line on disk must be a record.
   std::string Log() const {
+    TypingLogWriter::FlushAllForTesting();
+    typing_log::FakeKeyStore store(keys_);
+    typing_log::LogReader reader(&store);
     std::string log;
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(dir_, ec)) {
       if (absl::StartsWith(entry.path().filename().string(), "typing-")) {
-        absl::StrAppend(
-            &log, FileUtil::GetContents(entry.path().string()).value_or("?"));
+        reader.Read(FileUtil::GetContents(entry.path().string()).value_or("?"),
+                    &log);
       }
     }
+    EXPECT_EQ(reader.counts().plain, 0) << "plain text on disk";
+    EXPECT_EQ(reader.counts().damaged, 0);
     return log;
   }
 
@@ -428,6 +442,8 @@ class TypingLogFlowTest : public InputFlowBase {
   // Backspace right after a commit is the Revert command in every keymap.
   void Backspace() { SendSpecialKey(commands::KeyEvent::BACKSPACE); }
 
+  std::shared_ptr<typing_log::FakeKeys> keys_ =
+      std::make_shared<typing_log::FakeKeys>();
   std::unique_ptr<session::SessionHandlerTool> client_;
   commands::Output output_;
   std::string dir_;
