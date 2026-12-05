@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """log_to_pairs.py reads the encrypted typing log through a reader program.
 
 The records below are the ones that the KnownRecords case of

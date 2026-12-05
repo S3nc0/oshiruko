@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+# Portions derived from Mozkey (koyasi777) and Mozc; BSD-3-Clause, see LICENSE
+
 """Python port of ZenzOutputValidator::RepairUserControlledSymbols.
 
 The IME repairs some symbols of the model's answer before showing it

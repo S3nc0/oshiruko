@@ -234,3 +234,22 @@ py_test(
     env_inherit = ["PATH"],
     deps = [":create_bazel_vendor_lib"],
 )
+
+# The built Mozc.app must carry THIRD_PARTY_NOTICES.md, and every component
+# found in it must have an entry there. Building the app is part of the test.
+py_test(
+    name = "third_party_notices_app_test",
+    size = "medium",
+    srcs = [
+        "check_third_party_notices.py",
+        "third_party_notices_app_test.py",
+    ],
+    data = [
+        "//data/installer:THIRD_PARTY_NOTICES.md",
+        "//data/installer:third_party_components.json",
+        "//mac:mozc_macos",
+    ],
+    main = "third_party_notices_app_test.py",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+

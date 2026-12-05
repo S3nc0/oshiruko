@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#ライセンス"><img src="docs/images/readme/badges/licence.svg" alt="ライセンス：未決定"></a>
+  <a href="#ライセンス"><img src="docs/images/readme/badges/licence.svg" alt="ライセンス：BSD-3-Clause"></a>
   <a href="#すぐに使う"><img src="docs/images/readme/badges/macos.svg" alt="macOS 12 以降、Apple シリコン"></a>
   <a href="docs/build_oshiruko_macos.md"><img src="docs/images/readme/badges/bazel.svg" alt="ビルド：Bazel"></a>
   <a href="docs/build_oshiruko_macos.md"><img src="docs/images/readme/badges/qt.svg" alt="設定画面：Qt 6.9"></a>
@@ -203,23 +203,28 @@ oshiruko/
 
 ## クレジット
 
-Oshiruko は以下のプロジェクトを基盤としています。「予定」と記載したものは、まだコードで使用していません。ビルドした IME、辞書、モデルは個人利用に限ります。
+Oshiruko は以下のプロジェクトを基盤としています。「予定」と記載したものは、まだコードで使用していません。macOS パッケージに含まれるものの一覧と、すべての著作権表示・ライセンス本文は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。アプリでは **Oshiruko について → ライセンス** から表示できます。ライセンスについての判断とリリース時のチェックリストは [docs/release_licences.md](docs/release_licences.md) にまとめています。公開用のパッケージには mozcdic-ut-jawiki と mozcdic-ut-neologd の辞書を含めません。`tools/dictionary/prepare_oshiruko_ut.sh` でこれらを加えたビルドは個人利用に限ります。
 
 | プロジェクト | 用途 | ライセンス |
 | --- | --- | --- |
 | [Mozc](https://github.com/google/mozc) | 変換エンジン | BSD-3-Clause（コード） |
-| [Mozkey](https://github.com/koyasi777/mozkey) | macOS で動作する Mozc + Zenz、このフォークのベース（[Mozkey の README](docs/upstream/README.mozkey.md)） | Mozkey の LICENSE を参照 |
-| [merge-ut-dictionaries](https://github.com/utuhiro78/merge-ut-dictionaries) | UT 辞書 | Apache 2.0（コード）、複数のライセンス（データ） |
-| [Zenz](https://huggingface.co/Miwa-Keita) | 日本語 AI モデル | CC BY-SA 4.0 |
-| [SymSpell](https://github.com/wolfgarbe/symspell) | 英語の補完とスペル修正の単語リストとアルゴリズム | MIT |
+| [Mozkey](https://github.com/koyasi777/mozkey) | macOS で動作する Mozc + Zenz、このフォークのベース（[Mozkey の README](docs/upstream/README.mozkey.md)） | Mozc の LICENSE（BSD-3-Clause） |
+| [Qt](https://www.qt.io/) 6.9.1（qtbase） | 設定、Oshiruko について、辞書の各ウィンドウ（共有フレームワークとして同梱） | LGPL-3.0 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | モデルの実行（`llama-server`） | MIT |
+| [Abseil](https://github.com/abseil/abseil-cpp)、[Protocol Buffers](https://github.com/protocolbuffers/protobuf) | IME にリンクしているライブラリ | Apache 2.0、BSD-3-Clause |
+| [merge-ut-dictionaries](https://github.com/utuhiro78/merge-ut-dictionaries) | UT 辞書 | Apache 2.0（コード）、複数のライセンス（データ）。各ソースは THIRD_PARTY_NOTICES.md に記載 |
+| [Zenz](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) | 日本語 AI モデル | モデルカード: Apache 2.0。ベースモデル [gpt2-small-japanese-char](https://huggingface.co/ku-nlp/gpt2-small-japanese-char): CC BY-SA 4.0（未解決。作者への問い合わせ文を作成済み） |
+| [SymSpell](https://github.com/wolfgarbe/symspell) | 英語の補完とスペル修正の単語リストとアルゴリズム | MIT。単語リストは CC BY 3.0 と SCOWL の表示も必要 |
 | [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) | 英語の次の単語を提案するモデル | Apache 2.0 |
-| [Codixel](https://github.com/mankidev/codixel) | ドット絵のロゴ | MIT |
-| [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Material 3 カラースキームの生成 | Apache 2.0 |
+| [Codixel](https://github.com/mankidev/codixel) | ドット絵のロゴを描いたツール（同梱なし） | MIT |
+| [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Material 3 カラースキームを求めたツール（同梱なし） | Apache 2.0 |
+
+英語の単語リストには、SCOWL を通じて UK Advanced Cryptics Dictionary（UKACD）の単語が含まれています。UKACD の著作権表示: **Copyright (c) J Ross Beresford 1993-1999. All Rights Reserved.** 条件の全文は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#symspell-english-word-list-google-books-ngram-scowl) とアプリ内のライセンスファイルにあります。
 
 同梱している辞書とその条件は [docs/dictionaries.md](docs/dictionaries.md)、サードパーティーの表示は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にまとめています。
 
 ## ライセンス
 
-Oshiruko で独自に追加した部分のライセンスは、まだ決まっていません。このフォークは、アップストリームの [LICENSE](LICENSE)（Mozc の BSD-3-Clause の条文と辞書の条件）と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を引き継いでおり、アップストリームのコードにはこの LICENSE が適用されます。
+Oshiruko 独自のコードは BSD 3-Clause License です。条文は [LICENSE-OSHIRUKO](LICENSE-OSHIRUKO) にあります。Oshiruko で追加したファイルには、そのことをヘッダー（`Copyright 2026 Oshiruko contributors`、`SPDX-License-Identifier: BSD-3-Clause`）に記載しています。Mozc と Mozkey から引き継いだコードにはアップストリームの [LICENSE](LICENSE)（Mozc の BSD-3-Clause の条文と辞書の条件）が適用され、サードパーティーの部分にはそれぞれの条件が適用されます。一覧は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。
 
 <p align="center"><sub>お汁粉はあたたかいうちにどうぞ</sub></p>

@@ -1,4 +1,7 @@
 #!/bin/zsh
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Checks that Bazel recompiles C++ code when only a header or only a generated
 # include file changed.
 #
@@ -26,6 +29,17 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 cd "$SRC_DIR" || exit 1
+
+# The probe needs no Qt, but every build this check guards does: an older
+# build_qt.py switched off QTextBrowser and Markdown, which the About window
+# needs. Say so here instead of in a compile error later.
+if [[ ! -d "$SRC_DIR/third_party/qt" ]]; then
+  print -u2 "FAIL (Qt): Qt missing: run build_qt.py (build guide step 2)"
+  exit 1
+elif [[ ! -e "$SRC_DIR/third_party/qt/include/QtWidgets/QTextBrowser" ]]; then
+  print -u2 "FAIL (Qt): Qt was built without QTextBrowser and Markdown: rerun build_qt.py (build guide step 2)"
+  exit 1
+fi
 
 # Values no earlier run used, so that an old cached object cannot match.
 base=$(( $(date +%s) % 100000000 * 10 ))

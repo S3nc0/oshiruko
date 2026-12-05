@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Scores a next-word model on src/data/english/next_word_test.tsv.
 
 Starts the bundled llama-server with the given GGUF model on 127.0.0.1, sends

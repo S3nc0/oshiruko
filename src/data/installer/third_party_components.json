@@ -1,0 +1,561 @@
+{
+  "comment": "What the macOS package ships and where THIRD_PARTY_NOTICES.md covers it. Read by build_tools/check_third_party_notices.py. A file in the package that no rule covers, a component without its heading in the notices, or a dependency in MODULE.bazel that is not listed here fails the check. Add the component and its notice before shipping anything new.",
+  "components": {
+    "oshiruko": {
+      "heading": "### Oshiruko",
+      "section_texts": [
+        "Copyright 2026 Oshiruko contributors",
+        "BSD-3-Clause",
+        "Redistribution and use in source and binary forms"
+      ]
+    },
+    "mozkey": {
+      "heading": "### Mozkey"
+    },
+    "mozc": {
+      "heading": "### Mozc",
+      "texts": [
+        "Copyright 2010-2018, Google Inc."
+      ]
+    },
+    "mozc-dictionary-oss": {
+      "heading": "### Mozc OSS dictionary (IPAdic, ICOT, Okinawa dictionary)",
+      "texts": [
+        "Nara Institute of Science",
+        "ICOT Free Software",
+        "Public Domain Data"
+      ]
+    },
+    "ja-usage-dict": {
+      "heading": "### Japanese Usage Dictionary",
+      "texts": [
+        "Copyright (c) 2011, Hiroyuki Komatsu, Shoji Ogura, Tsuyoshi Horo"
+      ]
+    },
+    "japan-post-zipcode": {
+      "heading": "### Japan Post postal-code data",
+      "section_texts": [
+        "郵便番号データに限っては日本郵便株式会社は著作権を主張しません。"
+      ]
+    },
+    "tamachi": {
+      "heading": "### Tamachi Phonetic Kanji Alphabet"
+    },
+    "roman-table-presets": {
+      "heading": "### Romaji table presets (Simplified-AZIK, Shingetsu, Seoto)",
+      "texts": [
+        "Copyright (c) 2022 tawara",
+        "Copyright (c) 2026 nagamine-git",
+        "Copyright (c) 2026 koyasi777"
+      ]
+    },
+    "abseil": {
+      "heading": "### Abseil C++ (abseil-cpp)",
+      "texts": [
+        "Apache License",
+        "Version 2.0, January 2004"
+      ]
+    },
+    "protobuf": {
+      "heading": "### Protocol Buffers (protobuf) and utf8_range",
+      "texts": [
+        "Copyright 2008 Google Inc.",
+        "Copyright (c) 2019 Yibo Cai"
+      ]
+    },
+    "qt": {
+      "heading": "### Qt 6.9.1 (qtbase)",
+      "texts": [
+        "GNU LESSER GENERAL PUBLIC LICENSE",
+        "GNU GENERAL PUBLIC LICENSE",
+        "The FreeType Project",
+        "HarfBuzz",
+        "PCRE2",
+        "Unicode"
+      ],
+      "section_texts": [
+        "\"/Library/Input Methods/Mozc.app\"",
+        "plugins/platforms/libqcocoa.dylib",
+        "Portions of this software are copyright © 2024 The FreeType Project",
+        "##### MD4C",
+        "qtbase-everywhere-src-6.9.1.tar.xz"
+      ]
+    },
+    "llama-cpp": {
+      "heading": "### llama.cpp and ggml (llama-server)",
+      "texts": [
+        "Copyright (c) 2023-2026 The ggml authors"
+      ]
+    },
+    "cpp-httplib": {
+      "heading": "#### cpp-httplib",
+      "texts": [
+        "Copyright (c) 2017 yhirose"
+      ]
+    },
+    "nlohmann-json": {
+      "heading": "#### nlohmann/json",
+      "texts": [
+        "Copyright (c) 2013-2025 Niels Lohmann"
+      ]
+    },
+    "stb-image": {
+      "heading": "#### stb_image",
+      "texts": [
+        "Copyright (c) 2017 Sean Barrett"
+      ]
+    },
+    "sheredom-subprocess": {
+      "heading": "#### subprocess.h"
+    },
+    "llama-hash": {
+      "heading": "#### SHA-256 and rotate-bits",
+      "texts": [
+        "Copyright (c) 2021 William Casarin"
+      ]
+    },
+    "llamafile-sgemm": {
+      "heading": "#### llamafile sgemm",
+      "texts": [
+        "Copyright 2024 Mozilla Foundation"
+      ]
+    },
+    "zenz": {
+      "heading": "### Zenz v3.2 small (GGUF)",
+      "section_texts": [
+        "`license: apache-2.0`",
+        "`license: cc-by-sa-4.0`",
+        "a question to the author has been drafted"
+      ]
+    },
+    "smollm2": {
+      "heading": "### SmolLM2-135M"
+    },
+    "symspell-word-list": {
+      "heading": "### SymSpell English word list (Google Books Ngram, SCOWL)",
+      "texts": [
+        "Copyright (c) 2018 Wolf Garbe",
+        "Kevin Atkinson",
+        "UKACD"
+      ],
+      "section_texts": [
+        "UKACD",
+        "personal use only"
+      ]
+    },
+    "merge-ut": {
+      "heading": "### merge-ut-dictionaries"
+    },
+    "ut-place-names": {
+      "heading": "### mozcdic-ut-place-names",
+      "section_texts": [
+        "98cf8e9d7731695a52e5bc72ed633933c71d1913",
+        "says \"Public Domain\""
+      ]
+    },
+    "ut-sudachidict": {
+      "heading": "### mozcdic-ut-sudachidict and SudachiDict",
+      "texts": [
+        "SudachiDict-LEGAL.txt"
+      ],
+      "section_texts": [
+        "a part of NEologd",
+        "allowed personal, hobby and academic use"
+      ]
+    },
+    "ut-personal-names": {
+      "heading": "### mozcdic-ut-personal-names",
+      "section_texts": [
+        "b557dd4c1548cc7c2164d5f8b14170c40cbb6f81",
+        "Apache License, Version 2.0",
+        "does not say where the names come from"
+      ]
+    },
+    "nico-pixiv": {
+      "heading": "### dic-nico-intersection-pixiv",
+      "section_texts": [
+        "「コード部分はMITライセンスです。」",
+        "「生成物はスクレイピング結果を利用している都合上、著作権は主張しません。」",
+        "Owner's decision (2026-12-05)"
+      ]
+    },
+    "syntax-guard": {
+      "heading": "### Mozkey syntax guard dictionary"
+    },
+    "jawiki-index": {
+      "heading": "### Japanese Wikipedia index (cost calculation)",
+      "section_texts": [
+        "CC BY-SA",
+        "Wikipedia contributors"
+      ]
+    },
+    "ut-jawiki": {
+      "heading": "### mozcdic-ut-jawiki (owner's own build only)",
+      "section_texts": [
+        "cd3c637e2e41042da3d66e6268891d619eb8951f",
+        "CC BY-SA",
+        "by Wikipedia contributors",
+        "personal use only",
+        "The public release package does not contain it."
+      ]
+    },
+    "ut-neologd": {
+      "heading": "### mozcdic-ut-neologd (owner's own build only)",
+      "section_texts": [
+        "d8307abf02b830b185c9320822cffa0d0787c54e",
+        "Copyright (C) 2015-2019 Toshinori Sato (@overlast)",
+        "「はてなキーワード一覧ファイルの著作権は、株式会社はてなにある。」",
+        "allowed personal, hobby and academic use",
+        "personal use only",
+        "The public release package does not contain it."
+      ]
+    },
+    "oshiruko-logo": {
+      "heading": "### Oshiruko logo and icons"
+    },
+    "notices": {
+      "heading": "## Notice files in the package"
+    }
+  },
+  "binaries": [
+    "mozc",
+    "mozkey",
+    "oshiruko"
+  ],
+  "dictionary_binary": "Resources/MozcConverter.app/Contents/MacOS/MozcConverter",
+  "dictionary_components": [
+    "mozc-dictionary-oss",
+    "ja-usage-dict",
+    "japan-post-zipcode",
+    "tamachi",
+    "merge-ut",
+    "ut-place-names",
+    "ut-sudachidict",
+    "ut-personal-names",
+    "nico-pixiv",
+    "syntax-guard",
+    "jawiki-index",
+    "ut-jawiki",
+    "ut-neologd"
+  ],
+  "config_binary": "Resources/ConfigDialog.app/Contents/MacOS/ConfigDialog",
+  "config_components": [
+    "roman-table-presets"
+  ],
+  "symbols": [
+    {
+      "pattern": "absl::",
+      "component": "abseil"
+    },
+    {
+      "pattern": "google::protobuf",
+      "component": "protobuf"
+    },
+    {
+      "pattern": "utf8_range",
+      "component": "protobuf"
+    },
+    {
+      "pattern": "nlohmann::",
+      "component": "nlohmann-json"
+    },
+    {
+      "pattern": "httplib::",
+      "component": "cpp-httplib"
+    },
+    {
+      "pattern": "stbi__",
+      "component": "stb-image"
+    },
+    {
+      "pattern": "subprocess_create",
+      "component": "sheredom-subprocess"
+    },
+    {
+      "pattern": "sha256_init",
+      "component": "llama-hash"
+    },
+    {
+      "pattern": "llamafile_sgemm",
+      "component": "llamafile-sgemm"
+    },
+    {
+      "pattern": "QApplication::",
+      "component": "qt"
+    }
+  ],
+  "linked_libraries": [
+    {
+      "pattern": "QtCore.framework",
+      "component": "qt"
+    },
+    {
+      "pattern": "QtGui.framework",
+      "component": "qt"
+    },
+    {
+      "pattern": "QtWidgets.framework",
+      "component": "qt"
+    },
+    {
+      "pattern": "QtPrintSupport.framework",
+      "component": "qt"
+    }
+  ],
+  "system_library_prefixes": [
+    "/System/Library/",
+    "/usr/lib/"
+  ],
+  "app_files": [
+    {
+      "glob": "MacOS/Mozc",
+      "components": [
+        "binaries"
+      ]
+    },
+    {
+      "glob": "Resources/*.app/Contents/MacOS/*",
+      "components": [
+        "binaries"
+      ]
+    },
+    {
+      "glob": "Resources/*.app/Contents/Frameworks/Qt*.framework/**",
+      "components": [
+        "qt"
+      ]
+    },
+    {
+      "glob": "Resources/*.app/Contents/Resources/plugins/platforms/libqcocoa.dylib",
+      "components": [
+        "qt"
+      ]
+    },
+    {
+      "glob": "Resources/*.app/Contents/Resources/qt.conf",
+      "components": [
+        "qt"
+      ]
+    },
+    {
+      "glob": "**/Info.plist",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "**/PkgInfo",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "**/_CodeSignature/CodeResources",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "**/*.lproj/**",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "**/product_icon.icns",
+      "components": [
+        "oshiruko-logo"
+      ]
+    },
+    {
+      "glob": "Resources/*.tiff",
+      "components": [
+        "mozkey"
+      ]
+    },
+    {
+      "glob": "Resources/MozcRenderer.app/Contents/Resources/candidate_window_logo.tiff",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "Resources/credits_en.html",
+      "components": [
+        "notices"
+      ]
+    },
+    {
+      "glob": "Resources/DICTIONARY_NOTICES.md",
+      "components": [
+        "notices"
+      ]
+    },
+    {
+      "glob": "Resources/SudachiDict-LEGAL.txt",
+      "components": [
+        "notices",
+        "ut-sudachidict"
+      ]
+    },
+    {
+      "glob": "Resources/THIRD_PARTY_NOTICES.md",
+      "components": [
+        "notices"
+      ]
+    },
+    {
+      "glob": "Resources/English/generated/frequency_dictionary_en_82_765.txt",
+      "components": [
+        "symspell-word-list"
+      ]
+    },
+    {
+      "glob": "Resources/ZenzRuntime/llama-server",
+      "components": [
+        "llama-cpp",
+        "cpp-httplib",
+        "nlohmann-json",
+        "stb-image",
+        "sheredom-subprocess",
+        "llama-hash",
+        "llamafile-sgemm"
+      ]
+    },
+    {
+      "glob": "Resources/ZenzRuntime/mozc_zenz_scorer",
+      "components": [
+        "mozkey"
+      ]
+    },
+    {
+      "glob": "Resources/ZenzRuntime/mozc_zenz_guard",
+      "components": [
+        "mozkey"
+      ]
+    },
+    {
+      "glob": "Resources/ZenzRuntime/models/zenz-v3.2-small-Q5_K_M.gguf",
+      "components": [
+        "zenz"
+      ]
+    },
+    {
+      "glob": "Resources/ZenzRuntime/models/smollm2-135m-Q8_0.gguf",
+      "components": [
+        "smollm2"
+      ]
+    },
+    {
+      "glob": "Resources/ZenzRuntime/licenses/*",
+      "components": [
+        "notices"
+      ]
+    },
+    {
+      "glob": "Resources/ZenzRuntime/BUILD-CONTRACT.txt",
+      "components": [
+        "llama-cpp",
+        "zenz"
+      ]
+    }
+  ],
+  "package_files": [
+    {
+      "glob": "Distribution",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "Mozc.pkg/Bom",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "Mozc.pkg/PackageInfo",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "Mozc.pkg/Scripts/*",
+      "components": [
+        "mozc",
+        "mozkey"
+      ]
+    },
+    {
+      "glob": "Mozc.pkg/Payload/Library/LaunchAgents/*.plist",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "Mozc.pkg/Payload/Applications/Mozc/.localized/*.strings",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "Mozc.pkg/Payload/Applications/Mozc/*.app",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "Mozc.pkg/Payload/Applications/Mozc/UninstallMozc.app/**",
+      "components": [
+        "mozc",
+        "oshiruko-logo"
+      ]
+    },
+    {
+      "glob": "PlugIns/InstallerSections.plist",
+      "components": [
+        "mozc"
+      ]
+    },
+    {
+      "glob": "PlugIns/ActivatePane.bundle/**",
+      "components": [
+        "mozc"
+      ]
+    }
+  ],
+  "module_deps": {
+    "abseil-cpp": "abseil",
+    "protobuf": "protobuf",
+    "ja_usage_dict": "ja-usage-dict",
+    "zip_code_jigyosyo": "japan-post-zipcode",
+    "zip_code_ken_all": "japan-post-zipcode",
+    "qt_mac": "qt",
+    "googletest": "not shipped: tests only",
+    "google_benchmark": "not shipped: benchmarks only",
+    "google_toolbox_for_mac": "not shipped: macOS unit tests only",
+    "platforms": "not shipped: build rules",
+    "bazel_skylib": "not shipped: build rules",
+    "rules_pkg": "not shipped: build rules",
+    "rules_python": "not shipped: build rules",
+    "rules_apple": "not shipped: build rules",
+    "apple_support": "not shipped: build rules",
+    "rules_cc": "not shipped: build rules",
+    "rules_go": "not shipped: build rules",
+    "gazelle": "not shipped: build rules",
+    "rules_android": "not shipped: Android build only",
+    "rules_android_ndk": "not shipped: Android build only",
+    "ibus": "not shipped: Linux build only",
+    "qt_linux": "not shipped: Linux build only",
+    "qt_win": "not shipped: Windows build only",
+    "windows_sdk": "not shipped: Windows build only",
+    "wix": "not shipped: Windows installer tool",
+    "com_microsoft_wil": "not shipped: Windows build only",
+    "material_icon_dictionary_png": "not shipped: Linux (IBus) build only",
+    "material_icon_dictionary_svg": "not shipped: Linux (IBus) build only",
+    "material_icon_properties_png": "not shipped: Linux (IBus) build only",
+    "material_icon_properties_svg": "not shipped: Linux (IBus) build only",
+    "material_icon_tool_png": "not shipped: Linux (IBus) build only",
+    "material_icon_tool_svg": "not shipped: Linux (IBus) build only"
+  }
+}

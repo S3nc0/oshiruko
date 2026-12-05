@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """End-to-end fine-tuning and GGUF export pipeline for Zenz (Base A and Base B).
 
 Imports PyTorch, Transformers, and Hugging Face Hub lazily so configuration,

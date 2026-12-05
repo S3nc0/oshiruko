@@ -32,6 +32,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QEvent>
+#include <QLayout>
 #include <QPalette>
 #include <QtGui>
 #include <algorithm>
@@ -44,6 +45,7 @@
 #include "base/run_level.h"
 #include "base/system_util.h"
 #include "base/version.h"
+#include "gui/about_dialog/notices_dialog.h"
 #include "gui/base/util.h"
 
 namespace mozc {
@@ -155,14 +157,59 @@ AboutDialog::AboutDialog(QWidget *parent)
 
   terms_html_template_ = ReplaceString(label_terms->text());
   credits_html_template_ = ReplaceString(label_credits->text());
+  qt_html_template_ = ReplaceString(label_qt->text());
 
   ApplyThemePalette();
+  FitTextArea();
   if (qApp != nullptr) {
     qApp->installEventFilter(this);
   }
 
   product_image_ =
       std::make_unique<QImage>(QLatin1String(":/product_logo.png"));
+}
+
+AboutDialog::~AboutDialog() = default;
+
+void AboutDialog::ShowNotices() {
+  if (notices_dialog_ == nullptr) {
+    notices_dialog_ =
+        std::make_unique<NoticesDialog>(DefaultNoticesFileCandidates(), this);
+    // Web links in the notices go the same way as the About window's own
+    // links (not as root, through the callback or the browser).
+    notices_dialog_->set_link_handler(
+        [this](const QString &link) { linkActivated(link); });
+  }
+  notices_dialog_->show();
+  notices_dialog_->raise();
+  notices_dialog_->activateWindow();
+}
+
+void AboutDialog::FitTextArea() {
+  QLayout *text_layout = gridLayoutWidget_2->layout();
+  if (text_layout == nullptr) {
+    return;
+  }
+  text_layout->activate();
+  const int text_width = gridLayoutWidget_2->width();
+  const int needed = text_layout->hasHeightForWidth()
+                         ? text_layout->heightForWidth(text_width)
+                         : text_layout->sizeHint().height();
+  const int text_height = std::max(needed, gridLayoutWidget_2->height());
+  gridLayoutWidget_2->resize(text_width, text_height);
+  // The OK button sits under the text, as in the .ui file.
+  constexpr int kGap = 2;
+  constexpr int kBottomMargin = 10;
+  const int button_y = std::max(
+      pushButton->y(), gridLayoutWidget_2->y() + text_height + kGap);
+  pushButton->move(pushButton->x(), button_y);
+  const int window_height = std::max(
+      height(),
+      color_frame->y() + button_y + pushButton->height() + kBottomMargin);
+  color_frame->resize(color_frame->width(),
+                      std::max(color_frame->height(),
+                               window_height - color_frame->y() + 1));
+  setFixedSize(width(), window_height);
 }
 
 void AboutDialog::ApplyThemePalette() {
@@ -193,6 +240,8 @@ void AboutDialog::ApplyThemePalette() {
       ApplyLinkStyle(credits_html_template_, link_color, font_family));
   label_terms->setText(
       ApplyLinkStyle(terms_html_template_, link_color, font_family));
+  label_qt->setText(
+      ApplyLinkStyle(qt_html_template_, link_color, font_family));
 
   applying_palette_ = false;
 }
@@ -232,6 +281,12 @@ void AboutDialog::SetLinkCallback(LinkCallbackInterface *callback) {
 }
 
 void AboutDialog::linkActivated(const QString &link) {
+  // The notices are a local file shown in this process; nothing is opened
+  // outside it, so this does not depend on the run level.
+  if (link == QLatin1String(kNoticesLink)) {
+    ShowNotices();
+    return;
+  }
   // we don't activate the link if about dialog is running as root
   if (!RunLevel::IsValidClientRunLevel()) {
     return;

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Regression tests for B4 review items (BLOCKING 1-8 and required NON-BLOCKING)."""
 
 from __future__ import annotations

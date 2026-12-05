@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Apply an improvement-only overlay to evaluation.tsv when extra UT files exist.
 
 When no extra dictionary files are present, copies base evaluation.tsv

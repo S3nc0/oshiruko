@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Check that no log line in the IME can print typed text.
 
 Scans every log statement under src/ (LOG, DLOG, PLOG, VLOG, VLOG_IF,

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Builds the model for English next-word suggestions: SmolLM2-135M (Apache 2.0)
 # from a pinned Hugging Face revision, converted to GGUF and quantized to Q8_0
 # with the same llama.cpp version as the bundled runtime. Every downloaded file

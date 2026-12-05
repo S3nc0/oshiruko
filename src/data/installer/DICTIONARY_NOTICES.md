@@ -111,10 +111,12 @@ release source commit. Generated outputs are not tracked in Git by default.
   the Mozkey source tree; no additional external source declared for this
   generated component.
 
-## Optional Oshiruko UT dictionaries (personal use only)
+## Optional Oshiruko UT dictionaries (owner's own build only, personal use only)
 
-When built locally with `tools/dictionary/prepare_oshiruko_ut.sh`, the package
-also includes profiled, deduplicated entries from `mozcdic-ut-jawiki` and
+The public release package (`tools/release/build_public_package.sh`) does not
+contain these two dictionaries; `tools/release/check_public_dictionary.py`
+checks that. When built locally with `tools/dictionary/prepare_oshiruko_ut.sh`
+(the owner's own build), the package also includes profiled, deduplicated entries from `mozcdic-ut-jawiki` and
 `mozcdic-ut-neologd`, pinned in `tools/dictionary/locks/oshiruko_ut_sources.json`.
 Combined builds that include these sources are for **personal use only** and
 must not be redistributed.
@@ -152,9 +154,11 @@ must not be redistributed.
   5. Surface/reading pairs crawled from public web documents (filtered to
      combinations of items 1–4).
 
-## English word list (optional, personal use only)
+## English word list (optional)
 
-Present as `Contents/Resources/English/` only if the build included it.
+Present as `Contents/Resources/English/` only if the build included it. In
+the owner's own build it is, like the rest of that build, for personal use
+only.
 
 - File: `frequency_dictionary_en_82_765.txt` from SymSpell
   (https://github.com/wolfgarbe/SymSpell), MIT License, Copyright (c) 2018 Wolf Garbe.

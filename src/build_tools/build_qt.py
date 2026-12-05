@@ -115,8 +115,9 @@ QT_CONFIGURE_COMMON = [
     '-no-feature-stringlistmodel',
     '-no-feature-tabletevent',
     '-no-feature-testlib',
-    '-no-feature-textbrowser',
-    '-no-feature-textmarkdownreader',
+    # QTextBrowser and the Markdown reader (Qt's bundled md4c, never a system
+    # copy) show THIRD_PARTY_NOTICES.md in the About window.
+    '-no-feature-system-textmarkdownreader',
     '-no-feature-textmarkdownwriter',
     '-no-feature-textodfwriter',
     '-no-feature-timezone',

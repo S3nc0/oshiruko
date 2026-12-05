@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """JSONL pair loading, protected-placeholder mixing, and output-only loss encoding.
 
 Reuses tools/ai/zenz_prompt.py for the exact Mozkey v3/v3.2 prompt format,

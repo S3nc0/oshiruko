@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Score a Zenz GGUF model on Japanese testset.tsv and/or general.tsv.
 
 Reads tab-separated evaluation files

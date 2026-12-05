@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Downloads the English word list for English mode: a pinned commit of SymSpell,
 # checked by size and SHA-256. The file stays out of Git. Its licences are in
 # docs/dictionaries.md (MIT repository; Google Books Ngram CC BY 3.0 and SCOWL).

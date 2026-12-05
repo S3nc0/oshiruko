@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Self-test of tools/run_regression.sh and tools/regression_report.py.
 
 The judging logic is fed fake Bazel build event files (the same JSON lines
@@ -354,7 +357,8 @@ class ScriptTest(unittest.TestCase):
             capture_output=True, text=True, env=env if env is not None else self.env,
         )
 
-    def _make_sandbox_repo(self, *, inc_script_body: str, bazel_marker: Path | None = None):
+    def _make_sandbox_repo(self, *, inc_script_body: str, bazel_marker: Path | None = None,
+                           qt_text_browser: bool = True):
         """Create a minimal temp checkout copy of run_regression.sh with stub checks."""
         repo = Path(self._tmp.name) / f"repo-{len(list(Path(self._tmp.name).iterdir()))}"
         (repo / "tools" / "tests").mkdir(parents=True)
@@ -362,7 +366,11 @@ class ScriptTest(unittest.TestCase):
         (repo / "tools" / "zenz_runtime").mkdir(parents=True)
         (repo / "tools" / "dictionary" / "tests").mkdir(parents=True)
         (repo / "src" / "mac").mkdir(parents=True)
-        (repo / "src" / "third_party" / "qt").mkdir(parents=True)
+        (repo / "src" / "build_tools").mkdir(parents=True)
+        (repo / "src" / "third_party" / "qt" / "include" / "QtWidgets").mkdir(parents=True)
+        if qt_text_browser:
+            (repo / "src" / "third_party" / "qt" / "include" / "QtWidgets" / "QTextBrowser").write_text(
+                '#include "qtextbrowser.h"\n')
         (repo / "src" / "data" / "dictionary_koyasi" / "generated" / "profiled").mkdir(parents=True)
         (repo / "src" / "data" / "dictionary_koyasi" / "generated" / "profiled" / "mozcdic-ut-daily.txt").write_text("")
 
@@ -393,11 +401,13 @@ class ScriptTest(unittest.TestCase):
             "tools/dictionary/tests/test_pin_dictionary_inputs.py",
             "tools/dictionary/tests/test_oshiruko_ut.py",
             "tools/tests/test_check_log_privacy.py",
+            "tools/tests/test_check_third_party_notices.py",
         ):
             (repo / rel).write_text(ok_test)
         for rel in (
             "tools/check_macos_offline_source.py",
             "tools/check_log_privacy.py",
+            "src/build_tools/check_third_party_notices.py",
             "src/mac/preflight_mozkey_release_test.py",
             "src/mac/test_postflight_mozkey_oss_filter.py",
         ):
@@ -502,6 +512,33 @@ class ScriptTest(unittest.TestCase):
         self.assertFalse(marker.exists(), "Bazel tests must not run when incremental check fails")
         self.assertFalse((log_dir / "bazel-test.log").exists())
 
+    def test_qt_without_text_browser_fails_in_preflight(self):
+        # A Qt from the older build_qt.py has no QTextBrowser header; the run
+        # must say to rebuild Qt before any build starts.
+        marker = Path(self._tmp.name) / "bazel-called-qt.txt"
+        inc_marker = Path(self._tmp.name) / "inc-called-qt.txt"
+        _, copied, log_dir, env = self._make_sandbox_repo(
+            inc_script_body=f"#!/bin/sh\ntouch '{inc_marker}'\nexit 0\n",
+            bazel_marker=marker,
+            qt_text_browser=False,
+        )
+        done = self.run_script("--quick", script=copied, env=env)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn(
+            "Qt was built without QTextBrowser and Markdown: rerun build_qt.py (build guide step 2)",
+            done.stderr)
+        self.assertRegex(done.stdout, r"preflight\s+FAIL")
+        self.assertIn("RESULT: FAIL", done.stdout)
+        self.assertFalse(inc_marker.exists(), "the incremental check must not run after a failed preflight")
+        self.assertFalse(marker.exists(), "Bazel must not run after a failed preflight")
+        self.assertFalse((log_dir / "bazel-test.log").exists())
+
+    def test_qt_with_text_browser_passes_preflight(self):
+        _, copied, _, env = self._make_sandbox_repo(inc_script_body="#!/bin/sh\nexit 0\n")
+        done = self.run_script("--quick", script=copied, env=env)
+        self.assertRegex(done.stdout, r"preflight\s+PASS", done.stdout + done.stderr)
+        self.assertNotIn("QTextBrowser", done.stderr)
+
     def test_missing_ai_venvs_record_skip_never_silent_pass(self):
         _, copied, log_dir, env = self._make_sandbox_repo(
             inc_script_body="#!/bin/sh\necho 'PASS'\nexit 0\n",
@@ -583,6 +620,9 @@ class IncrementalCheckTest(unittest.TestCase):
         (self.repo / "tools").mkdir(parents=True)
         self.probe_dir = self.repo / "src" / "bazel" / "incremental_check"
         self.probe_dir.mkdir(parents=True)
+        self.qt_widgets = self.repo / "src" / "third_party" / "qt" / "include" / "QtWidgets"
+        self.qt_widgets.mkdir(parents=True)
+        (self.qt_widgets / "QTextBrowser").write_text('#include "qtextbrowser.h"\n')
         self.script = self.repo / "tools" / "check_incremental_build.sh"
         shutil.copy2(INC_SCRIPT, self.script)
         self.script.chmod(0o755)
@@ -671,6 +711,24 @@ class IncrementalCheckTest(unittest.TestCase):
         self.assertIn("another run may be using this folder", done.stderr)
         self.assertFalse((self.probe_dir / "header_value.h").exists())
         self.assertFalse((self.probe_dir / "generated_value.txt").exists())
+
+    def test_qt_without_text_browser_fails_before_bazel(self):
+        (self.qt_widgets / "QTextBrowser").unlink()
+        self._install_fake_bazel("ok")
+        done = self._run_inc()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(
+            "FAIL (Qt): Qt was built without QTextBrowser and Markdown: rerun build_qt.py (build guide step 2)",
+            done.stderr)
+        self.assertFalse(self.trace.exists(), "Bazel must not run without the Qt header")
+
+    def test_missing_qt_fails_before_bazel(self):
+        shutil.rmtree(self.repo / "src" / "third_party")
+        self._install_fake_bazel("ok")
+        done = self._run_inc()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("FAIL (Qt): Qt missing", done.stderr)
+        self.assertFalse(self.trace.exists())
 
 
 if __name__ == "__main__":

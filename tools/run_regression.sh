@@ -1,4 +1,7 @@
 #!/bin/zsh
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # One-command regression suite for Oshiruko (macOS, Apple Silicon).
 #
 #   tools/run_regression.sh [--quick] [--fresh] [--list] [--jobs N]
@@ -15,7 +18,9 @@
 #      release and dictionary tools, AI data/scoring/Colab tools when their
 #      virtualenvs are present, and the self-test of this script), and the
 #      log privacy check (tools/check_log_privacy.py: no log line prints typed
-#      text) with its self-test; these last three also run with --quick
+#      text) with its self-test, and the third-party notices check
+#      (src/build_tools/check_third_party_notices.py --source) with its
+#      self-test; these last five also run with --quick
 #
 # Prints pass/fail counts and the run time, and exits 0 only if nothing
 # failed unexpectedly. The Bazel run is judged by tools/regression_report.py
@@ -63,16 +68,16 @@
 # Qt binaries link, calculator precision, caret-move, window follow-up,
 # review-note, word register reload and damaged-dictionary tests, the
 # inactive window colour tests, the かな live conversion toggle tests, the
-# session tests for turning live conversion off with Zenz or a delay and the
-# typing log encryption tests; the quick numbers are from a --quick --fresh
-# run of the same tree). The baseline on
+# session tests for turning live conversion off with Zenz or a delay, the
+# typing log encryption tests and the licence notices tests; the quick
+# numbers are from a --quick --fresh run of the same tree). The baseline on
 # the unchanged fork was 257 targets and 4711 cases. The run fails if fewer
 # targets or cases ran. When you ADD tests, raise the numbers in the same
 # commit. When tests are removed on purpose (for example an
 # upstream merge), lower them in that merge commit and say why in its message;
 # a drop nobody asked for is the thing this check exists to catch.
-MIN_TARGETS_FULL=286        # test targets that ran (passed or failed) with //...
-MIN_CASES_FULL=5216         # test cases that ran, from the test.xml of every shard
+MIN_TARGETS_FULL=287        # test targets that ran (passed or failed) with //...
+MIN_CASES_FULL=5227         # test cases that ran, from the test.xml of every shard
 MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
 MIN_TARGETS_QUICK=77        # same, for --quick
 MIN_CASES_QUICK=2013
@@ -161,6 +166,10 @@ preflight() {
   fi
   if [[ ! -d "$SRC_DIR/third_party/qt" ]]; then
     print -u2 "Qt missing: run (cd src && python3 build_tools/update_deps.py && python3 build_tools/build_qt.py --release --confirm_license --macos_cpus=arm64)"; ok=0
+  elif [[ ! -e "$SRC_DIR/third_party/qt/include/QtWidgets/QTextBrowser" ]]; then
+    # The notices window needs QTextBrowser and Markdown, which an older
+    # build_qt.py switched off; without them the About window does not compile.
+    print -u2 "Qt was built without QTextBrowser and Markdown: rerun build_qt.py (build guide step 2)"; ok=0
   fi
   (( ok ))
 }
@@ -275,6 +284,11 @@ if command -v python3 >/dev/null; then
   # No log line may print typed text (docs/typing_logger.md, "Logs").
   run_check log-privacy python3 tools/check_log_privacy.py
   run_check log-privacy-selftest python3 -m unittest tools/tests/test_check_log_privacy.py
+  # Every shipped component has an entry in THIRD_PARTY_NOTICES.md, the two
+  # copies of it are identical and every MODULE.bazel dependency is listed.
+  # //build_tools:third_party_notices_app_test checks the built Mozc.app.
+  run_check third-party-notices python3 src/build_tools/check_third_party_notices.py --source
+  run_check third-party-notices-selftest python3 -m unittest tools/tests/test_check_third_party_notices.py
 fi
 if (( ! QUICK )) && command -v python3 >/dev/null; then
   run_check offline-audit-tests python3 -m unittest discover -s tools/tests -p 'test_macos_offline_audit.py'

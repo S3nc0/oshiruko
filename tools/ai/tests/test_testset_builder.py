@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Offline tests for tools/ai/testset_builder.py (the test sentence builder).
 
 Run with the AI virtualenv (SudachiPy):

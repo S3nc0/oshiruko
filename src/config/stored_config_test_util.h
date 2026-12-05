@@ -1,5 +1,5 @@
-// Copyright 2026
-// Licensed under the same terms as Mozc.
+// Copyright 2026 Oshiruko contributors
+// SPDX-License-Identifier: BSD-3-Clause
 
 #ifndef MOZC_CONFIG_STORED_CONFIG_TEST_UTIL_H_
 #define MOZC_CONFIG_STORED_CONFIG_TEST_UTIL_H_

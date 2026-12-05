@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Self-test of tools/check_log_privacy.py on small made-up source trees."""
 
 from __future__ import annotations

@@ -22,9 +22,11 @@ Run from the repository root:
 # Needed if Python has no CA certificates (see the note below).
 export SSL_CERT_FILE=/etc/ssl/cert.pem
 
-# 1. Daily dictionary, plus optional Oshiruko jawiki + neologd UT dictionaries.
-#    Omit the second line to build with only the daily dictionary (re-running
-#    prepare_daily_dictionary.sh clears any previous optional output).
+# 1. Daily dictionary. The second line adds the jawiki + neologd UT
+#    dictionaries of the owner's own build, which is for personal use only.
+#    Omit it to build without them (re-running prepare_daily_dictionary.sh
+#    clears any previous output of it). For the public release package see
+#    "Public release package" below.
 tools/dictionary/prepare_daily_dictionary.sh
 tools/dictionary/prepare_oshiruko_ut.sh
 
@@ -85,6 +87,12 @@ uncompressed. Do not commit it.
     build works. The package always carries its notices
     (`licenses/english-word-list.txt`) and the verify step checks them; see
     [the dictionaries guide](dictionaries.md#english-word-list-notices).
+*   **Qt features**: `build_qt.py` switches on `QTextBrowser` and Qt's
+    Markdown reader, which the notices window in About uses. A Qt built by an
+    older `build_qt.py` lacks them and the About window no longer compiles:
+    run the `build_qt.py` line of step 2 again. `tools/run_regression.sh` and
+    `tools/check_incremental_build.sh` stop before building and say so when
+    `src/third_party/qt/include/QtWidgets/QTextBrowser` is missing.
 *   **Dictionary script**: follows `prepare_daily_dictionary.ps1` with the same
     pinned inputs. It does not write the two provenance files
     (`merge-ut-source.json`, `dic-nico-intersection-pixiv-source.json`), which
@@ -125,8 +133,10 @@ work on Intel Macs, although its Distribution file still lists both
 architectures. The Zenz runtime is always universal.
 
 `verify_release_package.zsh` is written for universal packages. On this build it
-checks the Distribution, payload, build contract, model and licences, and then
-stops with exit status 1:
+checks the Distribution, payload, build contract, model and licences, and the
+third-party notices (`Resources/THIRD_PARTY_NOTICES.md` and
+`src/build_tools/check_third_party_notices.py --pkg`), and then stops with exit
+status 1:
 
 ```text
 ERROR: Mozc has no x86_64 slice
@@ -144,6 +154,36 @@ codesign --verify --deep --strict \
 
 For the full verification, build Qt and the package with
 `--macos_cpus=x86_64,arm64`.
+
+## Check the notices
+
+`check_third_party_notices.py --pkg` checks that every file and library in a
+package belongs to a component listed in `THIRD_PARTY_NOTICES.md`, that the
+notices are in the bundle and equal to the repository copy, and that no build
+leftover is shipped:
+
+```sh
+python3 src/build_tools/check_third_party_notices.py --pkg src/bazel-bin/mac/Mozc.pkg
+```
+
+`verify_release_package.zsh` runs the same check.
+
+## Public release package
+
+```sh
+tools/release/build_public_package.sh "$HOME/oshiruko-public"
+```
+
+Run it after the preparation steps above (it does step 4 itself). It builds
+the package without the jawiki + neologd dictionaries of the owner's own build,
+even in a checkout where `prepare_oshiruko_ut.sh` has run: it moves that
+script's output aside for the build and back afterwards. The result is
+`Oshiruko-<commit>-arm64-public.pkg` in the given folder. The script checks
+the notices and that the package has none of the jawiki or NEologd entries
+(with the list from `prepare_oshiruko_ut.sh`; pass `--entries FILE` in a
+checkout that has none), prints the SHA-256 and reminds you to attach the Qt
+source archive to the GitHub Release. Extra Bazel flags go after `--`. The
+release checklist is in [release_licences.md](release_licences.md#release-checklist).
 
 ## Install
 

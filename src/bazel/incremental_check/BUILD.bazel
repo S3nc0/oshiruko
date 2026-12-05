@@ -1,3 +1,6 @@
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Probe for tools/check_incremental_build.sh. The script writes the two input
 # files (ignored by Git), so the target is "manual" and cannot be built alone.
 

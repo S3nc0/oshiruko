@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Offline unit tests for Oshiruko optional UT input pinning and profiling."""
 from __future__ import annotations
 

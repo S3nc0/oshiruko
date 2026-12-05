@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+# Portions derived from Mozkey (koyasi777); BSD-3-Clause, see LICENSE
+
 """Profile and deduplicate Oshiruko optional UT (jawiki + neologd) entries.
 
 Applies a weaker cost policy modeled after profile_personal_names.py so new

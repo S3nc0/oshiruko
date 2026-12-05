@@ -15,12 +15,17 @@
     </message>
     <message utf8="true">
         <location filename="about_dialog.ui" line="80"/>
-        <source>Copyright 2026 koyasi777. Portions Copyright 2010-2026 Google LLC.</source>
+        <source>Copyright 2026 Oshiruko contributors. Portions Copyright 2026 koyasi777 (Mozkey) and 2010-2026 Google LLC.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message utf8="true">
+        <location filename="about_dialog.ui" line="108"/>
+        <source>&lt;html&gt;&lt;body&gt;Qt: Copyright (C) The Qt Company Ltd. and other contributors, used under the GNU LGPL v3; licence texts under &lt;a href=&quot;oshiruko:notices&quot;&gt;Licences&lt;/a&gt;.&lt;/body&gt;&lt;/html&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="about_dialog.ui" line="95"/>
-        <source>&lt;html&gt;&lt;body&gt;[ProductName] is made possible by &lt;a href=&quot;file://credits_en.html&quot;&gt;open source software&lt;/a&gt;.&lt;/body&gt;&lt;/html&gt;</source>
+        <source>&lt;html&gt;&lt;body&gt;[ProductName] is made possible by &lt;a href=&quot;file://credits_en.html&quot;&gt;open source software&lt;/a&gt;. &lt;a href=&quot;oshiruko:notices&quot;&gt;Licences&lt;/a&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -36,6 +41,21 @@
     <message>
         <location filename="about_dialog.ui" line="197"/>
         <source>0.0.0.0</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="notices_dialog.cc" line="0"/>
+        <source>Licences and third-party notices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="notices_dialog.cc" line="0"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="notices_dialog.cc" line="0"/>
+        <source>The licence notices file (%1) could not be read from this installation. The same notices are in the source repository: https://github.com/S3nc0/oshiruko/blob/main/THIRD_PARTY_NOTICES.md</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

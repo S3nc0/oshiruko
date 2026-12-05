@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Builds the optional extra UT dictionaries (jawiki + neologd) for Oshiruko on
 # macOS, pinned to tools/dictionary/locks/oshiruko_ut_sources.json, matched to
 # this fork's id.def, and profiled/deduplicated against dictionary_oss and

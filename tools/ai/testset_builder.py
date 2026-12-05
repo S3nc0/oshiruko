@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Local page that gives you one writing prompt at a time and saves your sentences as test rows.
 
 You read a short situation ("Ask a coworker to move a meeting to Thursday."),

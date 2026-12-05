@@ -411,11 +411,11 @@ mozc_cc_test(
 
 mozc_cc_library(
     name = "renderer_style_handler",
-    srcs = [
-        "renderer_style_handler.cc",
-        ":renderer_style_data",
-    ],
+    srcs = ["renderer_style_handler.cc"],
     hdrs = ["renderer_style_handler.h"],
+    # A textual header, not a source: as a source, rules_apple copied the
+    # generated renderer_style.inc into the Resources of every app bundle.
+    textual_hdrs = [":renderer_style_data"],
     visibility = [
         "//gui/config_dialog:__pkg__",
         "//renderer:__subpackages__",

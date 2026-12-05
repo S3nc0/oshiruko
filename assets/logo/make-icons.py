@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Draw the app icons from oshiruko-logo-48.png (macOS, needs Pillow).
 
 The logo takes 3/4 of every icon, so each size is a whole-number scale of the

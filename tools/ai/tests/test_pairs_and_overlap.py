@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Unit tests for make_japanese_pairs.py, log_to_pairs.py, and testset_guard.py."""
 
 from __future__ import annotations

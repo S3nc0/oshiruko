@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Regression tests for the third B4 review (2026-12-03-review-b4-3.md)."""
 
 from __future__ import annotations
