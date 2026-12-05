@@ -809,7 +809,9 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
   if (selectedRange.length == 0) {
     // Currently no range is selected for reconversion.  Tries to
-    // invoke UNDO instead.
+    // invoke UNDO instead. Only the Reconvert key of a keymap (a callback from
+    // the converter) and the Reconversion menu item get here; かな twice
+    // checks for a selection first and toggles live conversion without one.
     [self invokeUndo:sender];
     return;
   }

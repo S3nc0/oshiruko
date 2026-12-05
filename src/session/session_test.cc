@@ -5952,6 +5952,302 @@ TEST_F(SessionTest, TurningLiveConversionOffKeepsAnExplicitConversion) {
   EXPECT_TRUE(EnsurePreedit("亜", command));
 }
 
+// Live conversion with Zenz live correction, as the default profile has it.
+// The pipe name is empty and the correction delay long: no request is sent.
+config::Config LiveConversionWithZenzConfig(bool deferred) {
+  config::Config config;
+  config::ConfigHandler::GetDefaultConfig(&config);
+  config.set_use_live_conversion(true);
+  config.set_live_conversion_delay_msec(0);
+  config.set_live_conversion_min_key_length(2);
+  config.set_use_zenz_live_correction(true);
+  config.set_defer_live_conversion_display_until_zenz_result(deferred);
+  config.set_zenz_live_correction_delay_msec(1000);
+  config.set_zenz_live_correction_min_key_length(2);
+  config.set_zenz_live_correction_pipe_name("");
+  config.set_use_zenz_synthetic_candidate(true);
+  return config;
+}
+
+// After live conversion was turned off: the reading is in COMPOSITION, a
+// late callback of the old live work changes nothing, and Enter commits the
+// reading.
+void ExpectReadingAfterTurningOff(Session* session, MockConverter* converter,
+                                  const commands::SessionCommand& late_callback,
+                                  absl::string_view reading) {
+  EXPECT_EQ(session->context().state(), ImeContext::COMPOSITION);
+  commands::Command command;
+  ASSERT_TRUE(SendCommand(commands::SessionCommand::NONE, session, &command));
+  EXPECT_FALSE(command.output().has_result());
+  EXPECT_FALSE(command.output().live_conversion());
+  EXPECT_FALSE(command.output().zenz_live_correction_pending());
+  EXPECT_TRUE(EnsurePreedit(reading, command));
+
+  // The timer of the old live conversion or Zenz request fires late.
+  EXPECT_CALL(*converter, StartConversion(_, _)).Times(0);
+  command.Clear();
+  command.mutable_input()->set_type(commands::Input::SEND_COMMAND);
+  *command.mutable_input()->mutable_command() = late_callback;
+  session->SendCommand(&command);
+  EXPECT_FALSE(command.output().has_result());
+  EXPECT_FALSE(command.output().live_conversion());
+  EXPECT_FALSE(command.output().zenz_live_correction_applied());
+  EXPECT_EQ(session->context().state(), ImeContext::COMPOSITION);
+  if (command.output().has_preedit()) {
+    EXPECT_TRUE(EnsurePreedit(reading, command));
+  }
+
+  command.Clear();
+  ASSERT_TRUE(SendSpecialKey(commands::KeyEvent::ENTER, session, &command));
+  EXPECT_RESULT(reading, command);
+}
+
+// A live result with a Zenz correction still pending (it would replace 愛
+// later): turning live conversion off shows the reading, and the pending
+// correction never arrives.
+TEST_F(SessionTest, TurningLiveConversionOffWithZenzPending) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  InitSessionToPrecomposition(&session);
+  config::Config config = LiveConversionWithZenzConfig(/*deferred=*/false);
+  session.SetConfig(config);
+
+  Segments segments;
+  Segment* segment = segments.add_segment();
+  segment->set_key("あい");
+  AddCandidate("あい", "愛", segment);
+  EXPECT_CALL(*converter, StartConversion(_, _))
+      .WillOnce(DoAll(SetArgPointee<1>(segments), Return(true)));
+  commands::Command command;
+  InsertCharacterString("あい", "ai", &session, &command);
+  ASSERT_TRUE(command.output().live_conversion());
+  ASSERT_TRUE(command.output().zenz_live_correction_pending());
+  ASSERT_TRUE(EnsurePreedit("愛", command));
+  ASSERT_TRUE(command.output().has_callback());
+  const commands::SessionCommand callback =
+      command.output().callback().session_command();
+  ASSERT_EQ(callback.type(),
+            commands::SessionCommand::APPLY_ZENZ_LIVE_CORRECTION);
+  ASSERT_TRUE(Mock::VerifyAndClearExpectations(converter.get()));
+
+  config.set_use_live_conversion(false);
+  session.SetConfig(config);
+  ExpectReadingAfterTurningOff(&session, converter.get(), callback, "あい");
+}
+
+// A Zenz correction already shown (亜衣 instead of 愛): back to the reading.
+TEST_F(SessionTest, TurningLiveConversionOffWithZenzCorrectionShown) {
+  for (const bool deferred : {false, true}) {
+    SCOPED_TRACE(deferred ? "deferred display" : "immediate display");
+    MockEngine engine;
+    std::shared_ptr<MockConverter> converter =
+        CreateEngineConverterMock(&engine);
+    Session session(engine);
+    SessionTestPeer peer(session);
+    InitSessionToPrecomposition(&session);
+    config::Config config = LiveConversionWithZenzConfig(deferred);
+    session.SetConfig(config);
+
+    Segments segments;
+    Segment* segment = segments.add_segment();
+    segment->set_key("あい");
+    AddCandidate("あい", "愛", segment);
+    EXPECT_CALL(*converter, StartConversion(_, _))
+        .WillOnce(DoAll(SetArgPointee<1>(segments), Return(true)));
+    commands::Command command;
+    InsertCharacterString("あい", "ai", &session, &command);
+    ASSERT_TRUE(command.output().zenz_live_correction_pending());
+    ASSERT_TRUE(command.output().has_callback());
+    const commands::SessionCommand callback =
+        command.output().callback().session_command();
+
+    ZenzLiveResponse response;
+    response.ok = true;
+    response.value = "亜衣";
+    command.Clear();
+    ASSERT_TRUE(peer.ApplyZenzLiveCorrectionResult(response, &command));
+    ASSERT_TRUE(EnsurePreedit("亜衣", command));
+    ASSERT_TRUE(command.output().zenz_live_correction_applied());
+    ASSERT_TRUE(Mock::VerifyAndClearExpectations(converter.get()));
+
+    config.set_use_live_conversion(false);
+    session.SetConfig(config);
+    EXPECT_FALSE(peer.live_conversion_active_());
+    ExpectReadingAfterTurningOff(&session, converter.get(), callback, "あい");
+  }
+}
+
+// The Zenz request of the old live result is dropped when live conversion is
+// turned off: its answer, arriving late, is not applied, so the reading stays.
+TEST_F(SessionTest, TurningLiveConversionOffDropsALateZenzResult) {
+  struct Case {
+    const char* name;
+    bool deferred;
+    bool shown;  // a first Zenz answer was already shown before the toggle
+  };
+  for (const Case& c : {Case{"pending", false, false},
+                        Case{"shown", false, true},
+                        Case{"deferred pending", true, false}}) {
+    SCOPED_TRACE(c.name);
+    MockEngine engine;
+    std::shared_ptr<MockConverter> converter =
+        CreateEngineConverterMock(&engine);
+    Session session(engine);
+    SessionTestPeer peer(session);
+    InitSessionToPrecomposition(&session);
+    config::Config config = LiveConversionWithZenzConfig(c.deferred);
+    session.SetConfig(config);
+
+    Segments segments;
+    Segment* segment = segments.add_segment();
+    segment->set_key("あい");
+    AddCandidate("あい", "愛", segment);
+    EXPECT_CALL(*converter, StartConversion(_, _))
+        .WillOnce(DoAll(SetArgPointee<1>(segments), Return(true)));
+    commands::Command command;
+    InsertCharacterString("あい", "ai", &session, &command);
+    ASSERT_TRUE(command.output().zenz_live_correction_pending());
+    ZenzLiveResponse response;
+    response.ok = true;
+    response.value = "亜衣";
+    if (c.shown) {
+      command.Clear();
+      ASSERT_TRUE(peer.ApplyZenzLiveCorrectionResult(response, &command));
+      ASSERT_TRUE(EnsurePreedit("亜衣", command));
+    }
+
+    config.set_use_live_conversion(false);
+    session.SetConfig(config);
+    EXPECT_TRUE(peer.zenz_live_value_().empty());
+    EXPECT_EQ(peer.zenz_live_visible_generation_(), 0u);
+
+    // The Zenz answer arrives after the toggle.
+    command.Clear();
+    peer.ApplyZenzLiveCorrectionResult(response, &command);
+    EXPECT_FALSE(command.output().zenz_live_correction_applied());
+    EXPECT_EQ(session.context().state(), ImeContext::COMPOSITION);
+    command.Clear();
+    ASSERT_TRUE(SendCommand(commands::SessionCommand::NONE, &session, &command));
+    EXPECT_TRUE(EnsurePreedit("あい", command));
+    command.Clear();
+    ASSERT_TRUE(SendSpecialKey(commands::KeyEvent::ENTER, &session, &command));
+    EXPECT_RESULT("あい", command);
+  }
+}
+
+// Deferred display: the converter holds 愛 but the screen still shows the
+// reading until Zenz answers. Turning live conversion off keeps the reading
+// and drops the held result.
+TEST_F(SessionTest, TurningLiveConversionOffWithDeferredZenzPresentation) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  InitSessionToPrecomposition(&session);
+  config::Config config = LiveConversionWithZenzConfig(/*deferred=*/true);
+  session.SetConfig(config);
+
+  Segments segments;
+  Segment* segment = segments.add_segment();
+  segment->set_key("あい");
+  AddCandidate("あい", "愛", segment);
+  EXPECT_CALL(*converter, StartConversion(_, _))
+      .WillOnce(DoAll(SetArgPointee<1>(segments), Return(true)));
+  commands::Command command;
+  InsertCharacterString("あい", "ai", &session, &command);
+  ASSERT_EQ(session.context().state(), ImeContext::CONVERSION);
+  ASSERT_TRUE(command.output().zenz_live_correction_pending());
+  ASSERT_TRUE(EnsurePreedit("あい", command));
+  ASSERT_TRUE(command.output().has_callback());
+  const commands::SessionCommand callback =
+      command.output().callback().session_command();
+  ASSERT_TRUE(Mock::VerifyAndClearExpectations(converter.get()));
+
+  config.set_use_live_conversion(false);
+  session.SetConfig(config);
+  ExpectReadingAfterTurningOff(&session, converter.get(), callback, "あい");
+}
+
+// Live conversion waiting for its delay (nothing converted yet): turning it
+// off keeps the reading, and the delayed conversion never runs.
+TEST_F(SessionTest, TurningLiveConversionOffWhileItWaitsForItsDelay) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  SessionTestPeer peer(session);
+  InitSessionToPrecomposition(&session);
+  config::Config config;
+  config::ConfigHandler::GetDefaultConfig(&config);
+  config.set_use_live_conversion(true);
+  config.set_use_zenz_live_correction(false);
+  config.set_live_conversion_delay_msec(228);
+  config.set_live_conversion_min_key_length(1);
+  session.SetConfig(config);
+
+  EXPECT_CALL(*converter, StartConversion(_, _)).Times(0);
+  commands::Command command;
+  InsertCharacterString("あい", "ai", &session, &command);
+  ASSERT_EQ(session.context().state(), ImeContext::COMPOSITION);
+  ASSERT_TRUE(peer.live_conversion_pending_());
+  ASSERT_TRUE(command.output().live_conversion_pending());
+  ASSERT_TRUE(command.output().has_callback());
+  const commands::SessionCommand callback =
+      command.output().callback().session_command();
+  ASSERT_EQ(callback.type(), commands::SessionCommand::APPLY_LIVE_CONVERSION);
+  ASSERT_TRUE(Mock::VerifyAndClearExpectations(converter.get()));
+
+  config.set_use_live_conversion(false);
+  session.SetConfig(config);
+  EXPECT_FALSE(peer.live_conversion_pending_());
+  ExpectReadingAfterTurningOff(&session, converter.get(), callback, "あい");
+}
+
+// Space after a live result opens the ordinary conversion; turning live
+// conversion off then keeps it as it is, and Enter commits the chosen word.
+TEST_F(SessionTest, TurningLiveConversionOffAfterSpaceOnALiveResult) {
+  MockEngine engine;
+  std::shared_ptr<MockConverter> converter = CreateEngineConverterMock(&engine);
+  Session session(engine);
+  InitSessionToPrecomposition(&session);
+  config::Config config;
+  config::ConfigHandler::GetDefaultConfig(&config);
+  config.set_use_live_conversion(true);
+  config.set_use_zenz_live_correction(false);
+  config.set_live_conversion_delay_msec(0);
+  config.set_live_conversion_min_key_length(1);
+  session.SetConfig(config);
+
+  Segments segments;
+  Segment* segment = segments.add_segment();
+  segment->set_key("あ");
+  AddCandidate("あ", "亜", segment);
+  AddCandidate("あ", "阿", segment);
+  EXPECT_CALL(*converter, StartConversion(_, _))
+      .WillRepeatedly(DoAll(SetArgPointee<1>(segments), Return(true)));
+  commands::Command command;
+  InsertCharacterString("あ", "a", &session, &command);
+  ASSERT_TRUE(command.output().live_conversion());
+  ASSERT_TRUE(EnsurePreedit("亜", command));
+
+  command.Clear();
+  ASSERT_TRUE(SendSpecialKey(commands::KeyEvent::SPACE, &session, &command));
+  ASSERT_EQ(session.context().state(), ImeContext::CONVERSION);
+  ASSERT_FALSE(command.output().live_conversion());
+  ASSERT_TRUE(command.output().has_preedit());
+  const std::string chosen = command.output().preedit().segment(0).value();
+
+  config.set_use_live_conversion(false);
+  session.SetConfig(config);
+  EXPECT_EQ(session.context().state(), ImeContext::CONVERSION);
+  command.Clear();
+  ASSERT_TRUE(SendCommand(commands::SessionCommand::NONE, &session, &command));
+  EXPECT_FALSE(command.output().has_result());
+  EXPECT_TRUE(EnsurePreedit(chosen, command));
+  command.Clear();
+  ASSERT_TRUE(SendSpecialKey(commands::KeyEvent::ENTER, &session, &command));
+  EXPECT_RESULT(chosen, command);
+}
+
 TEST_F(SessionTest,
        LiveConversionDoesNotKeepPendingOverlayForShortSokuonInterjection) {
   MockEngine engine;

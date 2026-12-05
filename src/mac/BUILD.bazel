@@ -239,7 +239,6 @@ mozc_objc_library(
         ":english_toggle",
         ":english_toggle_indicator",
         ":mozc_imk_input_controller",
-        "//base:file_util",
         "//base:system_util",
         "//base/protobuf:text_format",
         "//client:client_mock",
