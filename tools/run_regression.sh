@@ -61,8 +61,9 @@
 # the settings, dictionary tool, keymap editor, log privacy, renderer
 # crash and placement, English smart rows, window size, candidate view and
 # Qt binaries link, calculator precision, caret-move, window follow-up,
-# review-note, word register reload and damaged-dictionary tests, and the
-# inactive window colour tests; the quick
+# review-note, word register reload and damaged-dictionary tests, the
+# inactive window colour tests and the かな live conversion toggle tests; the
+# quick
 # numbers are from a --quick --fresh run of the same tree). The baseline on
 # the unchanged fork was 257 targets and 4711 cases. The run fails if fewer
 # targets or cases ran. When you ADD tests, raise the numbers in the same
@@ -70,10 +71,10 @@
 # upstream merge), lower them in that merge commit and say why in its message;
 # a drop nobody asked for is the thing this check exists to catch.
 MIN_TARGETS_FULL=281        # test targets that ran (passed or failed) with //...
-MIN_CASES_FULL=5148         # test cases that ran, from the test.xml of every shard
+MIN_CASES_FULL=5153         # test cases that ran, from the test.xml of every shard
 MAX_SKIPPED_FULL=10         # Linux-only and Qt-build targets Bazel skips on macOS
 MIN_TARGETS_QUICK=77        # same, for --quick
-MIN_CASES_QUICK=2004
+MIN_CASES_QUICK=2007
 # This target must pass with at least this many cases and none skipped.
 REQUIRED_FLOW_TARGET="//session:session_handler_input_flow_test"
 REQUIRED_FLOW_CASES=19

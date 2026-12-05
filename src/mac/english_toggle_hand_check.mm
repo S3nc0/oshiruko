@@ -1,7 +1,8 @@
 // Copyright 2026
 // Licensed under the same terms as Mozc.
 
-// A check by hand of the 英数 double press, not part of the regular tests.
+// A check by hand of the 英数 and かな double presses, not part of the regular
+// tests.
 // It drives the real controller with key events made in this process (no
 // event reaches the system or any other input method), stores the setting
 // with the real config code in a temporary profile, shows the real message
@@ -44,15 +45,18 @@
 
 @implementation HandCheckClient
 - (NSDictionary *)attributesForCharacterIndex:(int)index lineHeightRectangle:(NSRect *)rect {
-  *rect = [self.textView firstRectForCharacterRange:[self.textView selectedRange]
-                                        actualRange:nullptr];
+  // With text being typed, index 0 is its start.
+  const NSRange range = [self.textView hasMarkedText]
+                            ? NSMakeRange([self.textView markedRange].location + index, 0)
+                            : [self.textView selectedRange];
+  *rect = [self.textView firstRectForCharacterRange:range actualRange:nullptr];
   return @{};
 }
 - (NSRange)selectedRange {
   return [self.textView selectedRange];
 }
 - (NSRange)markedRange {
-  return NSMakeRange(NSNotFound, 0);
+  return [self.textView hasMarkedText] ? [self.textView markedRange] : NSMakeRange(NSNotFound, 0);
 }
 - (void)selectInputMode:(NSString *)mode {
 }
@@ -65,6 +69,10 @@
 - (void)setMarkedText:(id)string
        selectionRange:(NSRange)selectionRange
      replacementRange:(NSRange)replacementRange {
+  // Shown as the app would: underlined text being typed.
+  [self.textView setMarkedText:string
+                 selectedRange:selectionRange
+              replacementRange:NSMakeRange(NSNotFound, 0)];
 }
 - (void)insertText:(NSString *)text replacementRange:(NSRange)range {
   [self.textView insertText:text replacementRange:[self.textView selectedRange]];
@@ -100,6 +108,11 @@ void Spin(double seconds) {
 void Capture(NSWindow *window, const std::string &name) {
   const std::string dir = OutputDir();
   if (dir.empty()) {
+    return;
+  }
+  // Never capture the screen area when the window is not what is shown there.
+  if (![window isOnActiveSpace] || ![window isVisible]) {
+    ADD_FAILURE() << "window not on screen, no capture of " << name;
     return;
   }
   const NSRect frame = [window frame];
@@ -325,6 +338,242 @@ TEST(EnglishToggleHandCheck, ShowAndStore) {
       << " bytes):\n"
       << Text(after) << "\nFields changed from before, field by field: " << Joined(changed)
       << "\n";
+  [window orderOut:nil];
+  [controller setMozcClient:nullptr];
+}
+
+NSEvent *Kana(NSTimeInterval timestamp) {
+  return [NSEvent keyEventWithType:NSEventTypeKeyDown
+                          location:NSZeroPoint
+                     modifierFlags:0
+                         timestamp:timestamp
+                      windowNumber:0
+                           context:nil
+                        characters:@" "
+       charactersIgnoringModifiers:@" "
+                         isARepeat:NO
+                           keyCode:kVK_JIS_Kana];
+}
+
+// Japanese text being typed, as the converter shows it.
+commands::Output Typed(const std::string &shown, bool live) {
+  commands::Output output;
+  output.set_consumed(true);
+  output.set_mode(commands::HIRAGANA);
+  commands::Preedit::Segment *segment = output.mutable_preedit()->add_segment();
+  segment->set_annotation(commands::Preedit::Segment::UNDERLINE);
+  segment->set_value(shown);
+  const int length = static_cast<int>(
+      [[NSString stringWithUTF8String:shown.c_str()] length]);
+  segment->set_value_length(length);
+  output.mutable_preedit()->set_cursor(length);
+  output.set_live_conversion(live);
+  return output;
+}
+
+// かな twice: live conversion off and on. Same rules as the 英数 check above:
+// temporary HOME, real controller and config code, constructed events only.
+//
+//   HOME=$(mktemp -d) CFFIXED_USER_HOME=$HOME \
+//   OSHIRUKO_HAND_CHECK_DIR=/path/to/screenshots \
+//     bazel-bin/mac/english_toggle_hand_check --gtest_filter='KanaLive*'
+TEST(KanaLiveToggleHandCheck, ShowAndStore) {
+  const char *home = std::getenv("HOME");
+  const char *fixed = std::getenv("CFFIXED_USER_HOME");
+  ASSERT_NE(home, nullptr);
+  ASSERT_NE(fixed, nullptr);
+  ASSERT_EQ(std::string(home), std::string(fixed));
+  ASSERT_EQ(std::string(home).find("/Users/"), std::string::npos) << home;
+  const std::string profile = SystemUtil::GetUserProfileDirectory();
+  ASSERT_EQ(profile.find(home), 0) << profile;
+  ASSERT_TRUE(FileUtil::DirectoryExists(profile).ok() ||
+              FileUtil::CreateDirectory(profile).ok());
+
+  // A sparse config1.db without use_live_conversion (on by default).
+  config::Config start;
+  start.set_use_emoji_conversion(false);
+  start.set_english_direct_input_apps("com.example.Terminal");
+  start.set_candidate_window_custom_corner_radius(12);
+  ASSERT_TRUE(config::WriteRawConfigFile(start));
+  const config::Config before = StoredFile();
+  ASSERT_TRUE(config::ConfigHandler::GetCopiedConfig().use_live_conversion());
+
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+  [NSApp finishLaunching];
+
+  NSScreen *screen = [NSScreen screens][0];
+  const NSRect visible = [screen visibleFrame];
+  NSWindow *window =
+      [[NSWindow alloc] initWithContentRect:NSMakeRect(NSMidX(visible) - 260,
+                                                       NSMidY(visible), 520, 120)
+                                  styleMask:NSWindowStyleMaskTitled
+                                    backing:NSBackingStoreBuffered
+                                      defer:NO];
+  [window setTitle:@"Oshiruko hand check"];
+  [window setLevel:NSStatusWindowLevel];
+  // On every Space, so a capture never shows another window instead.
+  [window setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                NSWindowCollectionBehaviorFullScreenAuxiliary];
+  NSTextView *textView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 520, 120)];
+  [textView setFont:[NSFont systemFontOfSize:20]];
+  [window setContentView:textView];
+  [window orderFrontRegardless];
+  [window makeFirstResponder:textView];
+
+  HandCheckClient *client = [[HandCheckClient alloc] init];
+  client.textView = textView;
+  client.bundleIdentifier = @"com.example.HandCheck";
+
+  MozcImkInputController *controller =
+      [[MozcImkInputController alloc] initWithServer:nil delegate:nil client:client];
+  auto mock = std::make_unique<::testing::NiceMock<client::ClientMock>>();
+  client::ClientMock *server = mock.get();
+  [controller setMozcClient:std::move(mock)];
+  [controller setRenderer:std::make_unique<NullRenderer>()];
+  controller.englishToggleIndicatorForTest = [EnglishToggleIndicator sharedIndicator];
+
+  ON_CALL(*server, GetConfig(_)).WillByDefault([](config::Config *config) {
+    *config = config::ConfigHandler::GetCopiedConfig();
+    return true;
+  });
+  EXPECT_CALL(*server, CompareAndSetConfig(_, _, _)).Times(0);
+  ON_CALL(*server, CompareAndUpdateStoredConfig(_, _, _))
+      .WillByDefault([](const config::Config &expected, const config::Config &fields,
+                        config::Config *committed) {
+        switch (config::ConfigHandler::CompareAndUpdateStoredFields(expected, fields, committed)) {
+          case config::ConfigHandler::UpdateResult::kSuccess:
+            return commands::Output::CONFIG_UPDATE_SUCCESS;
+          case config::ConfigHandler::UpdateResult::kConflict:
+            return commands::Output::CONFIG_UPDATE_CONFLICT;
+          default:
+            return commands::Output::CONFIG_UPDATE_FAILED;
+        }
+      });
+  // The converter's answer to the redraw after turning live conversion off
+  // while a live result is shown: the reading (SessionTest.
+  // TurningLiveConversionOffShowsTheReadingAgain checks the real converter).
+  std::string reading;
+  ON_CALL(*server, SendCommandWithContext(_, _, _))
+      .WillByDefault([&reading](const commands::SessionCommand &command,
+                                const commands::Context &, commands::Output *output) {
+        if (command.type() == commands::SessionCommand::NONE) {
+          *output = Typed(reading, false);
+        }
+        return true;
+      });
+  ON_CALL(*server, SendKeyWithContext(_, _, _)).WillByDefault(Return(true));
+  ON_CALL(*server, IsDirectModeCommand(_)).WillByDefault(Return(false));
+
+  [controller handleConfig];
+  controller.mode = commands::HIRAGANA;
+  Spin(0.5);
+
+  std::ofstream log(OutputDir().empty() ? "/dev/null"
+                                        : OutputDir() + "/kana-stored-config.txt");
+  log << "Profile: " << profile << "\nStored file before ("
+      << before.SerializeAsString().size() << " bytes):\n"
+      << Text(before) << "\n";
+
+  struct Step {
+    const char *name;
+    NSString *language;
+    bool dark;
+    bool expect_on;
+    // Text being typed before the presses ("" for none), and whether it is a
+    // live result; |after| is what the screen should show afterwards.
+    const char *typed;
+    bool live;
+    const char *after;
+  };
+  const Step steps[] = {
+      {"k1-en-light-off", @"en-US", false, false, "", false, ""},
+      {"k2-en-light-on", @"en-US", false, true, "", false, ""},
+      {"k3-ja-dark-off", @"ja-JP", true, false, "", false, ""},
+      {"k4-ja-dark-on", @"ja-JP", true, true, "", false, ""},
+      {"k5-ja-light-typing-off", @"ja-JP", false, false, "漢字", true, "かんじ"},
+      {"k6-en-dark-typing-on", @"en-US", true, true, "かんじ", false, "かんじ"},
+      {"k7-en-dark-typing-off", @"en-US", true, false, "漢字", true, "かんじ"},
+      {"k8-ja-light-typing-on", @"ja-JP", false, true, "かんじ", false, "かんじ"},
+  };
+  NSTimeInterval t = 2000;
+  for (const Step &step : steps) {
+    SCOPED_TRACE(step.name);
+    controller.uiLanguageForTest = step.language;
+    [NSApp setAppearance:[NSAppearance appearanceNamed:step.dark ? NSAppearanceNameDarkAqua
+                                                                 : NSAppearanceNameAqua]];
+    [window setAppearance:[NSApp appearance]];
+    [textView setString:@"日本語を入力中 "];
+    [textView setSelectedRange:NSMakeRange([[textView string] length], 0)];
+    const bool typing = std::string(step.typed).size() > 0;
+    if (typing) {
+      const commands::Output shown = Typed(step.typed, step.live);
+      [controller processOutput:&shown client:client];
+      reading = step.after;
+      Spin(0.2);
+      Capture(window, std::string(step.name) + "-before");
+    }
+    [controller handleEvent:Kana(t) client:client];
+    [controller handleEvent:Kana(t + 0.2) client:client];
+    t += 10;
+    Spin(0.3);
+    EXPECT_EQ(config::ConfigHandler::GetCopiedConfig().use_live_conversion(), step.expect_on);
+    const config::Config stored = StoredFile();
+    const std::vector<std::string> changed = config::ChangedStoredFields(before, stored);
+    EXPECT_EQ(changed, std::vector<std::string>{"use_live_conversion"});
+    EXPECT_EQ(stored.use_live_conversion(), step.expect_on);
+    EXPECT_EQ(controller.mode, commands::HIRAGANA);
+    NSWindow *indicator = [EnglishToggleIndicator sharedIndicator].window;
+    EXPECT_TRUE([indicator isVisible]);
+    EXPECT_FALSE([indicator isKeyWindow]);
+    EXPECT_TRUE([window firstResponder] == textView);
+    const std::string shown = [[[controller composedString:nil] string] UTF8String];
+    EXPECT_EQ(shown, step.after);
+    // Nothing was committed: the document holds only the text set above.
+    EXPECT_TRUE([[[textView string] substringToIndex:8] isEqualToString:@"日本語を入力中 "]);
+    Capture(window, step.name);
+    SaveIndicator(step.name);
+    log << step.name << ": message \"" << [controller.lastEnglishToggleMessageForTest UTF8String]
+        << "\" at " << [NSStringFromRect([indicator frame]) UTF8String] << "; typed before \""
+        << step.typed << "\" shown after \"" << shown << "\"; text view \""
+        << [[textView string] UTF8String] << "\"\n  stored file: "
+        << stored.SerializeAsString().size()
+        << " bytes, fields changed from before: " << Joined(changed) << "\n";
+    Spin(mozc::mac::kEnglishToggleMessageSeconds + 0.2);
+    EXPECT_FALSE([indicator isVisible]);
+    if (typing) {
+      // Leave the composition without committing it.
+      [textView unmarkText];
+      [controller updateComposedString:nullptr];
+    }
+  }
+
+  // Conversion at punctuation keeps live conversion off: nothing is stored.
+  config::Config punctuation = StoredFile();
+  punctuation.set_use_auto_conversion(true);
+  ASSERT_TRUE(config::WriteRawConfigFile(punctuation));
+  const std::string bytes = StoredFile().SerializeAsString();
+  controller.uiLanguageForTest = @"ja-JP";
+  [NSApp setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
+  [window setAppearance:[NSApp appearance]];
+  [textView setString:@"日本語を入力中 "];
+  [controller handleEvent:Kana(t) client:client];
+  [controller handleEvent:Kana(t + 0.2) client:client];
+  Spin(0.3);
+  EXPECT_EQ(StoredFile().SerializeAsString(), bytes);
+  Capture(window, "k9-ja-light-punctuation-on");
+  SaveIndicator("k9-ja-light-punctuation-on");
+  log << "k9-ja-light-punctuation-on: message \""
+      << [controller.lastEnglishToggleMessageForTest UTF8String]
+      << "\"; stored file unchanged: " << (StoredFile().SerializeAsString() == bytes) << "\n";
+  Spin(mozc::mac::kEnglishToggleMessageSeconds + 0.2);
+
+  // Read from the file, as after a restart.
+  config::ConfigHandler::Reload();
+  const config::Config after = StoredFile();
+  log << "\nAt the end, stored file (" << after.SerializeAsString().size() << " bytes):\n"
+      << Text(after) << "\nFields changed from before, field by field: "
+      << Joined(config::ChangedStoredFields(before, after)) << "\n";
   [window orderOut:nil];
   [controller setMozcClient:nullptr];
 }

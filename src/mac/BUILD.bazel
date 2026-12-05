@@ -222,7 +222,7 @@ mozc_objc_library(
     ],
 )
 
-# A check by hand of the 英数 double press: shows the message window and saves
+# A check by hand of the 英数 and かな double presses: shows the message window and saves
 # screenshots. Run it only with a temporary HOME; see the comment at the top of
 # the source.
 mozc_objc_library(
@@ -313,7 +313,9 @@ mozc_objc_test(
         ":english_toggle",
         ":keycode_map",
         ":mozc_imk_input_controller",
+        "//base:config_file_stream",
         "//base:system_util",
+        "//base:util",
         "//base/file:temp_dir",
         "//base/mac:mac_util",
         "//client:client_mock",

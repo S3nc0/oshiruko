@@ -208,6 +208,13 @@ Owner's decision: pressing 英数 twice turns `english_suggestions` on or off. I
   read again as after a restart, the session follows). `//mac:english_toggle_hand_check`
   shows the real window for a check by hand with a temporary HOME.
 
+Pressing かな twice turns live conversion (`use_live_conversion`) on or off with
+the same code: a second `EnglishToggleDoublePress`, armed by a plain かな press
+that leaves Japanese mode selected, the same message window and the same
+one-field write. With text selected (nothing typed) the old double tap still
+reconverts; the old Undo fallback is gone. See
+[the configurations guide](../configurations.md#live-conversion-press-かな-twice-macos).
+
 ## Keys
 
 | Key | While typing a word | List entered (Tab or ↓) | Next-word list (AI) |

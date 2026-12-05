@@ -95,6 +95,11 @@ using SetOfString = std::set<std::string, std::less<>>;
 - (void)dropEnglishNextWords;
 - (void)englishCaretMayHaveMoved;
 - (void)showEnglishToggleMessage:(const Config &)config client:(id)sender;
+- (void)showToggleMessage:(const std::string &)message
+                   config:(const Config &)config
+                   client:(id)sender;
+- (BOOL)hasSelectedText:(id)sender;
+- (bool)isJapaneseUi;
 - (void)delayedInvokeSessionCommandFromTimer:(NSTimer *)timer;
 - (void)dispatchSessionCommand:(const SessionCommand *)command client:(id)sender;
 - (void)resetWritingDirection;
@@ -480,6 +485,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
 - (void)activateServer:(id)sender {
   englishTogglePress_.Cancel();
+  liveConversionTogglePress_.Cancel();
   // A next-word list belongs to the moment it was asked for: never show an
   // old one again. Another field or app: the caret moved.
   [self englishCaretMayHaveMoved];
@@ -514,6 +520,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 
 - (void)deactivateServer:(id)sender {
   englishTogglePress_.Cancel();
+  liveConversionTogglePress_.Cancel();
   // Drops the list and the pending request in the session too, so neither
   // comes back when this app is active again.
   [self englishCaretMayHaveMoved];
@@ -1721,8 +1728,9 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   // see:
   // http://www.google.com/support/forum/p/ime/thread?tid=3aafb74ff71a1a69&hl=ja&fid=3aafb74ff71a1a690004aa3383bc9f5d
   if ([event type] == NSEventTypeFlagsChanged) {
-    // A modifier between two 英数 presses is another key.
+    // A modifier between two 英数 (or かな) presses is another key.
     englishTogglePress_.Cancel();
+    liveConversionTogglePress_.Cancel();
   }
   if ([event type] == NSEventTypeKeyDown) {
     NSTimeInterval currentTime = [[NSDate date] timeIntervalSince1970];
@@ -1733,16 +1741,24 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     lastKeyCode_ = [event keyCode];
 
     // A plain 英数 press may be one of the two that turn English suggestions
-    // on or off: no modifier, not a key held down, not in a password field.
-    const bool englishTogglePress =
-        [event keyCode] == kVK_JIS_Eisu && ![event isARepeat] &&
+    // on or off, and a plain かな press one of the two that turn live
+    // conversion on or off: no modifier, not a key held down, not in a
+    // password field.
+    const bool plainPress =
+        ([event keyCode] == kVK_JIS_Eisu || [event keyCode] == kVK_JIS_Kana) &&
+        ![event isARepeat] &&
         ([event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl |
                                   NSEventModifierFlagOption | NSEventModifierFlagCommand)) == 0 &&
         ![self isSecureEventInputEnabledForContext];
+    const bool englishTogglePress = plainPress && [event keyCode] == kVK_JIS_Eisu;
+    const bool liveConversionTogglePress = plainPress && [event keyCode] == kVK_JIS_Kana;
     const double pressTime = mozc::mac::EnglishTogglePressTime(
         [event timestamp], [[NSProcessInfo processInfo] systemUptime]);
     const bool englishToggle = englishTogglePress && englishTogglePress_.IsSecondPress(pressTime);
+    const bool liveConversionToggle =
+        liveConversionTogglePress && liveConversionTogglePress_.IsSecondPress(pressTime);
     englishTogglePress_.Cancel();
+    liveConversionTogglePress_.Cancel();
 
     // these calling of switchMode: can be duplicated if the
     // application sends the setValue:forTag:client: and handleEvent:
@@ -1752,10 +1768,22 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     if ([event keyCode] == kVK_JIS_Kana) {
       [self switchMode:mozc::commands::HIRAGANA client:sender];
       [self switchDisplayMode];
-      if (isDoubleTap) {
+      if (isDoubleTap && [composedString_ length] == 0 && [self hasSelectedText:sender]) {
+        // Selected text: かな twice reconverts it, as before. The setting does
+        // not change.
         SessionCommand command;
         command.set_type(SessionCommand::CONVERT_REVERSE);
         [self invokeReconvert:&command client:sender];
+      } else if (liveConversionToggle) {
+        // Nothing selected, text being typed or not: the second press turns
+        // live conversion on or off. (It no longer undoes the last commit;
+        // Undo is Ctrl+Backspace.) It does not start a new pair, so a third
+        // quick press is a first press.
+        [self toggleLiveConversion:sender];
+      } else if (liveConversionTogglePress && mode_ != mozc::commands::DIRECT &&
+                 mode_ != mozc::commands::ENGLISH) {
+        // Only a press that ends in Japanese mode starts a double press.
+        liveConversionTogglePress_.Arm(pressTime);
       }
     } else if (englishToggle) {
       // The first press already selected "A".
@@ -1909,16 +1937,87 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   [self showEnglishToggleMessage:committed client:sender];
 }
 
-// The message near the cursor, drawn in the look of the candidate window.
-- (void)showEnglishToggleMessage:(const Config &)config client:(id)sender {
+// Pressing かな twice: live conversion on or off, for every app and kept after
+// a restart. Only use_live_conversion is set in the stored settings, as the
+// 英数 toggle does. Conversion at punctuation keeps live conversion off: then
+// nothing is stored and the message says why.
+- (void)toggleLiveConversion:(id)sender {
+  Config current;
+  Config committed;
+  bool stored = false;
+  for (int attempt = 0; attempt < 2 && !stored; ++attempt) {
+    if (!mozcClient_->GetConfig(&current)) {
+      break;
+    }
+    if (current.use_auto_conversion()) {
+      [self showToggleMessage:mozc::mac::LiveConversionBlockedMessage([self isJapaneseUi])
+                       config:current
+                       client:sender];
+      return;
+    }
+    Config field;
+    field.set_use_live_conversion(!current.use_live_conversion());
+    const Output::ConfigUpdateResult result =
+        mozcClient_->CompareAndUpdateStoredConfig(current, field, &committed);
+    stored = result == Output::CONFIG_UPDATE_SUCCESS;
+    if (result != Output::CONFIG_UPDATE_CONFLICT) {
+      break;
+    }
+  }
+  if (!stored) {
+    LOG(ERROR) << "Cannot store the live conversion setting";
+    return;
+  }
+
+  [self applyConfig:committed];
+  // The converter turned a live result shown now back into its reading (the
+  // text is not committed or lost); ask it for the composition again so the
+  // screen shows what Enter would commit. Turned on, text being typed stays as
+  // it is and the next key converts it.
+  if (!committed.use_live_conversion() && [composedString_ length] > 0) {
+    SessionCommand refresh;
+    refresh.set_type(SessionCommand::NONE);
+    Output output;
+    if (mozcClient_->SendCommand(refresh, &output)) {
+      [self processOutput:&output client:sender];
+    }
+  }
+  [self showToggleMessage:mozc::mac::LiveConversionToggleMessage(committed.use_live_conversion(),
+                                                                 [self isJapaneseUi])
+                   config:committed
+                   client:sender];
+}
+
+// True if the user selected text in the app (かな twice then reconverts it).
+- (BOOL)hasSelectedText:(id)sender {
+  if (!CanSelectedRange(clientBundle_)) {
+    return NO;
+  }
+  const NSRange selectedRange = [sender selectedRange];
+  return selectedRange.location != NSNotFound && selectedRange.length != NSNotFound &&
+         selectedRange.length > 0;
+}
+
+// The first preferred macOS language, as the messages follow it.
+- (bool)isJapaneseUi {
   NSString *language = uiLanguageForTest_;
   if (language == nil) {
     language = [[NSLocale preferredLanguages] firstObject];
   }
-  const bool japanese =
-      language != nil && mozc::mac::IsJapaneseUiLanguage([language UTF8String]);
-  const std::string message =
-      mozc::mac::EnglishToggleMessage(config.english_suggestions(), japanese);
+  return language != nil && mozc::mac::IsJapaneseUiLanguage([language UTF8String]);
+}
+
+- (void)showEnglishToggleMessage:(const Config &)config client:(id)sender {
+  [self showToggleMessage:mozc::mac::EnglishToggleMessage(config.english_suggestions(),
+                                                          [self isJapaneseUi])
+                   config:config
+                   client:sender];
+}
+
+// The message near the cursor, drawn in the look of the candidate window.
+- (void)showToggleMessage:(const std::string &)message
+                   config:(const Config &)config
+                   client:(id)sender {
   lastEnglishToggleMessage_ = [NSString stringWithUTF8String:message.c_str()];
 
   EnglishToggleIndicator *indicator = englishToggleIndicatorForTest_;
@@ -1930,7 +2029,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   }
   NSRect cursorRect = NSZeroRect;
   @try {
-    // With nothing typed, index 0 is the cursor.
+    // With nothing typed, index 0 is the cursor; with text being typed, the
+    // start of that text (where the candidate window is placed too).
     [sender attributesForCharacterIndex:0 lineHeightRectangle:&cursorRect];
   } @catch (NSException *exception) {
     cursorRect = NSZeroRect;

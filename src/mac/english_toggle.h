@@ -10,19 +10,22 @@
 namespace mozc {
 namespace mac {
 
-// Pressing 英数 twice within this time turns English suggestions on or off.
+// Pressing 英数 twice within this time turns English suggestions on or off,
+// and pressing かな twice turns live conversion on or off.
 // A relaxed double press of one key is about 150-300 ms apart. 0.4 s is a
 // little shorter than the 0.5 s Mozc uses for its other double taps, so that
 // two separate presses ("A", then once more to be sure) are less likely to
 // change a setting that is kept after a restart.
 inline constexpr double kEnglishToggleDoublePressSeconds = 0.4;
 
-// How long the "Suggestions on/off" message stays near the cursor.
+// How long the "Suggestions on/off" or "Live conversion: On/Off" message stays
+// near the cursor.
 inline constexpr double kEnglishToggleMessageSeconds = 1.0;
 
-// Tracks the first of two 英数 presses. The controller arms it after a plain
-// press (no modifiers, not a key repeat) that left "A" selected, and cancels it
-// on every other key, modifier change, key repeat or password input.
+// Tracks the first of two 英数 (or two かな) presses. The controller arms it
+// after a plain press (no modifiers, not a key repeat) that left "A" (for かな:
+// Japanese mode) selected, and cancels it on every other key, modifier change,
+// key repeat or password input.
 class EnglishToggleDoublePress {
  public:
   // True if a press at |timestamp| (seconds, as NSEvent's timestamp) is the
@@ -68,6 +71,14 @@ int PickScreenForCursor(const ScreenRect& cursor,
 
 // The message shown after the toggle, in the UI language.
 std::string EnglishToggleMessage(bool suggestions_on, bool japanese);
+
+// The message after かな twice turned live conversion on or off.
+std::string LiveConversionToggleMessage(bool live_conversion_on, bool japanese);
+
+// The message after かな twice while conversion at punctuation
+// (use_auto_conversion) is on: it keeps live conversion off, so nothing is
+// changed.
+std::string LiveConversionBlockedMessage(bool japanese);
 
 // True if the first preferred UI language is Japanese ("ja", "ja-JP").
 bool IsJapaneseUiLanguage(const std::string& language);

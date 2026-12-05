@@ -2644,6 +2644,76 @@ TEST_F(ConfigDialogEnglishTest, Snapshots) {
   SetDarkChrome(false);
 }
 
+// かな pressed twice (macOS) stores only use_live_conversion with the real
+// config code; the converter then hands the dialog its config, and the
+// ライブ変換 switch shows the new value. With OSHIRUKO_SNAPSHOT_DIR set, the
+// tab is drawn to PNG files (light and dark, English and Japanese).
+TEST_F(ConfigDialogAppearanceTest, LiveConversionAfterKanaTwice) {
+  // A sparse stored profile without the field (live conversion on by default).
+  Config sparse;
+  sparse.set_use_emoji_conversion(false);
+  sparse.set_candidate_window_custom_corner_radius(12);
+  ASSERT_TRUE(ConfigFileStream::AtomicUpdate(
+      config::ConfigHandler::GetConfigFileNameForTesting(),
+      sparse.SerializeAsString()));
+  config::ConfigHandler::Reload();
+  ASSERT_TRUE(config::ConfigHandler::GetSharedConfig()->use_live_conversion());
+
+  const char* dir = getenv("OSHIRUKO_SNAPSHOT_DIR");
+  const bool snapshots = dir != nullptr && *dir != '\0';
+  if (snapshots) {
+    QDir().mkpath(QString::fromUtf8(dir));
+  }
+  for (const bool on : {false, true}) {
+    // What the input method sends after the second press.
+    Config field;
+    field.set_use_live_conversion(on);
+    Config committed;
+    ASSERT_EQ(config::ConfigHandler::CompareAndUpdateStoredFields(
+                  *config::ConfigHandler::GetSharedConfig(), field, &committed),
+              config::ConfigHandler::UpdateResult::kSuccess);
+    EXPECT_EQ(committed.use_live_conversion(), on);
+    // Only the one field was added to the stored file.
+    std::unique_ptr<std::istream> is(ConfigFileStream::OpenReadBinary(
+        config::ConfigHandler::GetConfigFileNameForTesting()));
+    ASSERT_NE(is, nullptr);
+    Config stored;
+    ASSERT_TRUE(stored.ParseFromIstream(is.get()));
+    Config expected = sparse;
+    expected.set_use_live_conversion(on);
+    EXPECT_EQ(stored.SerializeAsString(), expected.SerializeAsString());
+
+    for (const char* language : {"en", "ja"}) {
+      for (const bool dark : {false, true}) {
+        if (!snapshots && (dark || std::string(language) == "ja")) {
+          continue;
+        }
+        SetDarkChrome(dark);
+        Open(*config::ConfigHandler::GetSharedConfig(), language);
+        EXPECT_EQ(Check("liveConversionCheckBox")->isChecked(), on);
+        if (snapshots) {
+          auto* tabs = Find<QTabWidget>("configDialogTabWidget");
+          tabs->setCurrentIndex(tabs->indexOf(Find<QWidget>("inputsupport_tab")));
+          dialog_->resize(760, 940);
+          dialog_->show();
+          auto* check = Check("liveConversionCheckBox");
+          auto* area = Find<QScrollArea>("inputSupportScrollArea");
+          area->ensureWidgetVisible(check);
+          QCoreApplication::processEvents();
+          const QString file = QStringLiteral("%1/settings-%2-%3-live-%4.png")
+                                   .arg(QString::fromUtf8(dir))
+                                   .arg(language)
+                                   .arg(dark ? "dark" : "light")
+                                   .arg(on ? "on" : "off");
+          EXPECT_TRUE(dialog_->grab().save(file)) << file.toStdString();
+          dialog_->hide();
+        }
+      }
+    }
+  }
+  SetDarkChrome(false);
+}
+
 // BUG-15: EditUserDictionary() must report an error when LaunchTool fails.
 TEST_F(ConfigDialogAppearanceTest, EditUserDictionaryReportsLaunchFailure) {
   Open(Config());
