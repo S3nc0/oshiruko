@@ -1,75 +1,148 @@
-<div align="center">
+**English** | [日本語](README.ja.md)
 
-<img src="assets/logo/oshiruko-logo-192.png" width="192" height="192" alt="Oshiruko logo: a pixel-art bowl of red bean soup with toasted mochi">
+<p align="center">
+  <img src="docs/images/readme/banner.svg" alt="Banner: a green bowl of oshiruko, red bean soup with two toasted mochi, steaming beside the name Oshiruko (お汁粉) and four keyboard keys: あ, A, 英数 and かな" width="100%">
+</p>
 
-# Oshiruko
+<p align="center">
+  <img src="assets/logo/oshiruko-logo-192.png" alt="Oshiruko pixel-art logo" width="64"><br>
+  <b>A warm, private Japanese + English input method for macOS: big dictionaries for the words, a small on-device AI for the context, in a Material 3 green window.</b>
+</p>
 
-### お汁粉 · A warm, private Japanese + English input method for macOS
+<p align="center">
+  <a href="#licence"><img src="docs/images/readme/badges/licence.svg" alt="Licence: not chosen yet"></a>
+  <a href="#quick-start"><img src="docs/images/readme/badges/macos.svg" alt="macOS 12 or later, Apple Silicon"></a>
+  <a href="docs/build_oshiruko_macos.md"><img src="docs/images/readme/badges/bazel.svg" alt="Build: Bazel"></a>
+  <a href="docs/build_oshiruko_macos.md"><img src="docs/images/readme/badges/qt.svg" alt="Settings: Qt 6.9"></a>
+  <a href="#privacy"><img src="docs/images/readme/badges/offline.svg" alt="AI: on-device, offline"></a>
+</p>
 
-Dictionary power from **Mozc + UT**, context from a **local Zenz model**, in a **Material 3** green window.<br>
-Everything runs on your Mac. Nothing you type leaves it.
+> [!NOTE]
+> **Everything runs on your Mac. Nothing you type leaves it.** Conversion, both AI models and the opt-in typing log stay on this machine, and Oshiruko makes no network calls while you type.
 
-**English** · [日本語](README.ja.md)
+Oshiruko is a fork of [Mozkey](https://github.com/koyasi777/mozkey) (Mozc with the Zenz model on macOS), still in development: Japanese mode (あ) and English mode (A) both work; fine-tuning Zenz on your own writing is planned. The name: *oshiruko* is sweet red bean soup with mochi, a cousin of *zenzai* (ぜんざい). Zenzai is the AI conversion system inside, so Oshiruko is the bowl it's served in.
 
-![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-1a1c19?style=flat-square&logo=apple&logoColor=white)
-![Status](https://img.shields.io/badge/status-in%20development-78dc77?style=flat-square)
-![AI](https://img.shields.io/badge/AI-on--device-006e1c?style=flat-square)
-![UI](https://img.shields.io/badge/UI-Material%203-bcebf0?style=flat-square)
+## A look inside
 
-</div>
+Screenshots of a local build at the default Medium size, with made-up text. The window follows macOS light and dark.
 
----
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/readme/candidates-light.en.webp" alt="Conversion window in light mode: きしゃ converted, 貴社 first and focused with the AI label, then 記者, 汽車 and more, with the page count and Space Next, Enter Commit in the footer" width="200"></td>
+    <td align="center"><img src="docs/images/readme/candidates-dark.en.webp" alt="The same conversion window in dark mode" width="200"></td>
+    <td align="center"><img src="docs/images/readme/usage-light.en.webp" alt="Conversion window with the usage panel beside it: meanings and examples for 貴社, 記者 and 汽車, and the note Chosen by AI from the context" width="340"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Japanese, light</b></td>
+    <td align="center"><b>Japanese, dark</b></td>
+    <td align="center"><b>Usage panel</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/readme/english-list-light.en.webp" alt="English mode for the typed word wond: wonderful, wonder, wondering, wonders and wondered, then the fixes word, wood and wind; wonderful is focused" width="200"></td>
+    <td align="center"><img src="docs/images/readme/smart-date-dark.en.webp" alt="English mode for date: the word, then December 5, 2026 and four more date forms, then dates, dated and dateline" width="200"></td>
+    <td align="center"><img src="docs/images/readme/next-word-dark.en.webp" alt="Next-word ideas in dark mode: your, the and all, each with the AI label" width="200"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>English suggestions</b></td>
+    <td align="center"><b>Smart rows: the date</b></td>
+    <td align="center"><b>Next-word ideas</b></td>
+  </tr>
+</table>
 
-## Why Oshiruko
+<p align="center"><img src="docs/images/readme/settings-light.en.webp" alt="Settings, Appearance tab: live preview of the candidate window, theme, size, base color, corner radius, opacity and two switches" width="440"><br><sub><b>Settings: Appearance</b></sub></p>
 
-Google Japanese Input converts well but its UI can't be changed. Apple's IME looks good but knows few rare words. Oshiruko takes the best of both and makes it yours. Points marked *planned* are not in the code yet.
+<p align="center"><img src="docs/images/readme/sizes-light.en.webp" alt="The conversion window in its three sizes side by side: Small, Medium and Large" width="640"><br><sub>Three sizes on the Appearance page: Small, Medium (the default) and Large.</sub></p>
 
-- **Knows more words**: Mozc plus the UT dictionaries (SudachiDict, names, places) and net slang. Wikipedia and NEologd words are an optional build step ([details](docs/dictionaries.md)).
-- **Understands context**: a small AI model picks 貴社 in a job email and 汽車 in a train story.
-- **Learns your writing** *(planned)*: fine-tuned on your own reports and stories, kept only if it scores better.
-- **Looks the way you want**: a Material 3 candidate window in light, dark or your own colours, with three sizes, five base colours, corner radius, opacity and a live preview on the Appearance page of the settings ([details](docs/oshiruko_appearance.md)).
-- **Types English too**: completion and spelling fixes in the same window, and next-word ideas from a small AI model after each word.
+<details>
+<summary>More: the calculator, dark settings, the English tab and the dictionary tool</summary>
 
-> The name: *oshiruko* is sweet red bean soup with mochi, a cousin of *zenzai* (ぜんざい). Zenzai is the name of the AI conversion system inside, so Oshiruko is the bowl it's served in.
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/readme/calculator-light.en.webp" alt="The calculator list: 36, offered after typing 12*3=" width="200"><br><b>Calculator: 12*3=</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/readme/settings-dark.en.webp" alt="Settings, Appearance tab, in dark mode" width="440"><br><b>Settings in dark mode</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/readme/settings-english-light.en.webp" alt="Settings, English tab: English suggestions on, the apps that keep direct input, and Learn my words off" width="440"><br><b>Settings: English</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/readme/dictionary-tool-light.en.webp" alt="Dictionary tool with a made-up user dictionary, My words: おしるこ お汁粉, もちもち モチモチ, こしあん こし餡, しらたま 白玉, あずきいろ 小豆色" width="520"><br><b>Dictionary tool</b></td>
+  </tr>
+</table>
 
-## Features
+</details>
 
-| | Japanese mode (あ), working | English mode (A), working |
-| --- | --- | --- |
-| **Engine** | Mozc + UT dictionaries + your user dictionary | SymSpell word list (82,834 words) + your own words |
-| **AI** | Zenz v3.2-small picks by context (your fine-tune: planned) | SmolLM2-135M suggests up to 3 next words after a space or punctuation, without slowing typing |
-| **You choose** | Number keys, arrows, Tab, Enter | Space types exactly what you wrote; nothing is auto-replaced |
-| **Speed** | The normal result shows first, the AI correction follows | Completions under 10 ms |
+## What you can do
 
-**English mode** replaces direct input in "A". Letters are underlined until you commit the word; Tab or ↓ enters the list. Terminals, VS Code and Xcode keep direct input by default, and the setting `english_suggestions` turns English mode off everywhere; pressing 英数 twice turns it on or off without opening the settings and shows "Suggestions on" or "Suggestions off" for a moment. It can also put the words you use often first (`english_learn_words`, off by default). All three settings, including the list of apps that keep direct input, are on the English tab of the settings ([details](docs/english_settings.md)). The word list is an optional build step ([details](docs/build_oshiruko_macos.md)).
+<table>
+  <tr>
+    <td valign="top" width="33%"><img src="docs/images/readme/icons/zenz.svg" alt="" width="32"> <b>Japanese with on-device AI</b><br>Mozc finds the words; the Zenz model picks by context: 貴社 in a cover letter, 汽車 in a train story.</td>
+    <td valign="top" width="33%"><img src="docs/images/readme/icons/english.svg" alt="" width="32"> <b>English mode</b><br>Completions and typo fixes as you type, next-word ideas after a space. Nothing is replaced unless you choose it.</td>
+    <td valign="top" width="33%"><img src="docs/images/readme/icons/calendar.svg" alt="" width="32"> <b>Smart rows</b><br>"date", "time", "arrow" or <code>12*3=</code> offer today's date, the time, → or 36.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/readme/icons/toggle.svg" alt="" width="32"> <b>Press twice to toggle</b><br>英数 twice: English suggestions on or off. かな twice: live conversion off or on.</td>
+    <td valign="top"><img src="docs/images/readme/icons/book.svg" alt="" width="32"> <b>Your own words</b><br>User dictionaries and the dictionary tool, for your names and terms or a whole imported list.</td>
+    <td valign="top"><img src="docs/images/readme/icons/appearance.svg" alt="" width="32"> <b>Material 3 look</b><br>Light, dark or auto; three sizes, five base colours, corner radius and opacity, with a live preview.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/readme/icons/usage.svg" alt="" width="32"> <b>Usage panel and AI label</b><br>Meanings and examples beside the list. The AI label marks the word the model chose.</td>
+    <td valign="top"><img src="docs/images/readme/icons/privacy.svg" alt="" width="32"> <b>Private by design</b><br>No network while typing. Learning your English words and the typing log are opt-in; that word list is encrypted.</td>
+    <td valign="top"><img src="docs/images/readme/icons/layers.svg" alt="" width="32"> <b>Big built-in dictionaries</b><br>UT dictionaries (SudachiDict, names, places) and net words from nico/pixiv; Wikipedia and NEologd optional.</td>
+  </tr>
+</table>
 
-**Smart rows** come first in the English list, after the word as you typed it: "date" or "today" adds today's date in five forms ("December 4, 2026", "4 December 2026", "2026-12-04", "12/4/2026", "2026/12/04"), "tomorrow" and "yesterday" the same for that day, "time" or "now" the time ("4:45 PM", "16:45"), "day", "month" and "year" today's weekday, month and year, and words such as "arrow", "degree", "euro" or "check" their symbols (→ ° € ✓). Only the whole word counts, in any case. An arithmetic expression ending in "=", such as `12*3=`, offers its result after the "=" in a small list of its own. Choose them like completions: Space still adds exactly what you typed. They are not AI and carry no label, and they are never learned ([details](docs/design/english-mode.md#smart-rows)).
+Every feature in detail, with the design behind it: **[docs/features.md](docs/features.md)**.
 
-**Next-word ideas** appear after a space or punctuation, marked with the AI label. They never delay a key: the model answers in the background, and an answer for text that has changed since is dropped. Tab or ↓ enters the list, then Enter, a number or a click adds the word; any other key works exactly as if no list were shown. Only words that are a single model token can be suggested. The model is built by an optional script ([details](src/mac/installer/zenz_runtime/README.md#english-next-word-model)).
+## Quick start
 
-**Live conversion** (ライブ変換) shows the conversion while you type. Pressing かな twice turns it off or on without opening the settings and shows "Live conversion: Off" or "On" for a moment; text you are typing is kept. With text selected, かな twice still reconverts it; it no longer undoes the last commit (use Ctrl+Backspace) ([details](docs/configurations.md#live-conversion-press-かな-twice-macos)).
+### Install a package
 
-**Also working:** a usage panel, a conversion status indicator, adjustable corner radius and opacity for the candidate window, and an opt-in [typing log](docs/typing_logger.md) for training.
+You need macOS 12 or later on an Apple Silicon Mac (built and tested on macOS 26). The package is about 280 MB with both AI models. No package is published yet, so build one first ([below](#build-from-source)).
 
-**The "AI" label** marks English next-word suggestions and, in Japanese, the candidate Zenz picked. Zenz shows its pick in the text you are typing; when you press Space to see the candidates, the row with the same text carries the label, also after Space went back to the normal conversion. With several segments, the pick is split once along the normal conversion Zenz was given; only the part under the selected segment is marked, and nothing is marked when that part cannot be told exactly (for example after you change a segment's length). Moving through the rows does not move the label. A pick that is not among the candidates gets no row, and the candidates and their order never change. The pick is kept in memory only until you commit, cancel, change the reading, run Zenz again or leave the field, and not at all in incognito. The Appearance switch "Label candidates chosen by AI" hides the label.
+1. **Open** the `.pkg` in Finder. It is unsigned, so macOS blocks it the first time.
+2. **Allow it** in System Settings > Privacy & Security (Open Anyway), then run the installer.
+3. **Log out and back in.**
+4. **Add the input sources**: **Hiragana (Oshiruko)** and **Alphanumeric (Oshiruko)** in System Settings > Keyboard > Input Sources.
 
-## How it works
+> [!IMPORTANT]
+> **Oshiruko replaces Mozc and Mozkey.** It uses the same bundle ID, install path and profile folder, so it cannot be installed beside them. Settings, history and user dictionaries in `~/Library/Application Support/Mozc` carry over.
 
-The full design. Today the あ path, the whole A path including the SmolLM2 next-word suggestions, and the typing log work; only the Colab training runs are still planned.
+### Build from source
 
-```mermaid
-flowchart LR
-    K[Your keystrokes] --> M{Mode}
-    M -->|あ| J[Mozc engine<br/>UT + user dictionaries]
-    J --> Z[Zenz model<br/>picks by context]
-    M -->|A| E[SymSpell<br/>completion + spelling]
-    E --> S[SmolLM2<br/>next word, async]
-    Z --> W[Candidate window<br/>Material 3 green]
-    S --> W
-    W --> T[Committed text]
-    T -. opt-in, local .-> L[(Typing log)]
-    L -. Colab fine-tune .-> Z
+You need Xcode 16 or later (the Command Line Tools alone are not enough), Bazelisk, CMake, Python 3.12 or later and about 15 GB of free disk space.
+
+```sh
+git clone https://github.com/S3nc0/oshiruko.git
+cd oshiruko
 ```
+
+Then follow **[docs/build_oshiruko_macos.md](docs/build_oshiruko_macos.md)**: it prepares the dictionary, Qt, the Zenz runtime and the English model, builds `src/bazel-bin/mac/Mozc.pkg` and covers install and uninstall.
+
+## Keys
+
+The same keys in both modes; what they do depends on the mode.
+
+| Key | English (A) | 日本語 (あ) |
+| --- | --- | --- |
+| 英数 twice | Turns English suggestions on or off | Selects A, then turns English suggestions on or off. While you are typing Japanese it only switches to half-width and commits; the setting does not change |
+| かな twice | Selects あ, then turns live conversion off or on | Turns live conversion off or on; with text selected, reconverts it |
+| Tab / ↓ | Enters the list at its top row (the word as typed) | Opens the predictions (↓ while suggestions show) |
+| 1–9 | Chooses a row, once Tab or ↓ has entered the list | Chooses a candidate in the list |
+| Space | Commits exactly what you typed, plus a space | Converts; again for the next candidate |
+| Enter | Commits the highlighted row; with none, commits the word and passes Enter on | Commits |
+| Ctrl+Backspace | Commits a word you are typing first, then goes to the app as usual | Takes back the last commit (Undo) |
+
+Details: [English mode keys](docs/design/english-mode.md#keys), [英数 twice](docs/english_settings.md#shortcut-press-英数-twice), [かな twice](docs/configurations.md#live-conversion-press-かな-twice-macos).
+
+## Privacy
+
+- Conversion and AI run on your Mac. No network calls while typing.
+- English typing is not logged. In "A", every key goes to the converter process on your Mac and is kept in memory only, except in password fields, during Secure Event Input, in the listed apps and with the setting off. For next-word ideas the model on your Mac reads at most 128 characters before the cursor, after the same filter Zenz uses (URLs, emails, paths and long numbers mean no request), in memory only; nothing is read in incognito or private input. Learning your English words is off until you turn it on. It keeps single words and their counts in an encrypted file on your Mac, and nothing from incognito mode or password fields. Clearing the history deletes it ([details](docs/design/english-mode.md#passwords-incognito-recording)).
+- The typing log is off until you turn it on and stays on your Mac. It skips incognito mode, password fields, emails, long numbers and ASCII-only text; [the guide](docs/typing_logger.md) lists the exact rules and limits.
+- Only cleaned training pairs (`train.jsonl` and `check.jsonl`) go to Colab, never raw logs or your writing folder; delete them from Drive after downloading the `.gguf`.
+- Generated dictionaries, models, logs and your corpus are never pushed to GitHub.
 
 ## Models
 
@@ -92,25 +165,25 @@ Training runs on Google Colab with [tools/ai/colab/finetune_zenz.ipynb](tools/ai
 - [ ] **C** · AI next-word, settings page, Colab fine-tunes
 - [ ] **D** · Model comparison, reviews, first release on your Mac
 
-## Getting started
+## Tech stack
 
-**You need:** an Apple Silicon Mac (built for an M5 MacBook Air), Xcode 16+, Bazelisk, CMake, Python 3.12+ and about 15 GB of free disk space.
-
-1. Clone this repository.
-2. Build the package by following [docs/build_oshiruko_macos.md](docs/build_oshiruko_macos.md). It also covers the dictionary and the Zenz model.
-3. Install `Mozc.pkg`, then log out and back in.
-4. Add **Hiragana (Oshiruko)** and **Alphanumeric (Oshiruko)** in System Settings > Keyboard > Input Sources.
-
-> **Oshiruko replaces Mozc and Mozkey.** It uses the same bundle ID, install path and profile folder, so it cannot be installed beside them. Settings, history and user dictionaries in `~/Library/Application Support/Mozc` carry over.
-
-This README (in both languages), the [changelog](CHANGELOG.md) and the docs are updated as work is merged.
+| Part | What we use |
+| --- | --- |
+| Engine | Mozc (C++), with Mozkey's Zenz integration |
+| macOS side | Objective-C++, Input Method Kit, AppKit for the candidate window and usage panel |
+| Settings and dictionary tool | Qt 6.9 |
+| On-device AI | llama.cpp runtime bundled in the app, Zenz v3.2-small (GGUF Q5_K_M), SmolLM2-135M (GGUF Q8_0) |
+| English mode | Own SymSpell-style completion and spelling code, smart rows, Mozc's calculator |
+| Build and tests | Bazel (through Bazelisk), CMake for Qt, Python tools, GoogleTest |
+| Data and training | merge-ut-dictionaries, Python scripts, a Google Colab notebook |
 
 ## Project layout
 
 ```text
 oshiruko/
 ├── assets/logo/    pixel-art logo (48, 192, 384 px) and the scripts that draw it and the app icons
-├── docs/           build guide, plus the docs that came with Mozc and Mozkey
+├── docs/           build guide, feature details, plus the docs that came with Mozc and Mozkey
+│   ├── images/     README banner, badges, icons and screenshots
 │   └── upstream/   Mozkey's own README
 ├── src/            the input method (Mozc + Mozkey code, Bazel workspace)
 │   ├── english/    English mode: completion, spelling and key handling
@@ -123,15 +196,11 @@ oshiruko/
 
 Inside `src/`, files, bundle IDs and install paths keep their Mozc names, so that upstream updates stay easy to merge.
 
-## Privacy
+**For maintainers:** [Changelog](CHANGELOG.md) · [Features in detail](docs/features.md) · [Build guide](docs/build_oshiruko_macos.md) · [Tests](docs/test_oshiruko_macos.md) · [Appearance](docs/oshiruko_appearance.md) · [English settings](docs/english_settings.md) · [Dictionaries](docs/dictionaries.md) · [Typing log](docs/typing_logger.md) · [Colab fine-tuning](docs/fine_tune_colab.md)
 
-- Conversion and AI run on your Mac. No network calls while typing.
-- English typing is not logged. In "A", every key goes to the converter process on your Mac and is kept in memory only, except in password fields, during Secure Event Input, in the listed apps and with the setting off. For next-word ideas the model on your Mac reads at most 128 characters before the cursor, after the same filter Zenz uses (URLs, emails, paths and long numbers mean no request), in memory only; nothing is read in incognito or private input. Learning your English words is off until you turn it on. It keeps single words and their counts in an encrypted file on your Mac, and nothing from incognito mode or password fields. Clearing the history deletes it.
-- The typing log is off until you turn it on and stays on your Mac. It skips incognito mode, password fields, emails, long numbers and ASCII-only text; [the guide](docs/typing_logger.md) lists the exact rules and limits.
-- Only cleaned training pairs (`train.jsonl` and `check.jsonl`) go to Colab, never raw logs or your writing folder; delete them from Drive after downloading the `.gguf`.
-- Generated dictionaries, models, logs and your corpus are never pushed to GitHub.
+This README (in both languages), the changelog and the docs are updated as work is merged.
 
-## Credits and licences
+## Credits
 
 Oshiruko stands on these projects; the ones marked *planned* are not used in the code yet. Built IMEs, dictionaries and models are for personal use only.
 
@@ -146,6 +215,10 @@ Oshiruko stands on these projects; the ones marked *planned* are not used in the
 | [Codixel](https://github.com/mankidev/codixel) | Pixel-art logo | MIT |
 | [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Generated the M3 colour schemes | Apache 2.0 |
 
-The fork keeps upstream's [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A licence for Oshiruko's own additions has not been chosen yet.
+Every bundled dictionary and its terms: [docs/dictionaries.md](docs/dictionaries.md). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-<div align="center"><sub>お汁粉はあたたかいうちにどうぞ</sub></div>
+## Licence
+
+A licence for Oshiruko's own additions has not been chosen yet. The fork keeps upstream's [LICENSE](LICENSE) (Mozc's BSD-3-Clause text plus dictionary terms), which applies to the upstream code, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+<p align="center"><sub>お汁粉はあたたかいうちにどうぞ</sub></p>
