@@ -6,7 +6,8 @@
 // It drives the real controller with key events made in this process (no
 // event reaches the system or any other input method), stores the setting
 // with the real config code in a temporary profile, shows the real message
-// window next to the cursor of a text view, and saves screenshots:
+// window next to the cursor of a text view, and saves screenshots made of its
+// own windows only (see Capture):
 //
 //   HOME=$(mktemp -d) CFFIXED_USER_HOME=$HOME \
 //   OSHIRUKO_HAND_CHECK_DIR=/path/to/screenshots \
@@ -15,6 +16,7 @@
 #import <Carbon/Carbon.h>
 #import <Cocoa/Cocoa.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -24,7 +26,6 @@
 #import "mac/english_toggle_indicator.h"
 #import "mac/mozc_imk_input_controller.h"
 
-#include "base/file_util.h"
 #include "base/protobuf/text_format.h"
 #include "base/system_util.h"
 #include "client/client_mock.h"
@@ -103,32 +104,115 @@ void Spin(double seconds) {
   [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
 }
 
+// One of our own windows by itself, by its window number: only that window's
+// pixels (no shadow; the rounded corners stay transparent), never what lies
+// behind or above it on the screen. nil when it could not be captured.
+NSBitmapImageRep *CaptureOwnWindow(NSWindow *window) {
+  NSString *number = [NSString stringWithFormat:@"%ld", static_cast<long>([window windowNumber])];
+  NSString *file = [NSTemporaryDirectory()
+      stringByAppendingPathComponent:[NSString stringWithFormat:@"hand-check-window-%@.png",
+                                                                number]];
+  [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+  NSTask *task = [NSTask launchedTaskWithLaunchPath:@"/usr/sbin/screencapture"
+                                          arguments:@[ @"-x", @"-o", @"-l", number, file ]];
+  [task waitUntilExit];
+  NSData *data = [NSData dataWithContentsOfFile:file];
+  [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+  if ([task terminationStatus] != 0 || data == nil) {
+    return nil;
+  }
+  return [NSBitmapImageRep imageRepWithData:data];
+}
+
+// The backdrop the windows are drawn on: a plain grey of our own.
+NSColor *Backdrop() { return [NSColor colorWithSRGBRed:0.5 green:0.5 blue:0.5 alpha:1]; }
+
 // The window with the text view and the message (which lies inside it), as on
-// screen. Only this window's area, so no other window is captured.
+// screen, but put together from our own two windows only: each is captured by
+// itself and drawn on a plain backdrop at its place. Nothing else that is on
+// the screen (other apps' windows, the desktop) can be in the picture.
 void Capture(NSWindow *window, const std::string &name) {
   const std::string dir = OutputDir();
   if (dir.empty()) {
     return;
   }
-  // Never capture the screen area when the window is not what is shown there.
   if (![window isOnActiveSpace] || ![window isVisible]) {
     ADD_FAILURE() << "window not on screen, no capture of " << name;
     return;
   }
-  const NSRect frame = [window frame];
-  const CGFloat top = NSMaxY([[NSScreen screens][0] frame]);
-  // screencapture takes top-left coordinates.
-  NSString *region = [NSString stringWithFormat:@"%d,%d,%d,%d", static_cast<int>(NSMinX(frame)),
-                                                static_cast<int>(top - NSMaxY(frame)),
-                                                static_cast<int>(NSWidth(frame)),
-                                                static_cast<int>(NSHeight(frame))];
-  NSTask *task = [NSTask
-      launchedTaskWithLaunchPath:@"/usr/sbin/screencapture"
-                       arguments:@[
-                         @"-x", @"-R", region,
-                         [NSString stringWithUTF8String:(dir + "/" + name + ".png").c_str()]
-                       ]];
-  [task waitUntilExit];
+  // A window capture now and then fails ("could not create image from
+  // window"); try again. The message may finish hiding in between.
+  NSWindow *indicator = [EnglishToggleIndicator sharedIndicator].window;
+  bool with_indicator = false;
+  NSBitmapImageRep *main_image = nil;
+  NSBitmapImageRep *indicator_image = nil;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (attempt > 0) {
+      Spin(0.1);
+    }
+    with_indicator = indicator != nil && [indicator isVisible];
+    main_image = CaptureOwnWindow(window);
+    indicator_image = with_indicator ? CaptureOwnWindow(indicator) : nil;
+    if (main_image != nil && (!with_indicator || indicator_image != nil)) {
+      break;
+    }
+  }
+  if (main_image == nil || (with_indicator && indicator_image == nil)) {
+    ADD_FAILURE() << "window capture failed, no capture of " << name;
+    return;
+  }
+  NSRect area = [window frame];
+  if (with_indicator) {
+    area = NSUnionRect(area, [indicator frame]);
+  }
+  const CGFloat scale = [main_image pixelsWide] / NSWidth([window frame]);
+  NSBitmapImageRep *picture = [[NSBitmapImageRep alloc]
+      initWithBitmapDataPlanes:nullptr
+                    pixelsWide:static_cast<NSInteger>(NSWidth(area) * scale)
+                    pixelsHigh:static_cast<NSInteger>(NSHeight(area) * scale)
+                 bitsPerSample:8
+               samplesPerPixel:4
+                      hasAlpha:YES
+                      isPlanar:NO
+                colorSpaceName:NSCalibratedRGBColorSpace
+                   bytesPerRow:0
+                  bitsPerPixel:0];
+  picture = [picture bitmapImageRepByRetaggingWithColorSpace:[NSColorSpace sRGBColorSpace]];
+  [NSGraphicsContext saveGraphicsState];
+  [NSGraphicsContext
+      setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:picture]];
+  [Backdrop() setFill];
+  NSRectFill(NSMakeRect(0, 0, [picture pixelsWide], [picture pixelsHigh]));
+  NSUInteger backdrop[4];
+  [picture getPixel:backdrop atX:0 y:0];
+  // Cocoa and the bitmap both count from the bottom left.
+  auto draw = [&](NSBitmapImageRep *image, NSRect frame) {
+    [image drawInRect:NSMakeRect((NSMinX(frame) - NSMinX(area)) * scale,
+                                 (NSMinY(frame) - NSMinY(area)) * scale,
+                                 NSWidth(frame) * scale, NSHeight(frame) * scale)
+             fromRect:NSZeroRect
+            operation:NSCompositingOperationSourceOver
+             fraction:1
+       respectFlipped:NO
+                hints:nil];
+  };
+  draw(main_image, [window frame]);
+  if (with_indicator) {
+    draw(indicator_image, [indicator frame]);
+  }
+  [NSGraphicsContext restoreGraphicsState];
+  // The four corners lie outside the windows' rounded corners: still the
+  // backdrop, as filled.
+  for (const NSInteger x : {NSInteger{0}, [picture pixelsWide] - 1}) {
+    for (const NSInteger y : {NSInteger{0}, [picture pixelsHigh] - 1}) {
+      NSUInteger pixel[4];
+      [picture getPixel:pixel atX:x y:y];
+      EXPECT_TRUE(std::equal(pixel, pixel + 4, backdrop)) << name << " corner " << x << "," << y;
+    }
+  }
+  NSData *png = [picture representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+  [png writeToFile:[NSString stringWithUTF8String:(dir + "/" + name + ".png").c_str()]
+        atomically:YES];
 }
 
 // The message window alone, drawn by itself (no screen recording needed).
@@ -172,6 +256,16 @@ config::Config StoredFile() {
   return stored;
 }
 
+// The profile folder with its parents ("Library/Application Support" does not
+// exist yet in a new temporary HOME).
+bool CreateProfile(const std::string &profile) {
+  return [[NSFileManager defaultManager]
+            createDirectoryAtPath:[NSString stringWithUTF8String:profile.c_str()]
+      withIntermediateDirectories:YES
+                       attributes:nil
+                            error:nil];
+}
+
 std::string Joined(const std::vector<std::string> &names) {
   std::string joined;
   for (const std::string &name : names) {
@@ -190,8 +284,7 @@ TEST(EnglishToggleHandCheck, ShowAndStore) {
   ASSERT_EQ(std::string(home).find("/Users/"), std::string::npos) << home;
   const std::string profile = SystemUtil::GetUserProfileDirectory();
   ASSERT_EQ(profile.find(home), 0) << profile;
-  ASSERT_TRUE(FileUtil::DirectoryExists(profile).ok() ||
-              FileUtil::CreateDirectory(profile).ok());
+  ASSERT_TRUE(CreateProfile(profile)) << profile;
 
   // A sparse config1.db with a few settings of its own, written as it is
   // (most stored profiles hold only the fields someone changed).
@@ -217,6 +310,8 @@ TEST(EnglishToggleHandCheck, ShowAndStore) {
                                       defer:NO];
   [window setTitle:@"Oshiruko hand check"];
   [window setLevel:NSStatusWindowLevel];
+  [window setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                NSWindowCollectionBehaviorFullScreenAuxiliary];
   NSTextView *textView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 520, 120)];
   [textView setFont:[NSFont systemFontOfSize:20]];
   [textView setString:@"Typing in English "];
@@ -386,8 +481,7 @@ TEST(KanaLiveToggleHandCheck, ShowAndStore) {
   ASSERT_EQ(std::string(home).find("/Users/"), std::string::npos) << home;
   const std::string profile = SystemUtil::GetUserProfileDirectory();
   ASSERT_EQ(profile.find(home), 0) << profile;
-  ASSERT_TRUE(FileUtil::DirectoryExists(profile).ok() ||
-              FileUtil::CreateDirectory(profile).ok());
+  ASSERT_TRUE(CreateProfile(profile)) << profile;
 
   // A sparse config1.db without use_live_conversion (on by default).
   config::Config start;
@@ -412,7 +506,6 @@ TEST(KanaLiveToggleHandCheck, ShowAndStore) {
                                       defer:NO];
   [window setTitle:@"Oshiruko hand check"];
   [window setLevel:NSStatusWindowLevel];
-  // On every Space, so a capture never shows another window instead.
   [window setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces |
                                 NSWindowCollectionBehaviorFullScreenAuxiliary];
   NSTextView *textView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 520, 120)];

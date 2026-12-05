@@ -90,9 +90,12 @@ a restart. It works like pressing 英数 twice for English suggestions
   Space converts as usual. Turning it on leaves the text as it is; the next key
   converts it. A conversion you started with Space is not touched.
 - With text selected in the app (and nothing being typed), かな twice
-  reconverts the selection, as before, and the setting does not change.
+  reconverts the selection, as before, and the setting does not change. That
+  older double press is timed by the clock and allows 0.5 seconds; with nothing
+  selected, a second press 0.4 to 0.5 seconds after the first does nothing and
+  starts a new pair.
 - かな twice no longer takes back the last commit (Undo). Undo is Ctrl+Backspace
-  in every keymap.
+  in every built-in keymap.
 - Not a double press: holding the key down (key repeat), a press with Shift,
   Control, Option or Command, any other key or modifier between the two presses
   (英数 too), leaving the app between them, or a third quick press (it starts a

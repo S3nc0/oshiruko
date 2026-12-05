@@ -3907,6 +3907,11 @@ void Session::SetConfig(std::shared_ptr<const config::Config> config) {
   // composition is what live conversion off shows (the client redraws it).
   // Before, the live result stayed until the next key, and Enter committed it.
   // A conversion chosen with Space, Tab or an arrow is no longer live: kept.
+  // SessionHandler applies this to every session, also those of other apps:
+  // nothing redraws them, so they still show the live result until their next
+  // key, and Enter before that commits the reading. Not reachable on macOS:
+  // the settings dialog is its own app, and the app it took focus from
+  // committed its marked text on losing focus.
   const bool live_conversion_turned_off =
       context_->GetConfig().use_live_conversion() &&
       !config->use_live_conversion();
