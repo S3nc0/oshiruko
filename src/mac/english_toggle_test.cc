@@ -49,6 +49,16 @@ TEST(EnglishToggleMessageTest, BothLanguages) {
   EXPECT_EQ(EnglishToggleMessage(false, true), "英語の候補: オフ");
 }
 
+TEST(LiveConversionToggleMessageTest, BothLanguages) {
+  EXPECT_EQ(LiveConversionToggleMessage(true, false), "Live conversion: On");
+  EXPECT_EQ(LiveConversionToggleMessage(false, false), "Live conversion: Off");
+  EXPECT_EQ(LiveConversionToggleMessage(true, true), "ライブ変換: オン");
+  EXPECT_EQ(LiveConversionToggleMessage(false, true), "ライブ変換: オフ");
+  EXPECT_EQ(LiveConversionBlockedMessage(false),
+            "Live conversion: Off (convert at punctuations is on)");
+  EXPECT_EQ(LiveConversionBlockedMessage(true), "ライブ変換: オフ（句読点変換がオン）");
+}
+
 TEST(EnglishToggleMessageTest, UiLanguage) {
   EXPECT_TRUE(IsJapaneseUiLanguage("ja"));
   EXPECT_TRUE(IsJapaneseUiLanguage("ja-JP"));

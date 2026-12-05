@@ -48,6 +48,20 @@ std::string EnglishToggleMessage(bool suggestions_on, bool japanese) {
   return suggestions_on ? "Suggestions on" : "Suggestions off";
 }
 
+std::string LiveConversionToggleMessage(bool live_conversion_on, bool japanese) {
+  if (japanese) {
+    return live_conversion_on ? "ライブ変換: オン" : "ライブ変換: オフ";
+  }
+  return live_conversion_on ? "Live conversion: On" : "Live conversion: Off";
+}
+
+std::string LiveConversionBlockedMessage(bool japanese) {
+  if (japanese) {
+    return "ライブ変換: オフ（句読点変換がオン）";
+  }
+  return "Live conversion: Off (convert at punctuations is on)";
+}
+
 bool IsJapaneseUiLanguage(const std::string& language) {
   return language == "ja" || language.rfind("ja-", 0) == 0 ||
          language.rfind("ja_", 0) == 0;

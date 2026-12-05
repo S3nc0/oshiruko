@@ -69,6 +69,48 @@ Full customization is also available. In the keymap editor:
 ![Diagram of input modes](input_modes.svg)
 ![Screenshots of input modes](input_modes.png)
 
+## Live conversion: press かな twice (macOS)
+
+Pressing the かな key (あ on a JIS keyboard) twice within 0.4 seconds turns
+**live conversion** (ライブ変換, `use_live_conversion`) off or on, without
+opening the settings. It is the same setting as "Use live conversion"
+(ライブ変換を有効にする) on the Advanced tab, for every app, and it is kept after
+a restart. It works like pressing 英数 twice for English suggestions
+([details](english_settings.md#shortcut-press-英数-twice)).
+
+- The first press does what かな always does: it selects Japanese mode
+  (from "A" too). Only the second press, in Japanese mode, changes the setting.
+- For about a second "Live conversion: Off" or "Live conversion: On" appears
+  under the cursor, in Japanese "ライブ変換: オフ" or "ライブ変換: オン" when
+  macOS is set to Japanese, in the look of the candidate window. It takes no
+  focus and no clicks.
+- Text you are typing stays as it is: nothing is committed or lost. If live
+  conversion was showing a converted result, turning it off shows the reading
+  again (漢字 goes back to かんじ), so what you see is what Enter commits and
+  Space converts as usual. Turning it on leaves the text as it is; the next key
+  converts it. A conversion you started with Space is not touched.
+- With text selected in the app (and nothing being typed), かな twice
+  reconverts the selection, as before, and the setting does not change.
+- かな twice no longer takes back the last commit (Undo). Undo is Ctrl+Backspace
+  in every keymap.
+- Not a double press: holding the key down (key repeat), a press with Shift,
+  Control, Option or Command, any other key or modifier between the two presses
+  (英数 too), leaving the app between them, or a third quick press (it starts a
+  new pair). In password fields and while Secure Event Input is on, nothing
+  happens.
+- While "Convert at punctuations" (句読点変換) is on, live conversion stays off:
+  the shortcut changes nothing and says "Live conversion: Off (convert at
+  punctuations is on)" (ライブ変換: オフ（句読点変換がオン）). Turn that setting off
+  first.
+- The shortcut writes only `use_live_conversion`: every other field in the
+  stored settings stays exactly as it was, and a field you never set stays
+  absent. It writes only if the settings did not change in the meantime
+  (otherwise it reads them again once), and never over a settings file that is
+  there but cannot be read; then nothing changes and no message appears.
+- The settings show the new value the next time they open. In an app where
+  Oshiruko keeps live conversion off on its own, the setting still changes but
+  that app stays without it.
+
 ## Configuration path
 
 Mozc creates configuration files under `$XDG_CONFIG_HOME/mozc` (default:

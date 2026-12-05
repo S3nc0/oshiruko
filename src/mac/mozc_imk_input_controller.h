@@ -127,7 +127,10 @@
 
   /** The first of two 英数 presses that turn English suggestions on or off. */
   mozc::mac::EnglishToggleDoublePress englishTogglePress_;
-  /** The last "Suggestions on/off" message, for tests. */
+  /** The first of two かな presses that turn live conversion on or off. */
+  mozc::mac::EnglishToggleDoublePress liveConversionTogglePress_;
+  /** The last "Suggestions on/off" or "Live conversion: On/Off" message, for
+   *  tests. */
   NSString *lastEnglishToggleMessage_;
   /** Test overrides: the UI language and the indicator window. */
   NSString *uiLanguageForTest_;
@@ -302,6 +305,15 @@
  * @param sender The host application.
  */
 - (void)toggleEnglishSuggestions:(id)sender;
+
+/** Turns live conversion on or off (the second of two かな presses), stores
+ * only use_live_conversion and shows "Live conversion: On" or "Off" near the
+ * cursor. Text being typed stays as it is; turning live conversion off shows
+ * its reading again.
+ *
+ * @param sender The host application.
+ */
+- (void)toggleLiveConversion:(id)sender;
 
 /** Sets up the client capability */
 - (void)setupCapability;

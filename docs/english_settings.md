@@ -86,6 +86,8 @@ on this tab, for every app, and it is kept after a restart.
 - If the settings cannot be stored, nothing changes and no message appears.
   This includes a settings file that is there but cannot be read: the
   shortcut never writes over it.
+- Pressing かな twice works the same way for live conversion (ライブ変換); see
+  [the configurations guide](configurations.md#live-conversion-press-かな-twice-macos).
 
 ## What OK and Apply write
 

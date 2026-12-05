@@ -36,6 +36,7 @@
 
 #include <objc/objc-class.h>
 
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -47,8 +48,10 @@
 #include "absl/time/clock.h"
 #include "absl/time/time.h"
 #include "base/mac/mac_util.h"
+#include "base/config_file_stream.h"
 #include "base/file/temp_dir.h"
 #include "base/system_util.h"
+#include "base/util.h"
 #include "client/client_mock.h"
 #include "config/config_handler.h"
 #include "config/stored_config_test_util.h"
@@ -1243,7 +1246,7 @@ TEST_F(MozcImkInputControllerTest, SuppressLiveConversionForDictionaryTools) {
 }
 
 TEST_F(MozcImkInputControllerTest, DoubleTapKanaReconvert) {
-  // tap (short) tap -> emit undo command
+  // tap (short) tap with text selected -> reconvert it
   controller_.mode = commands::HIRAGANA;
 
   // set attributedString for Reconvert
@@ -1264,16 +1267,21 @@ TEST_F(MozcImkInputControllerTest, DoubleTapKanaReconvert) {
   EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
       .WillOnce(DoAll(SaveArg<0>(&actual_command), Return(true)));
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Kana, controller_, mock_client_), YES);
-  // Check if it sent an undo command.
+  // It reconverts the selected text (and does not turn live conversion on or
+  // off: no config is read or stored).
   EXPECT_THAT(actual_command, Type(commands::SessionCommand::CONVERT_REVERSE));
   EXPECT_THAT(actual_command, Text("bcd"));
 }
 
-TEST_F(MozcImkInputControllerTest, DoubleTapKanaUndo) {
-  // tap (short) tap -> emit undo command
+// かな twice with nothing selected turns live conversion on or off
+// (LiveConversionToggleTest below); it no longer undoes the last commit (Undo
+// is Ctrl+Backspace). Here the config cannot be read, so nothing happens.
+TEST_F(MozcImkInputControllerTest, DoubleTapKanaDoesNotUndo) {
+  // tap (short) tap -> no undo command
   controller_.mode = commands::HIRAGANA;
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull())).WillRepeatedly(Return(false));
 
-  // set expectedRange for Undo
+  // Nothing selected (where Undo used to be sent).
   mock_client_.expectedRange = NSMakeRange(1, 0);
 
   // Send Kana-key.
@@ -1286,9 +1294,7 @@ TEST_F(MozcImkInputControllerTest, DoubleTapKanaUndo) {
   absl::SleepFor(absl::Seconds(GetDoubleTapInterval()) / 2);
 
   // Send Kana-key.
-  EXPECT_CALL(*mock_mozc_client_,
-              SendCommandWithContext(Type(commands::SessionCommand::UNDO), _, NotNull()))
-      .WillOnce(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Kana, controller_, mock_client_), YES);
 }
 
@@ -1310,9 +1316,10 @@ TEST_F(MozcImkInputControllerTest, DoubleTapKanaUndoTimeOver) {
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Kana, controller_, mock_client_), YES);
 }
 
-TEST_F(MozcImkInputControllerTest, SingleAndDoubleTapKanaUndo) {
-  // tap (long) tap (short) tap -> emit once
+TEST_F(MozcImkInputControllerTest, SingleAndDoubleTapKanaDoesNotUndo) {
+  // tap (long) tap (short) tap -> no undo command
   controller_.mode = commands::HIRAGANA;
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull())).WillRepeatedly(Return(false));
 
   // set expectedRange for Undo
   mock_client_.expectedRange = NSMakeRange(1, 0);
@@ -1333,15 +1340,14 @@ TEST_F(MozcImkInputControllerTest, SingleAndDoubleTapKanaUndo) {
   absl::SleepFor(absl::Seconds(GetDoubleTapInterval()) / 2);
 
   // Send Kana-key.
-  EXPECT_CALL(*mock_mozc_client_,
-              SendCommandWithContext(Type(commands::SessionCommand::UNDO), _, NotNull()))
-      .WillOnce(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Kana, controller_, mock_client_), YES);
 }
 
-TEST_F(MozcImkInputControllerTest, TripleTapKanaUndo) {
-  // tap (short) tap (short) tap -> emit twice
+TEST_F(MozcImkInputControllerTest, TripleTapKanaDoesNotUndo) {
+  // tap (short) tap (short) tap -> no undo command
   controller_.mode = commands::HIRAGANA;
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull())).WillRepeatedly(Return(false));
 
   // set expectedRange for Undo
   mock_client_.expectedRange = NSMakeRange(1, 0);
@@ -1356,10 +1362,7 @@ TEST_F(MozcImkInputControllerTest, TripleTapKanaUndo) {
   absl::SleepFor(absl::Seconds(GetDoubleTapInterval()) / 2);
 
   // Send Kana-key.
-  EXPECT_CALL(*mock_mozc_client_,
-              SendCommandWithContext(Type(commands::SessionCommand::UNDO), _, NotNull()))
-      .Times(2)
-      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Kana, controller_, mock_client_), YES);
 
   // Sleep less than DoubleTapInterval (sec)
@@ -1369,9 +1372,10 @@ TEST_F(MozcImkInputControllerTest, TripleTapKanaUndo) {
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Kana, controller_, mock_client_), YES);
 }
 
-TEST_F(MozcImkInputControllerTest, QuadrupleTapKanaUndo) {
-  // tap (short) tap (short) tap (short) tap -> emit thrice
+TEST_F(MozcImkInputControllerTest, QuadrupleTapKanaDoesNotUndo) {
+  // tap (short) tap (short) tap (short) tap -> no undo command
   controller_.mode = commands::HIRAGANA;
+  EXPECT_CALL(*mock_mozc_client_, GetConfig(NotNull())).WillRepeatedly(Return(false));
 
   // set expectedRange for Undo
   mock_client_.expectedRange = NSMakeRange(1, 0);
@@ -1385,10 +1389,7 @@ TEST_F(MozcImkInputControllerTest, QuadrupleTapKanaUndo) {
   absl::SleepFor(absl::Seconds(GetDoubleTapInterval()) / 2);
 
   // Send Kana-key.
-  EXPECT_CALL(*mock_mozc_client_,
-              SendCommandWithContext(Type(commands::SessionCommand::UNDO), _, NotNull()))
-      .Times(3)
-      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
   EXPECT_EQ(SendKeyEvent(kVK_JIS_Kana, controller_, mock_client_), YES);
 
   // Sleep less than DoubleTapInterval (sec)
@@ -3081,6 +3082,461 @@ TEST_P(EnglishToggleListTest, TurningOffClearsTheList) {
   // Direct input from now on: letters go straight to the app.
   EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
   EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
+}
+
+// Pressing かな twice turns live conversion on or off, with the same rules as
+// 英数 twice.
+
+NSEvent *KanaEvent(NSTimeInterval timestamp, bool repeat = false, NSEventModifierFlags flags = 0) {
+  return [NSEvent keyEventWithType:NSEventTypeKeyDown
+                          location:NSZeroPoint
+                     modifierFlags:flags
+                         timestamp:timestamp
+                      windowNumber:0
+                           context:nil
+                        characters:@" "
+       charactersIgnoringModifiers:@" "
+                         isARepeat:repeat
+                           keyCode:kVK_JIS_Kana];
+}
+
+// Japanese text being typed, as the converter shows it.
+commands::Output JapaneseOutput(absl::string_view shown, bool live) {
+  commands::Output output;
+  output.set_consumed(true);
+  output.set_mode(commands::HIRAGANA);
+  commands::Preedit::Segment *segment = output.mutable_preedit()->add_segment();
+  segment->set_annotation(commands::Preedit::Segment::UNDERLINE);
+  segment->set_value(shown);
+  segment->set_value_length(Util::CharsLen(shown));
+  output.mutable_preedit()->set_cursor(Util::CharsLen(shown));
+  output.set_live_conversion(live);
+  return output;
+}
+
+class LiveConversionToggleTest : public EnglishToggleTest {
+ protected:
+  void SetUp() override {
+    EnglishToggleTest::SetUp();
+    // Live conversion is on (the converter's config holds the product
+    // default; the stored file need not).
+    stored_.set_use_live_conversion(true);
+    before_ = stored_;
+    // Any other command (none expected) or key goes to a converter that does
+    // nothing.
+    EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, NotNull()))
+        .WillRepeatedly(Return(true));
+  }
+
+  // Japanese mode, nothing typed.
+  void StartInJapaneseMode() {
+    [controller_ applyConfig:stored_];
+    controller_.mode = commands::HIRAGANA;
+  }
+
+  void ExpectNoRedraw() {
+    EXPECT_CALL(*mock_mozc_client_,
+                SendCommandWithContext(Type(commands::SessionCommand::NONE), _, _))
+        .Times(0);
+  }
+
+  // Only use_live_conversion was sent and only it changed.
+  void ExpectOnlyTheField(size_t sent, bool on) {
+    ASSERT_EQ(sent_.size(), sent);
+    EXPECT_THAT(config::ChangedStoredFields(config::Config(), sent_.back()),
+                ElementsAre("use_live_conversion"));
+    EXPECT_EQ(sent_.back().use_live_conversion(), on);
+    EXPECT_THAT(config::ChangedStoredFields(before_, stored_), ElementsAre("use_live_conversion"));
+  }
+
+  config::Config before_;
+};
+
+TEST_F(LiveConversionToggleTest, KanaTwiceTurnsLiveConversionOff) {
+  StartInJapaneseMode();
+  ASSERT_TRUE(controller_.useLiveConversionForTest);
+  ExpectStore(1);
+  ExpectNoRedraw();
+  // The first press does what it always did: Japanese mode stays.
+  EXPECT_TRUE([controller_ handleEvent:KanaEvent(100.0) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::HIRAGANA);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+  ASSERT_TRUE(sent_.empty());
+
+  EXPECT_TRUE([controller_ handleEvent:KanaEvent(100.25) client:mock_client_]);
+  EXPECT_EQ(controller_.mode, commands::HIRAGANA);
+  EXPECT_FALSE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE(
+      [controller_.lastEnglishToggleMessageForTest isEqualToString:@"Live conversion: Off"]);
+  ExpectOnlyTheField(1, false);
+  // English suggestions are not touched.
+  EXPECT_TRUE(controller_.useEnglishModeForTest);
+}
+
+TEST_F(LiveConversionToggleTest, KanaTwiceTurnsLiveConversionOnInJapanese) {
+  stored_.set_use_live_conversion(false);
+  before_ = stored_;
+  StartInJapaneseMode();
+  controller_.uiLanguageForTest = @"ja-JP";
+  ExpectStore(1);
+  ExpectNoRedraw();
+  [controller_ handleEvent:KanaEvent(5.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(5.3) client:mock_client_];
+  EXPECT_TRUE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest isEqualToString:@"ライブ変換: オン"]);
+  ExpectOnlyTheField(1, true);
+}
+
+TEST_F(LiveConversionToggleTest, OffAndOnAgainAndTheThirdPress) {
+  StartInJapaneseMode();
+  ExpectStore(2);
+  ExpectNoRedraw();
+  [controller_ handleEvent:KanaEvent(1.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(1.1) client:mock_client_];
+  EXPECT_FALSE(controller_.useLiveConversionForTest);
+  // A third quick press is a new first press, not a toggle back.
+  [controller_ handleEvent:KanaEvent(1.2) client:mock_client_];
+  EXPECT_EQ(sent_.size(), 1u);
+  [controller_ handleEvent:KanaEvent(1.5) client:mock_client_];
+  EXPECT_TRUE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE(
+      [controller_.lastEnglishToggleMessageForTest isEqualToString:@"Live conversion: On"]);
+  ASSERT_EQ(sent_.size(), 2u);
+  EXPECT_TRUE(sent_[1].use_live_conversion());
+  // Back where it started.
+  EXPECT_TRUE(config::ChangedStoredFields(before_, stored_).empty());
+}
+
+TEST_F(LiveConversionToggleTest, TimeWindow) {
+  StartInJapaneseMode();
+  ExpectStore(1);
+  const NSTimeInterval late = 10.0 + mac::kEnglishToggleDoublePressSeconds + 0.01;
+  [controller_ handleEvent:KanaEvent(10.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(late) client:mock_client_];
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+  EXPECT_TRUE(sent_.empty());
+  // The late press was a first press of its own.
+  [controller_ handleEvent:KanaEvent(late + 0.3) client:mock_client_];
+  EXPECT_EQ(sent_.size(), 1u);
+}
+
+TEST_F(LiveConversionToggleTest, PressesWithoutATimestampAreTimedByTheClock) {
+  StartInJapaneseMode();
+  ExpectStore(1);
+  [controller_ handleEvent:KanaEvent(0) client:mock_client_];
+  absl::SleepFor(absl::Seconds(mac::kEnglishToggleDoublePressSeconds + 0.1));
+  [controller_ handleEvent:KanaEvent(0) client:mock_client_];
+  EXPECT_TRUE(sent_.empty());
+  [controller_ handleEvent:KanaEvent(0) client:mock_client_];
+  EXPECT_EQ(sent_.size(), 1u);
+}
+
+TEST_F(LiveConversionToggleTest, HoldingTheKeyDoesNotToggle) {
+  StartInJapaneseMode();
+  ExpectStore(0);
+  [controller_ handleEvent:KanaEvent(20.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(20.05, /*repeat=*/true) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(20.10, /*repeat=*/true) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(20.30) client:mock_client_];
+  EXPECT_TRUE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+TEST_F(LiveConversionToggleTest, AnotherKeyInBetweenCancels) {
+  StartInJapaneseMode();
+  ExpectStore(0);
+  // A letter in between (it goes to the converter).
+  [controller_ handleEvent:KanaEvent(30.0) client:mock_client_];
+  SendLetter(@"a", controller_, mock_client_);
+  [controller_ handleEvent:KanaEvent(30.2) client:mock_client_];
+
+  // 英数 in between: it selects "A"; the second かな selects Japanese again.
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillRepeatedly(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  [controller_ handleEvent:KanaEvent(31.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(31.1) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(31.2) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::HIRAGANA);
+
+  // A modifier pressed in between.
+  [controller_ handleEvent:KanaEvent(32.0) client:mock_client_];
+  NSEvent *shift = [NSEvent keyEventWithType:NSEventTypeFlagsChanged
+                                    location:NSZeroPoint
+                               modifierFlags:NSEventModifierFlagShift
+                                   timestamp:32.1
+                                windowNumber:0
+                                     context:nil
+                                  characters:@""
+                 charactersIgnoringModifiers:@""
+                                   isARepeat:NO
+                                     keyCode:kVK_Shift];
+  [controller_ handleEvent:shift client:mock_client_];
+  [controller_ handleEvent:KanaEvent(32.2) client:mock_client_];
+
+  // かな with a modifier is not part of a double press.
+  [controller_ handleEvent:KanaEvent(33.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(33.1, false, NSEventModifierFlagShift) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(34.0, false, NSEventModifierFlagCommand)
+                    client:mock_client_];
+  [controller_ handleEvent:KanaEvent(34.1) client:mock_client_];
+
+  // Leaving the app in between.
+  [controller_ handleEvent:KanaEvent(35.0) client:mock_client_];
+  [controller_ deactivateServer:mock_client_];
+  [controller_ activateServer:mock_client_];
+  [controller_ handleEvent:KanaEvent(35.1) client:mock_client_];
+
+  EXPECT_TRUE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+// 英数 then かな quickly is not a pair either way, and かな twice does not touch
+// English suggestions (nor 英数 twice live conversion).
+TEST_F(LiveConversionToggleTest, EachKeyHasItsOwnPair) {
+  StartInJapaneseMode();
+  ExpectStore(2);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+      .WillRepeatedly(Return(true));
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::ENGLISH), _,
+                                                         NotNull()))
+      .WillRepeatedly(DoAll(SetArgPointee<2>(EnglishOutput("")), Return(true)));
+  ExpectTurnedOff();
+  // 英数 twice from Japanese mode: "A", then suggestions off.
+  [controller_ handleEvent:EisuEvent(40.0) client:mock_client_];
+  [controller_ handleEvent:EisuEvent(40.2) client:mock_client_];
+  ASSERT_EQ(sent_.size(), 1u);
+  EXPECT_THAT(config::ChangedStoredFields(config::Config(), sent_[0]),
+              ElementsAre("english_suggestions"));
+  // かな twice: Japanese mode, then live conversion off.
+  [controller_ handleEvent:KanaEvent(41.0) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::HIRAGANA);
+  [controller_ handleEvent:KanaEvent(41.2) client:mock_client_];
+  ASSERT_EQ(sent_.size(), 2u);
+  EXPECT_THAT(config::ChangedStoredFields(config::Config(), sent_[1]),
+              ElementsAre("use_live_conversion"));
+  EXPECT_FALSE(sent_[1].use_live_conversion());
+  EXPECT_TRUE(
+      [controller_.lastEnglishToggleMessageForTest isEqualToString:@"Live conversion: Off"]);
+}
+
+// In "A" (English mode) the first かな press selects Japanese mode, as always;
+// the second one, now in Japanese mode, turns live conversion off.
+TEST_F(LiveConversionToggleTest, FromEnglishModeTheFirstPressSelectsJapanese) {
+  StartInEnglishMode();
+  ExpectStore(1);
+  ExpectNoRedraw();
+  ExpectTurnedOff();
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(CompositionMode(commands::HIRAGANA), _,
+                                                         NotNull()))
+      .WillOnce(Return(true));
+  [controller_ handleEvent:KanaEvent(50.0) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::HIRAGANA);
+  EXPECT_EQ(mock_client_.selectedMode, "com.apple.inputmethod.Japanese");
+  EXPECT_TRUE(sent_.empty());
+  [controller_ handleEvent:KanaEvent(50.2) client:mock_client_];
+  EXPECT_EQ(controller_.mode, commands::HIRAGANA);
+  ExpectOnlyTheField(1, false);
+}
+
+TEST_F(LiveConversionToggleTest, NothingInPasswordFieldsOrSecureEventInput) {
+  StartInJapaneseMode();
+  ExpectStore(0);
+  controller_.secureEventInputStateForTest = 1;
+  [controller_ handleEvent:KanaEvent(40.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(40.1) client:mock_client_];
+  controller_.secureEventInputStateForTest = 0;
+  [controller_ handleEvent:KanaEvent(41.0) client:mock_client_];
+  controller_.secureEventInputStateForTest = 1;
+  [controller_ handleEvent:KanaEvent(41.1) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(42.0) client:mock_client_];
+  controller_.secureEventInputStateForTest = 0;
+  [controller_ handleEvent:KanaEvent(42.1) client:mock_client_];
+  EXPECT_TRUE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+// Text selected in the app: かな twice reconverts it, as before, and the
+// setting stays.
+TEST_F(LiveConversionToggleTest, SelectedTextIsReconverted) {
+  StartInJapaneseMode();
+  ExpectStore(0);
+  [mock_client_ setAttributedString:[[NSAttributedString alloc] initWithString:@"abcde"]];
+  mock_client_.expectedRange = NSMakeRange(1, 3);
+  commands::SessionCommand reconvert;
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, NotNull()))
+      .WillOnce(DoAll(SaveArg<0>(&reconvert), Return(true)));
+  [controller_ handleEvent:KanaEvent(0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(0) client:mock_client_];
+  EXPECT_THAT(reconvert, Type(commands::SessionCommand::CONVERT_REVERSE));
+  EXPECT_THAT(reconvert, Text("bcd"));
+  EXPECT_TRUE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+// Nothing selected: no Undo any more, the setting changes.
+TEST_F(LiveConversionToggleTest, NothingSelectedTogglesInsteadOfUndo) {
+  StartInJapaneseMode();
+  ExpectStore(1);
+  mock_client_.expectedRange = NSMakeRange(1, 0);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  [controller_ handleEvent:KanaEvent(0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(0) client:mock_client_];
+  ExpectOnlyTheField(1, false);
+}
+
+// Turning it off while a live result is shown: the converter goes back to the
+// reading (SessionTest.TurningLiveConversionOffShowsTheReadingAgain); the
+// controller asks for the text again and shows it. Nothing is committed.
+TEST_F(LiveConversionToggleTest, TypedTextStaysAndShowsTheReading) {
+  StartInJapaneseMode();
+  const commands::Output live = JapaneseOutput("漢字", true);
+  [controller_ processOutput:&live client:mock_client_];
+  ASSERT_TRUE([[[controller_ composedString:nil] string] isEqualToString:@"漢字"]);
+  ExpectStore(1);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::NONE), _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(JapaneseOutput("かんじ", false)), Return(true)));
+  // The text is never committed, reverted or cleared.
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::SUBMIT), _, _))
+      .Times(0);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::REVERT), _, _))
+      .Times(0);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::UNDO), _, _))
+      .Times(0);
+  [controller_ handleEvent:KanaEvent(60.0) client:mock_client_];
+  EXPECT_TRUE([[[controller_ composedString:nil] string] isEqualToString:@"漢字"]);
+  [controller_ handleEvent:KanaEvent(60.2) client:mock_client_];
+  ExpectOnlyTheField(1, false);
+  EXPECT_TRUE([[[controller_ composedString:nil] string] isEqualToString:@"かんじ"]);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+  EXPECT_TRUE(
+      [controller_.lastEnglishToggleMessageForTest isEqualToString:@"Live conversion: Off"]);
+}
+
+// Turning it on while typing: the text stays exactly as it is; the next key
+// converts it.
+TEST_F(LiveConversionToggleTest, TypedTextStaysWhenTurnedOn) {
+  stored_.set_use_live_conversion(false);
+  before_ = stored_;
+  StartInJapaneseMode();
+  const commands::Output typed = JapaneseOutput("かんじ", false);
+  [controller_ processOutput:&typed client:mock_client_];
+  ExpectStore(1);
+  EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  [controller_ handleEvent:KanaEvent(61.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(61.2) client:mock_client_];
+  ExpectOnlyTheField(1, true);
+  EXPECT_TRUE([[[controller_ composedString:nil] string] isEqualToString:@"かんじ"]);
+  EXPECT_EQ([mock_client_ getCounter:"insertText:replacementRange:"], 0);
+}
+
+// Conversion at punctuation keeps live conversion off: nothing is stored and
+// the message says why.
+TEST_F(LiveConversionToggleTest, ConversionAtPunctuationStoresNothing) {
+  stored_.set_use_auto_conversion(true);
+  stored_.set_use_live_conversion(false);
+  StartInJapaneseMode();
+  ExpectStore(0);
+  [controller_ handleEvent:KanaEvent(70.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(70.2) client:mock_client_];
+  EXPECT_FALSE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest
+      isEqualToString:@"Live conversion: Off (convert at punctuations is on)"]);
+  controller_.uiLanguageForTest = @"ja-JP";
+  [controller_ handleEvent:KanaEvent(71.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(71.2) client:mock_client_];
+  EXPECT_TRUE([controller_.lastEnglishToggleMessageForTest
+      isEqualToString:@"ライブ変換: オフ（句読点変換がオン）"]);
+}
+
+TEST_F(LiveConversionToggleTest, StoreFailureChangesNothing) {
+  StartInJapaneseMode();
+  EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, NotNull()))
+      .WillOnce(Return(commands::Output::CONFIG_UPDATE_FAILED));
+  [controller_ handleEvent:KanaEvent(80.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(80.1) client:mock_client_];
+  EXPECT_TRUE(controller_.useLiveConversionForTest);
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+}
+
+TEST_F(LiveConversionToggleTest, ChangedInBetweenIsReadAgain) {
+  StartInJapaneseMode();
+  config::Config changed = stored_;
+  changed.set_use_emoji_conversion(true);
+  bool first = true;
+  EXPECT_CALL(*mock_mozc_client_, CompareAndUpdateStoredConfig(_, _, NotNull()))
+      .Times(2)
+      .WillRepeatedly([&](const config::Config &expected, const config::Config &fields,
+                          config::Config *committed) {
+        if (first) {
+          first = false;
+          stored_ = changed;
+          return commands::Output::CONFIG_UPDATE_CONFLICT;
+        }
+        EXPECT_EQ(expected.SerializeAsString(), changed.SerializeAsString());
+        sent_.push_back(fields);
+        stored_.MergeFrom(fields);
+        *committed = stored_;
+        return commands::Output::CONFIG_UPDATE_SUCCESS;
+      });
+  [controller_ handleEvent:KanaEvent(90.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(90.1) client:mock_client_];
+  ASSERT_EQ(sent_.size(), 1u);
+  EXPECT_FALSE(sent_[0].use_live_conversion());
+  EXPECT_THAT(config::ChangedStoredFields(changed, stored_), ElementsAre("use_live_conversion"));
+}
+
+// The real config code over config1.db in a temporary profile.
+TEST_F(EnglishToggleStoredFileTest, KanaTwiceAddsOnlyLiveConversionToTheFile) {
+  [controller_ applyConfig:*config::ConfigHandler::GetSharedConfig()];
+  controller_.mode = commands::HIRAGANA;
+  // On by default (the file does not have the field).
+  ASSERT_TRUE(config::ConfigHandler::GetSharedConfig()->use_live_conversion());
+  [controller_ handleEvent:KanaEvent(100.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(100.25) client:mock_client_];
+  EXPECT_TRUE(
+      [controller_.lastEnglishToggleMessageForTest isEqualToString:@"Live conversion: Off"]);
+  config::Config stored = StoredFile();
+  EXPECT_THAT(config::ChangedStoredFields(StoredProfile(), stored),
+              ElementsAre("use_live_conversion"));
+  EXPECT_FALSE(stored.use_live_conversion());
+  // As after a restart.
+  config::ConfigHandler::Reload();
+  EXPECT_FALSE(config::ConfigHandler::GetSharedConfig()->use_live_conversion());
+
+  [controller_ handleEvent:KanaEvent(101.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(101.25) client:mock_client_];
+  EXPECT_TRUE(
+      [controller_.lastEnglishToggleMessageForTest isEqualToString:@"Live conversion: On"]);
+  stored = StoredFile();
+  EXPECT_THAT(config::ChangedStoredFields(StoredProfile(), stored),
+              ElementsAre("use_live_conversion"));
+  EXPECT_TRUE(stored.use_live_conversion());
+  config::ConfigHandler::Reload();
+  EXPECT_TRUE(config::ConfigHandler::GetSharedConfig()->use_live_conversion());
+}
+
+// A config1.db that is there but cannot be parsed is never written over.
+TEST_F(EnglishToggleStoredFileTest, KanaTwiceNeverWritesOverADamagedFile) {
+  const std::string name = config::ConfigHandler::GetConfigFileNameForTesting();
+  const std::string damaged = "\xff\xff\xff not a config";
+  ASSERT_TRUE(ConfigFileStream::AtomicUpdate(name, damaged));
+  config::ConfigHandler::Reload();
+  [controller_ applyConfig:*config::ConfigHandler::GetSharedConfig()];
+  controller_.mode = commands::HIRAGANA;
+  [controller_ handleEvent:KanaEvent(110.0) client:mock_client_];
+  [controller_ handleEvent:KanaEvent(110.25) client:mock_client_];
+  EXPECT_TRUE(controller_.lastEnglishToggleMessageForTest == nil);
+  std::unique_ptr<std::istream> in(ConfigFileStream::OpenReadBinary(name));
+  ASSERT_NE(in, nullptr);
+  const std::string after((std::istreambuf_iterator<char>(*in)), std::istreambuf_iterator<char>());
+  EXPECT_EQ(after, damaged);
 }
 
 }  // namespace
