@@ -226,7 +226,8 @@ Files from Mozc and from Mozkey keep their headers.
 
 Two added files that other work was changing at the same time,
 `src/rewriter/typing_log_rewriter.cc` (Google's header) and
-`tools/ai/log_to_pairs.py` (no header), still need the new header.
+`tools/ai/log_to_pairs.py` (no header), got the new header with the typing log
+later-fix work, together with that work's new `typing_log_fix_tracker` files.
 
 Facts:
 

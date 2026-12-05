@@ -443,6 +443,21 @@ class EngineConverterInterface {
   // Call it before ConfirmLastCommitLearning(); Revert() needs no such call.
   virtual void NotifyLastCommitUndone() {}
 
+  // Typing log (rewriter/typing_log_rewriter.h), for noticing fixes made after
+  // a commit (session/typing_log_fix_tracker.h).
+  // The revert ids of the entries written since the last call.
+  virtual std::vector<uint64_t> TakeNewTypingLogIds() { return {}; }
+  // The revert ids of the last few entries whose text is exactly `value` and
+  // that are not reverted, newest first.
+  virtual std::vector<uint64_t> FindRecentTypingLogIds(
+      absl::string_view value) const {
+    return {};
+  }
+  // Whether the typing log is turned on.
+  virtual bool IsTypingLogOn() const { return false; }
+  // Writes a revert record for the entry, as Undo does. Learning is kept.
+  virtual void RevertTypingLogEntry(uint64_t revert_id) {}
+
   // Delete candidate from user input history.
   // Try to delete the current selected candidate if |id| is not specified.
   // Returns false if the candidate was not found or deletion failed.

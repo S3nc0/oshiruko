@@ -34,7 +34,9 @@
 #include <cstddef>  // for size_t
 #include <cstdint>
 #include <optional>
+#include <vector>
 
+#include "absl/strings/string_view.h"
 #include "converter/segments.h"
 #include "request/conversion_request.h"
 
@@ -119,6 +121,21 @@ class RewriterInterface {
   // DiscardRevert() follows. When the learning is not kept, Revert() alone is
   // called.
   virtual void NotifyUndone(const Segments& segments) {}
+
+  // Typing log (typing_log_rewriter.h). The revert ids of the entries written
+  // since the last call; the session pairs them with the text it committed.
+  virtual std::vector<uint64_t> TakeNewTypingLogIds() { return {}; }
+
+  // Typing log: the revert ids of the last few entries whose text is exactly
+  // `value` and that are not reverted, newest first. Used for a reconverted
+  // selection.
+  virtual std::vector<uint64_t> FindRecentTypingLogIds(
+      absl::string_view value) const {
+    return {};
+  }
+
+  // Typing log: whether it is turned on.
+  virtual bool IsTypingLogOn() const { return false; }
 
   // Delete the user history based entry corresponding to the specified
   // candidate.

@@ -1,31 +1,5 @@
-// Copyright 2010-2021, Google Inc.
-// All rights reserved.
-//
-// Redistribution and use in source and binary forms, with or without
-// modification, are permitted provided that the following conditions are
-// met:
-//
-//     * Redistributions of source code must retain the above copyright
-// notice, this list of conditions and the following disclaimer.
-//     * Redistributions in binary form must reproduce the above
-// copyright notice, this list of conditions and the following disclaimer
-// in the documentation and/or other materials provided with the
-// distribution.
-//     * Neither the name of Google Inc. nor the names of its
-// contributors may be used to endorse or promote products derived from
-// this software without specific prior written permission.
-//
-// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+// Copyright 2026 Oshiruko contributors
+// SPDX-License-Identifier: BSD-3-Clause
 
 
 #include "rewriter/typing_log_rewriter.h"
@@ -36,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "absl/log/log.h"
 #include "absl/strings/match.h"
@@ -46,6 +21,7 @@
 #include "absl/time/time.h"
 #include "base/clock.h"
 #include "base/file_util.h"
+#include "base/hash.h"
 #include "base/strings/japanese.h"
 #include "base/strings/unicode.h"
 #include "base/system_util.h"
@@ -70,6 +46,10 @@ constexpr size_t kMaxContextChars = 40;
 constexpr size_t kMaxLoggedTextChars = 400;
 // How many logged commits can still be reverted.
 constexpr size_t kMaxLoggedIds = 256;
+// How many new entry ids wait for the session (it takes them after each key).
+constexpr size_t kMaxNewIds = 16;
+// How many recent entries a reconverted selection is compared with.
+constexpr size_t kMaxRecentEntries = 5;
 
 std::string LastChars(absl::string_view text, size_t n) {
   const size_t len = Util::CharsLen(text);
@@ -328,6 +308,14 @@ bool TypingLogRewriter::MaybeLog(const ConversionRequest& request,
     if (logged_ids_.size() > kMaxLoggedIds) {
       logged_ids_.pop_front();
     }
+    new_ids_.push_back(segments.revert_id());
+    if (new_ids_.size() > kMaxNewIds) {
+      new_ids_.erase(new_ids_.begin());
+    }
+    recent_.push_back({segments.revert_id(), CityFingerprint(output)});
+    if (recent_.size() > kMaxRecentEntries) {
+      recent_.pop_front();
+    }
   }
   logged_text_ =
       LastChars(absl::StrCat(logged_text_, output), kMaxLoggedTextChars);
@@ -383,9 +371,34 @@ void TypingLogRewriter::LogRevert(uint64_t revert_id) {
   logged_ids_.erase(it);
 }
 
+std::vector<uint64_t> TypingLogRewriter::TakeNewTypingLogIds() {
+  std::vector<uint64_t> ids;
+  ids.swap(new_ids_);
+  return ids;
+}
+
+std::vector<uint64_t> TypingLogRewriter::FindRecentTypingLogIds(
+    absl::string_view value) const {
+  std::vector<uint64_t> ids;
+  if (value.empty() || !IsEnabled()) {
+    return ids;
+  }
+  const uint64_t fingerprint = CityFingerprint(value);
+  for (auto it = recent_.rbegin(); it != recent_.rend(); ++it) {
+    if (it->fingerprint == fingerprint &&
+        std::find(logged_ids_.begin(), logged_ids_.end(), it->id) !=
+            logged_ids_.end()) {  // Not reverted yet.
+      ids.push_back(it->id);
+    }
+  }
+  return ids;
+}
+
 void TypingLogRewriter::Clear() {
   logged_text_.clear();
   logged_ids_.clear();
+  new_ids_.clear();
+  recent_.clear();
   writer_->Clear();
 }
 

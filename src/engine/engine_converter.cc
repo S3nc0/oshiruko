@@ -1664,6 +1664,27 @@ void EngineConverter::NotifyLastCommitUndone() {
   converter_->NotifyConversionUndone(segments_);
 }
 
+std::vector<uint64_t> EngineConverter::TakeNewTypingLogIds() {
+  return converter_->TakeNewTypingLogIds();
+}
+
+std::vector<uint64_t> EngineConverter::FindRecentTypingLogIds(
+    absl::string_view value) const {
+  return converter_->FindRecentTypingLogIds(value);
+}
+
+bool EngineConverter::IsTypingLogOn() const {
+  return converter_->IsTypingLogOn();
+}
+
+void EngineConverter::RevertTypingLogEntry(uint64_t revert_id) {
+  // The same record as for Undo with the learning kept; nothing else knows
+  // this id any more.
+  Segments segments;
+  segments.set_revert_id(revert_id);
+  converter_->NotifyConversionUndone(segments);
+}
+
 bool EngineConverter::DeleteCandidateFromHistory(std::optional<int> id) {
   if (id == std::nullopt) {
     if (!candidate_list_.focused()) {

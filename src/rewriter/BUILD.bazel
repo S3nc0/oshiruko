@@ -53,6 +53,7 @@ mozc_cc_library(
     deps = [
         "//converter:segments",
         "//request:conversion_request",
+        "@com_google_absl//absl/strings:string_view",
     ],
 )
 
@@ -800,6 +801,7 @@ mozc_cc_library(
         ":typing_log_writer",
         "//base:clock",
         "//base:file_util",
+        "//base:hash",
         "//base:system_util",
         "//base:util",
         "//base/strings:japanese",
@@ -2035,6 +2037,7 @@ mozc_cc_library(
         "//protocol:config_cc_proto",
         "//request:conversion_request",
         "@com_google_absl//absl/log:check",
+        "@com_google_absl//absl/strings:string_view",
     ],
 )
 

@@ -51,6 +51,7 @@
 #include "protocol/config.pb.h"
 #include "session/ime_context.h"
 #include "session/keymap.h"
+#include "session/typing_log_fix_tracker.h"
 #include "session/zenz_adoption_policy.h"
 #include "session/zenz_ai_label.h"
 #include "session/zenz_context_assembler.h"
@@ -660,6 +661,17 @@ class Session {
 
   // Undo stack. *begin is the oldest, and *back is the newest.
   std::deque<UndoEntry> undo_contexts_;
+
+  // Typing log: notices fixes made after a commit from the keys alone
+  // (typing_log_fix_tracker.h). SendKey() and SendCommand() wrap their
+  // *Step() bodies with these; nested calls are part of the outer step.
+  bool SendKeyStep(commands::Command* command);
+  bool SendCommandStep(commands::Command* command);
+  void BeginTypingLogFixStep();
+  void EndTypingLogFixStep(commands::Command* command, bool english);
+  bool IsTypingLogPrivate(const commands::Command& command) const;
+  TypingLogFixTracker typing_log_fix_tracker_;
+  int typing_log_fix_step_depth_ = 0;
 
   std::unique_ptr<ImeContext> CreateContext(
       const EngineInterface& engine) const;

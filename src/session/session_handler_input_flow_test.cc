@@ -28,8 +28,10 @@
 #include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
 #include "base/file_stream.h"
+#include "base/clock_mock.h"
 #include "base/file_util.h"
 #include "base/system_util.h"
+#include "base/util.h"
 #include "config/config_handler.h"
 #include "data_manager/data_manager.h"
 #include "engine/engine.h"
@@ -416,6 +418,72 @@ class TypingLogFlowTest : public InputFlowBase {
   // Backspace right after a commit is the Revert command in every keymap.
   void Backspace() { SendSpecialKey(commands::KeyEvent::BACKSPACE); }
 
+  // Later fixes (session/typing_log_fix_tracker.h).
+
+  void SendChar(char c, const commands::Input& option = {}) {
+    commands::KeyEvent key;
+    key.set_key_code(c);
+    ASSERT_TRUE(client_->SendKeyWithOption(key, option, &output_));
+  }
+
+  void SendSessionCommand(commands::SessionCommand::CommandType type,
+                          absl::string_view text = "") {
+    commands::SessionCommand command;
+    command.set_type(type);
+    if (!text.empty()) {
+      command.set_text(text);
+    }
+    ASSERT_TRUE(client_->SendCommand(command, &output_));
+  }
+
+  // The logged word (きしゃ, converted), then "が" committed as typed: one
+  // character, so no entry of its own.
+  void WordAndOneMore() {
+    TypeKisha();
+    word_ = output_.result().value();
+    for (const char c : absl::string_view("ga")) {
+      SendChar(c);
+    }
+    SendSpecialKey(commands::KeyEvent::ENTER);
+    ASSERT_EQ(output_.result().value(), "が");
+  }
+
+  // Backspaces that the converter passes on to the app.
+  void Backspaces(size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+      Backspace();
+      ASSERT_FALSE(output_.consumed());
+    }
+  }
+
+  size_t WordChars() const { return Util::CharsLen(word_); }
+
+  // The first key of a new conversion.
+  void StartNewConversion() {
+    SendChar('k');
+    ASSERT_TRUE(output_.consumed());
+  }
+
+  std::vector<std::string> Entries() const {
+    std::vector<std::string> entries, reverts;
+    LoggedIds(&entries, &reverts);
+    return entries;
+  }
+  std::vector<std::string> Reverts() const {
+    std::vector<std::string> entries, reverts;
+    LoggedIds(&entries, &reverts);
+    return reverts;
+  }
+
+  // Starts again with an empty log and nothing counted.
+  void Restart() {
+    ASSERT_TRUE(client_->ClearUserHistory());
+    ASSERT_TRUE(client_->ResetContext());
+    ASSERT_EQ(Log(), "");
+  }
+
+  std::string word_;
+
   std::shared_ptr<typing_log::FakeKeys> keys_ =
       std::make_shared<typing_log::FakeKeys>();
   std::unique_ptr<session::SessionHandlerTool> client_;
@@ -510,6 +578,240 @@ TEST_F(TypingLogFlowTest, PrivateModesWriteNothingWhenKeepingLearning) {
   ASSERT_TRUE(client_->ResetContext());
   TypeKisha();
   EXPECT_NE(Log(), "");  // The steps above would have been logged.
+}
+
+// Backspace through the logged word alone. (The first Backspace after a commit
+// is the Revert command, which already wrote the record before; it is not
+// written twice.)
+TEST_F(TypingLogFlowTest, BackspaceThroughTheWordRevertsItOnce) {
+  Enable();
+  TypeKisha();
+  word_ = output_.result().value();
+  Backspaces(WordChars());
+  StartNewConversion();
+  ASSERT_EQ(Entries().size(), 1) << Log();
+  EXPECT_THAT(Reverts(), ::testing::ElementsAre(Entries()[0])) << Log();
+}
+
+TEST_F(TypingLogFlowTest, BackspaceThroughTheWordAndWhatCameAfterIt) {
+  Enable();
+  WordAndOneMore();
+  EXPECT_TRUE(output_.typing_log_fix_tracking());
+  Backspaces(WordChars() + 1);
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << "not before new input";
+  StartNewConversion();
+  ASSERT_EQ(Entries().size(), 1) << Log();
+  EXPECT_THAT(Reverts(), ::testing::ElementsAre(Entries()[0])) << Log();
+  EXPECT_FALSE(output_.typing_log_fix_tracking());
+
+  // The new choice is logged as usual and the old one stays dropped.
+  for (const char c : absl::string_view("ana")) {  // かな
+    SendChar(c);
+  }
+  SendSpecialKey(commands::KeyEvent::SPACE);
+  SendSpecialKey(commands::KeyEvent::ENTER);
+  EXPECT_EQ(Entries().size(), 2) << Log();
+  EXPECT_EQ(Reverts().size(), 1) << Log();
+}
+
+// A partly deleted word keeps its entry: only part of it may have been wrong.
+// It is dropped once the rest of it is gone too.
+TEST_F(TypingLogFlowTest, PartlyDeletedWordKeepsItsEntry) {
+  Enable();
+  WordAndOneMore();
+  Backspaces(2);  // "が" and the word's last character.
+  StartNewConversion();
+  SendChar('a');
+  SendSpecialKey(commands::KeyEvent::ENTER);  // "か", typed in its place.
+  ASSERT_EQ(output_.result().value(), "か");
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+
+  Backspaces(1 + (WordChars() - 1));  // "か", then the rest of the word.
+  StartNewConversion();
+  ASSERT_EQ(Entries().size(), 1) << Log();
+  EXPECT_THAT(Reverts(), ::testing::ElementsAre(Entries()[0])) << Log();
+}
+
+TEST_F(TypingLogFlowTest, ReconvertedLoggedWordIsReverted) {
+  Enable();
+  TypeKisha();
+  word_ = output_.result().value();
+  // Selected and reconverted (かな twice, or the Reconvert key).
+  SendSessionCommand(commands::SessionCommand::CONVERT_REVERSE, word_);
+  ASSERT_TRUE(output_.has_preedit()) << DescribeOutput(output_);
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << "not before the choice";
+  SendSpecialKey(commands::KeyEvent::ENTER);
+  ASSERT_FALSE(output_.result().value().empty());
+  const std::vector<std::string> entries = Entries();
+  ASSERT_EQ(entries.size(), 2) << Log();  // The new choice is logged.
+  EXPECT_THAT(Reverts(), ::testing::ElementsAre(entries[0])) << Log();
+}
+
+TEST_F(TypingLogFlowTest, ReconversionKeepsOtherEntries) {
+  Enable();
+  TypeKisha();
+  word_ = output_.result().value();
+  ASSERT_EQ(Entries().size(), 1) << Log();
+  // Other text.
+  SendSessionCommand(commands::SessionCommand::CONVERT_REVERSE, "東京");
+  SendSpecialKey(commands::KeyEvent::ENTER);
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+
+  // A cancelled reconversion of the logged word.
+  Restart();
+  TypeKisha();
+  SendSessionCommand(commands::SessionCommand::CONVERT_REVERSE, word_);
+  ASSERT_TRUE(output_.has_preedit());
+  SendSpecialKey(commands::KeyEvent::ESCAPE);
+  SendSpecialKey(commands::KeyEvent::ESCAPE);
+  ASSERT_FALSE(output_.has_preedit()) << DescribeOutput(output_);
+  StartNewConversion();
+  SendSpecialKey(commands::KeyEvent::ENTER);
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+
+  // Reconverted again and changed: now it goes.
+  SendSessionCommand(commands::SessionCommand::CONVERT_REVERSE, word_);
+  SendSpecialKey(commands::KeyEvent::SPACE);
+  SendSpecialKey(commands::KeyEvent::ENTER);
+  EXPECT_EQ(Reverts().size(), 1) << Log();
+}
+
+// Anything that makes the count unreliable keeps every entry. Each case runs
+// the keys that would otherwise write a revert record.
+TEST_F(TypingLogFlowTest, EveryStopKeepsTheEntry) {
+  Enable();
+  auto run = [&](absl::string_view name, auto stop) {
+    SCOPED_TRACE(name);
+    Restart();
+    WordAndOneMore();
+    stop();
+    Backspaces(WordChars() + 1);
+    StartNewConversion();
+    SendSpecialKey(commands::KeyEvent::ESCAPE);
+    EXPECT_EQ(Entries().size(), 1) << Log();
+    EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+  };
+  {
+    // Without a stop, the same keys revert the entry.
+    SCOPED_TRACE("no stop");
+    Restart();
+    WordAndOneMore();
+    Backspaces(WordChars() + 1);
+    StartNewConversion();
+    ASSERT_EQ(Reverts().size(), 1) << Log();
+  }
+  auto key = [&](commands::KeyEvent::SpecialKey special,
+                 commands::KeyEvent::ModifierKey modifier =
+                     commands::KeyEvent::ModifierKey{}) {
+    commands::KeyEvent event;
+    event.set_special_key(special);
+    if (modifier != commands::KeyEvent::ModifierKey{}) {
+      event.add_modifier_keys(modifier);
+    }
+    ASSERT_TRUE(client_->SendKey(event, &output_));
+  };
+  using commands::KeyEvent;
+  using commands::SessionCommand;
+  run("click, shortcut or field change reported by the client", [&] {
+    SendSessionCommand(SessionCommand::STOP_TYPING_LOG_FIX_TRACKING);
+  });
+  run("click with a preedit (SUBMIT)",
+      [&] { SendSessionCommand(SessionCommand::SUBMIT); });
+  run("RESET_CONTEXT",
+      [&] { SendSessionCommand(SessionCommand::RESET_CONTEXT); });
+  run("mode switch", [&] {
+    ASSERT_TRUE(client_->SwitchCompositionMode(commands::FULL_KATAKANA));
+    ASSERT_TRUE(client_->SwitchCompositionMode(commands::HIRAGANA));
+  });
+  run("direct input", [&] {
+    key(KeyEvent::OFF);
+    SendChar('x');  // Typed in direct input: the converter passes it on.
+    key(KeyEvent::ON);
+  });
+  run("left arrow", [&] { key(KeyEvent::LEFT); });
+  run("right arrow", [&] { key(KeyEvent::RIGHT); });
+  run("up arrow", [&] { key(KeyEvent::UP); });
+  run("Home", [&] { key(KeyEvent::HOME); });
+  run("End", [&] { key(KeyEvent::END); });
+  run("Enter passed on", [&] { key(KeyEvent::ENTER); });
+  run("Tab passed on", [&] { key(KeyEvent::TAB); });
+  run("Delete passed on", [&] { key(KeyEvent::DEL); });
+  run("Escape passed on", [&] { key(KeyEvent::ESCAPE); });
+  run("Control shortcut", [&] { key(KeyEvent::LEFT, KeyEvent::CTRL); });
+  run("Option key", [&] {
+    commands::KeyEvent event;
+    event.set_key_code('v');
+    event.add_modifier_keys(KeyEvent::ALT);
+    ASSERT_TRUE(client_->SendKey(event, &output_));
+  });
+}
+
+TEST_F(TypingLogFlowTest, PrivateInputStopsCounting) {
+  Enable();
+  for (const auto& set_private : {
+           +[](commands::Context* c) {
+             c->set_input_field_type(commands::Context::PASSWORD);
+           },
+           +[](commands::Context* c) { c->set_is_private_input(true); },
+       }) {
+    Restart();
+    WordAndOneMore();
+    ASSERT_TRUE(output_.typing_log_fix_tracking());  // Counting until now.
+    commands::Input option;
+    set_private(option.mutable_context());
+    commands::KeyEvent backspace;
+    backspace.set_special_key(commands::KeyEvent::BACKSPACE);
+    ASSERT_TRUE(client_->SendKeyWithOption(backspace, option, &output_));
+    EXPECT_FALSE(output_.typing_log_fix_tracking());
+    Backspaces(WordChars());
+    StartNewConversion();
+    EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+  }
+
+  // Incognito mode turned on in the middle.
+  Restart();
+  WordAndOneMore();
+  SetLearning(config::Config::DEFAULT_HISTORY, /*incognito=*/true);
+  Backspaces(WordChars() + 1);
+  SetLearning(config::Config::DEFAULT_HISTORY, /*incognito=*/false);
+  StartNewConversion();
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+}
+
+TEST_F(TypingLogFlowTest, AnIdleMinuteStopsCounting) {
+  ScopedClockMock clock(absl::FromUnixSeconds(1767225600));
+  Enable();
+  WordAndOneMore();
+  Backspaces(WordChars() + 1);
+  clock->Advance(absl::Seconds(61));
+  StartNewConversion();
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+
+  Restart();
+  WordAndOneMore();
+  clock->Advance(absl::Seconds(59));
+  Backspaces(WordChars() + 1);
+  clock->Advance(absl::Seconds(59));
+  StartNewConversion();
+  EXPECT_EQ(Reverts().size(), 1) << Log();
+}
+
+TEST_F(TypingLogFlowTest, TurningTheLogOffStopsCounting) {
+  Enable();
+  WordAndOneMore();
+  ASSERT_TRUE(output_.typing_log_fix_tracking());  // Counting until now.
+  ASSERT_TRUE(FileUtil::Unlink(FileUtil::JoinPath(dir_, "ENABLED")).ok());
+  Backspace();
+  EXPECT_FALSE(output_.typing_log_fix_tracking());
+  Backspaces(WordChars());
+  Enable();
+  StartNewConversion();
+  EXPECT_THAT(Reverts(), ::testing::IsEmpty()) << Log();
+
+  // With the log off from the start nothing is counted at all.
+  ASSERT_TRUE(FileUtil::Unlink(FileUtil::JoinPath(dir_, "ENABLED")).ok());
+  TypeKisha();
+  EXPECT_FALSE(output_.typing_log_fix_tracking());
 }
 
 TEST_F(TypingLogFlowTest, PrivateModesWriteNothing) {

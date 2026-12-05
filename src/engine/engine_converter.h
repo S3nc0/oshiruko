@@ -267,6 +267,12 @@ class EngineConverter : public EngineConverterInterface {
   // Tells the converter that the last commit's text was taken back.
   void NotifyLastCommitUndone() override;
 
+  std::vector<uint64_t> TakeNewTypingLogIds() override;
+  std::vector<uint64_t> FindRecentTypingLogIds(
+      absl::string_view value) const override;
+  bool IsTypingLogOn() const override;
+  void RevertTypingLogEntry(uint64_t revert_id) override;
+
   // Delete candidate from user input history.
   // Try to delete the current selected candidate if |id| is not specified.
   // Returns false if the candidate was not found or deletion failed.

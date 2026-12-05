@@ -207,6 +207,30 @@ mozc_cc_library(
 )
 
 mozc_cc_library(
+    name = "typing_log_fix_tracker",
+    srcs = ["typing_log_fix_tracker.cc"],
+    hdrs = ["typing_log_fix_tracker.h"],
+    deps = [
+        "//base:util",
+        "//protocol:commands_cc_proto",
+        "@com_google_absl//absl/algorithm:container",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_test(
+    name = "typing_log_fix_tracker_test",
+    size = "small",
+    srcs = ["typing_log_fix_tracker_test.cc"],
+    deps = [
+        ":typing_log_fix_tracker",
+        "//protocol:commands_cc_proto",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_library(
     name = "session",
     srcs = [
         "english_next_word_service.cc",
@@ -233,6 +257,7 @@ mozc_cc_library(
         ":ime_context",
         ":key_event_transformer",
         ":keymap",
+        ":typing_log_fix_tracker",
         ":vertical_writing_key_transform",
         ":zenz_adoption_policy",
         ":zenz_ai_label",
@@ -264,6 +289,7 @@ mozc_cc_library(
         "//transliteration",
         "//zenz:unix_socket_path",
         "//zenz:wire_protocol",
+        "@com_google_absl//absl/algorithm:container",
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/strings",
@@ -1351,9 +1377,11 @@ mozc_cc_test(
         "//rewriter:typing_log_writer",
         ":session_handler_test_util",
         ":session_handler_tool",
+        "//base:clock_mock",
         "//base:file_stream",
         "//base:file_util",
         "//base:system_util",
+        "//base:util",
         "//config:config_handler",
         "//data_manager",
         "//engine",
@@ -1371,6 +1399,7 @@ mozc_cc_test(
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:str_format",
         "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/time",
     ],
 )
 

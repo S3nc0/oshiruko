@@ -1479,6 +1479,17 @@ void Converter::NotifyConversionUndone(const Segments& segments) const {
   rewriter_->NotifyUndone(segments);
 }
 
+std::vector<uint64_t> Converter::TakeNewTypingLogIds() const {
+  return rewriter_->TakeNewTypingLogIds();
+}
+
+std::vector<uint64_t> Converter::FindRecentTypingLogIds(
+    absl::string_view value) const {
+  return rewriter_->FindRecentTypingLogIds(value);
+}
+
+bool Converter::IsTypingLogOn() const { return rewriter_->IsTypingLogOn(); }
+
 bool Converter::DeleteCandidateFromHistory(const Segments& segments,
                                            size_t segment_index,
                                            int candidate_index) const {

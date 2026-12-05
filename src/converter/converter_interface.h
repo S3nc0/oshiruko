@@ -167,6 +167,20 @@ class ConverterInterface {
   // DiscardConversionRevertState(), which clears the revert id.
   virtual void NotifyConversionUndone(const Segments& segments) const {}
 
+  // Typing log (rewriter/typing_log_rewriter.h): the revert ids of the entries
+  // written since the last call.
+  virtual std::vector<uint64_t> TakeNewTypingLogIds() const { return {}; }
+
+  // Typing log: the revert ids of the last few entries whose text is exactly
+  // `value` and that are not reverted, newest first.
+  virtual std::vector<uint64_t> FindRecentTypingLogIds(
+      absl::string_view value) const {
+    return {};
+  }
+
+  // Typing log: whether it is turned on.
+  virtual bool IsTypingLogOn() const { return false; }
+
   // Resolves an accepted external full-sequence key/value pair into Mozc-native
   // phrase boundaries without mutating user history.  Implementations must
   // return only boundaries for which both reverse reading and fixed-boundary

@@ -402,6 +402,54 @@ TEST_F(TypingLogRewriterTest, UndoWithKeptLearningWritesRevert) {
   EXPECT_FALSE(absl::StrContains(Log(), "\"context\":\"秘密の\"")) << Log();
 }
 
+// Later fixes (session/typing_log_fix_tracker.h): the session learns which
+// entries a commit wrote, and which recent entry a reconverted text is.
+TEST_F(TypingLogRewriterTest, NewIdsAreHandedOutOnce) {
+  Commit({}, {{"きしゃ", "貴社"}}, 1);  // Off.
+  EXPECT_THAT(rewriter_.TakeNewTypingLogIds(), ::testing::IsEmpty());
+  Enable();
+  Commit({}, {{"きしゃ", "貴社"}}, 2);
+  Commit({}, {{"。", "。"}}, 3);  // One character: no entry.
+  EXPECT_THAT(rewriter_.TakeNewTypingLogIds(), ::testing::ElementsAre(2));
+  EXPECT_THAT(rewriter_.TakeNewTypingLogIds(), ::testing::IsEmpty());
+  config_.set_incognito_mode(true);
+  Commit({}, {{"きしゃ", "貴社"}}, 4);
+  EXPECT_THAT(rewriter_.TakeNewTypingLogIds(), ::testing::IsEmpty());
+}
+
+TEST_F(TypingLogRewriterTest, FindsRecentEntriesByTheirText) {
+  Enable();
+  EXPECT_TRUE(rewriter_.IsTypingLogOn());
+  Commit({}, {{"きしゃ", "貴社"}}, 1);
+  Commit({}, {{"きしゃ", "記者"}}, 2);
+  Commit({}, {{"きしゃ", "貴社"}}, 3);
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds("貴社"),
+              ::testing::ElementsAre(3, 1));
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds("貴"), ::testing::IsEmpty());
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds(""), ::testing::IsEmpty());
+
+  // A reverted entry is not found again.
+  rewriter_.NotifyUndone(MakeSegments({}, {}, 3));
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds("貴社"),
+              ::testing::ElementsAre(1));
+
+  // Only the last five.
+  for (uint64_t id = 10; id < 15; ++id) {
+    Commit({}, {{"はなし", "話"}}, id);
+  }
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds("貴社"), ::testing::IsEmpty());
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds("話"), ::testing::SizeIs(5));
+
+  // Nothing with the log off, nothing after clearing.
+  ASSERT_OK(FileUtil::Unlink(Path("ENABLED")));
+  EXPECT_FALSE(rewriter_.IsTypingLogOn());
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds("話"), ::testing::IsEmpty());
+  Enable();
+  rewriter_.Clear();
+  EXPECT_THAT(rewriter_.FindRecentTypingLogIds("話"), ::testing::IsEmpty());
+  EXPECT_THAT(rewriter_.TakeNewTypingLogIds(), ::testing::IsEmpty());
+}
+
 TEST_F(TypingLogRewriterTest, DiscardRevertAloneWritesNothing) {
   Enable();
   Commit({}, {{"きしゃ", "貴社"}}, 3);

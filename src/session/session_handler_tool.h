@@ -77,6 +77,9 @@ class SessionHandlerTool {
                          commands::Output* output);
   bool SelectCandidate(uint32_t id, commands::Output* output);
   bool SubmitCandidate(uint32_t id, commands::Output* output);
+  // Any session command, as a client would send it.
+  bool SendCommand(const commands::SessionCommand& command,
+                   commands::Output* output);
 
   bool Reload();
   bool ResetContext();

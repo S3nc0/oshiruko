@@ -21,6 +21,7 @@
 #include <deque>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "absl/strings/string_view.h"
 #include "converter/segments.h"
@@ -64,6 +65,13 @@ class TypingLogRewriter : public RewriterInterface {
   // Called on "clear user history": deletes every log file.
   void Clear() override;
 
+  // For noticing fixes made after a commit (session/typing_log_fix_tracker.h).
+  // Nothing here is written down or kept beyond the last few entries' ids.
+  std::vector<uint64_t> TakeNewTypingLogIds() override;
+  std::vector<uint64_t> FindRecentTypingLogIds(
+      absl::string_view value) const override;
+  bool IsTypingLogOn() const override { return IsEnabled(); }
+
   // Exposed for tests.
   static bool LooksSensitive(absl::string_view text);
   static std::string JsonEscape(absl::string_view text);
@@ -90,6 +98,14 @@ class TypingLogRewriter : public RewriterInterface {
   std::string logged_text_;
   // Logged (queued) commits that can still be undone.
   std::deque<uint64_t> logged_ids_;
+  // Entries written since the session last asked (TakeNewTypingLogIds).
+  std::vector<uint64_t> new_ids_;
+  // The last few entries: id and a fingerprint of the output (not the text).
+  struct RecentEntry {
+    uint64_t id;
+    uint64_t fingerprint;
+  };
+  std::deque<RecentEntry> recent_;
 };
 
 }  // namespace mozc
