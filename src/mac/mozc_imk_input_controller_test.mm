@@ -3539,5 +3539,174 @@ TEST_F(EnglishToggleStoredFileTest, KanaTwiceNeverWritesOverADamagedFile) {
   EXPECT_EQ(after, damaged);
 }
 
+// Typing log: while the converter counts keys after a logged commit, the
+// client reports what the converter does not see, once.
+class TypingLogFixTrackingTest : public MozcImkInputControllerTest {
+ protected:
+  // A Backspace passed on to the app while the converter counts.
+  void StartCounting() {
+    controller_.mode = commands::HIRAGANA;
+    commands::Output output;
+    output.set_consumed(false);
+    output.set_typing_log_fix_tracking(true);
+    EXPECT_CALL(*mock_mozc_client_,
+                SendKeyWithContext(HasSpecialKey(commands::KeyEvent::BACKSPACE), _, NotNull()))
+        .WillOnce(DoAll(SetArgPointee<2>(output), Return(true)));
+    EXPECT_FALSE(SendKeyEvent(kVK_Delete, controller_, mock_client_));
+    Mock::VerifyAndClearExpectations(mock_mozc_client_);
+    EXPECT_TRUE(controller_.typingLogFixTrackingForTest);
+  }
+  void ExpectStopOnce() {
+    EXPECT_CALL(*mock_mozc_client_,
+                SendCommandWithContext(
+                    Type(commands::SessionCommand::STOP_TYPING_LOG_FIX_TRACKING), _, NotNull()))
+        .WillOnce(Return(true));
+  }
+  void ExpectNothingSent() {
+    EXPECT_CALL(*mock_mozc_client_, SendCommandWithContext(_, _, _)).Times(0);
+  }
+  static NSEvent *Modifier(NSEventModifierFlags flags, unsigned short keyCode) {
+    return [NSEvent keyEventWithType:NSEventTypeFlagsChanged
+                            location:NSZeroPoint
+                       modifierFlags:flags
+                           timestamp:0
+                        windowNumber:0
+                             context:nil
+                          characters:@""
+         charactersIgnoringModifiers:@""
+                           isARepeat:NO
+                             keyCode:keyCode];
+  }
+};
+
+TEST_F(TypingLogFixTrackingTest, ClicksStopCountingOnce) {
+  for (const NSEventType type :
+       {NSEventTypeLeftMouseDown, NSEventTypeRightMouseDown, NSEventTypeOtherMouseDown}) {
+    SCOPED_TRACE(type);
+    StartCounting();
+    ExpectStopOnce();
+    EXPECT_FALSE([controller_ handleEvent:MouseDown(type) client:mock_client_]);
+    Mock::VerifyAndClearExpectations(mock_mozc_client_);
+    ExpectNothingSent();
+    EXPECT_FALSE([controller_ handleEvent:MouseDown(type) client:mock_client_]);
+    Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  }
+}
+
+TEST_F(TypingLogFixTrackingTest, ShortcutModifiersStopCounting) {
+  for (const auto &[flags, keyCode] : {
+           std::pair{NSEventModifierFlagCommand, kVK_Command},
+           std::pair{NSEventModifierFlagControl, kVK_Control},
+           std::pair{NSEventModifierFlagOption, kVK_Option},
+       }) {
+    SCOPED_TRACE(keyCode);
+    StartCounting();
+    ExpectStopOnce();
+    [controller_ handleEvent:Modifier(flags, keyCode) client:mock_client_];
+    Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  }
+
+  // Shift alone does not stop it.
+  StartCounting();
+  ExpectNothingSent();
+  [controller_ handleEvent:Modifier(NSEventModifierFlagShift, kVK_Shift) client:mock_client_];
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  EXPECT_TRUE(controller_.typingLogFixTrackingForTest);
+}
+
+// Command+V and the like, if they reach the input method at all.
+TEST_F(TypingLogFixTrackingTest, CommandKeyStopsCounting) {
+  StartCounting();
+  ExpectStopOnce();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE(SendLetter(@"v", controller_, mock_client_, NSEventModifierFlagCommand));
+}
+
+TEST_F(TypingLogFixTrackingTest, FieldOrAppChangeStopsCounting) {
+  StartCounting();
+  ExpectStopOnce();
+  [controller_ deactivateServer:mock_client_];
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  StartCounting();
+  ExpectStopOnce();
+  [controller_ activateServer:mock_client_];
+}
+
+TEST_F(TypingLogFixTrackingTest, DirectInputKeysStopCounting) {
+  StartCounting();
+  controller_.mode = commands::DIRECT;
+  ExpectStopOnce();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE(SendLetter(@"a", controller_, mock_client_));
+}
+
+TEST_F(TypingLogFixTrackingTest, NotCountingSendsNothing) {
+  controller_.mode = commands::HIRAGANA;
+  ExpectNothingSent();
+  EXPECT_CALL(*mock_mozc_client_, SendKeyWithContext(_, _, _)).Times(0);
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+  [controller_ handleEvent:Modifier(NSEventModifierFlagCommand, kVK_Command) client:mock_client_];
+  [controller_ deactivateServer:mock_client_];
+  [controller_ activateServer:mock_client_];
+}
+
+// The converter's latest answer decides: once it stopped by itself (an arrow
+// key, say), a click sends nothing.
+TEST_F(TypingLogFixTrackingTest, FollowsTheLatestOutput) {
+  StartCounting();
+  commands::Output output;
+  output.set_consumed(false);
+  EXPECT_CALL(*mock_mozc_client_,
+              SendKeyWithContext(HasSpecialKey(commands::KeyEvent::LEFT), _, NotNull()))
+      .WillOnce(DoAll(SetArgPointee<2>(output), Return(true)));
+  EXPECT_FALSE(SendKeyEvent(kVK_LeftArrow, controller_, mock_client_));
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  EXPECT_FALSE(controller_.typingLogFixTrackingForTest);
+  ExpectNothingSent();
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+}
+
+// Some apps tell the input method about a click or a focus change only by
+// asking it to commit, even with nothing composed.
+TEST_F(TypingLogFixTrackingTest, EmptyCommitCompositionStopsCounting) {
+  StartCounting();
+  ExpectStopOnce();
+  [controller_ commitComposition:mock_client_];
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  ExpectNothingSent();
+  [controller_ commitComposition:mock_client_];
+}
+
+// Outputs that are not processed (mode switches here) still say whether the
+// converter counts; after them a click sends nothing.
+TEST_F(TypingLogFixTrackingTest, FollowsOutputsThatAreNotProcessed) {
+  StartCounting();
+  EXPECT_CALL(*mock_mozc_client_,
+              SendCommandWithContext(Type(commands::SessionCommand::SWITCH_COMPOSITION_MODE), _,
+                                     NotNull()))
+      .WillOnce(Return(true));
+  [controller_ switchMode:commands::FULL_KATAKANA client:mock_client_];
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  EXPECT_FALSE(controller_.typingLogFixTrackingForTest);
+  ExpectNothingSent();
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+
+  StartCounting();
+  EXPECT_CALL(*mock_mozc_client_,
+              SendKeyWithContext(HasSpecialKey(commands::KeyEvent::OFF), _, NotNull()))
+      .WillOnce(Return(true));
+  [controller_ switchMode:commands::DIRECT client:mock_client_];
+  Mock::VerifyAndClearExpectations(mock_mozc_client_);
+  EXPECT_FALSE(controller_.typingLogFixTrackingForTest);
+  ExpectNothingSent();
+  EXPECT_FALSE([controller_ handleEvent:MouseDown(NSEventTypeLeftMouseDown)
+                                 client:mock_client_]);
+}
+
 }  // namespace
 }  // namespace mozc

@@ -31,12 +31,14 @@
 #define MOZC_REWRITER_MERGER_REWRITER_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "absl/log/check.h"
+#include "absl/strings/string_view.h"
 #include "converter/segments.h"
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
@@ -171,6 +173,36 @@ class MergerRewriter : public RewriterInterface {
     for (const std::unique_ptr<RewriterInterface>& rewriter : rewriters_) {
       rewriter->NotifyUndone(segments);
     }
+  }
+
+  std::vector<uint64_t> TakeNewTypingLogIds() override {
+    std::vector<uint64_t> ids;
+    for (const std::unique_ptr<RewriterInterface>& rewriter : rewriters_) {
+      for (const uint64_t id : rewriter->TakeNewTypingLogIds()) {
+        ids.push_back(id);
+      }
+    }
+    return ids;
+  }
+
+  std::vector<uint64_t> FindRecentTypingLogIds(
+      absl::string_view value) const override {
+    std::vector<uint64_t> ids;
+    for (const std::unique_ptr<RewriterInterface>& rewriter : rewriters_) {
+      for (const uint64_t id : rewriter->FindRecentTypingLogIds(value)) {
+        ids.push_back(id);
+      }
+    }
+    return ids;
+  }
+
+  bool IsTypingLogOn() const override {
+    for (const std::unique_ptr<RewriterInterface>& rewriter : rewriters_) {
+      if (rewriter->IsTypingLogOn()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   bool ClearHistoryEntry(const Segments& segments, size_t segment_index,

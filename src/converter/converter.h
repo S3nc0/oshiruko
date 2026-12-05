@@ -146,6 +146,10 @@ class Converter final : public ConverterInterface {
   void RevertConversion(Segments* segments) const override;
   void DiscardConversionRevertState(Segments* segments) const override;
   void NotifyConversionUndone(const Segments& segments) const override;
+  std::vector<uint64_t> TakeNewTypingLogIds() const override;
+  std::vector<uint64_t> FindRecentTypingLogIds(
+      absl::string_view value) const override;
+  bool IsTypingLogOn() const override;
 
   [[nodiscard]]
   bool DeleteCandidateFromHistory(const Segments& segments,

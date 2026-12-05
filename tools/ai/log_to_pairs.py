@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Convert IME typing logs into Zenz v3/v3.2 training pairs.
 
 Reads every typing-*.jsonl file in --log-dir, drops conversions that were

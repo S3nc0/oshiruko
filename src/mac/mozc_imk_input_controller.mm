@@ -411,6 +411,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   useLiveConversion_ = false;
   useEnglishMode_ = false;
   englishKeysSent_ = false;
+  typingLogFixTracking_ = false;
   useConversionStatusIndicator_ = false;
   useZenzContextAcquisition_ = false;
   secureEventInputStateForTest_ = (server == nil) ? 0 : -1;
@@ -486,6 +487,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 - (void)activateServer:(id)sender {
   englishTogglePress_.Cancel();
   liveConversionTogglePress_.Cancel();
+  [self stopTypingLogFixTracking];
   // A next-word list belongs to the moment it was asked for: never show an
   // old one again. Another field or app: the caret moved.
   [self englishCaretMayHaveMoved];
@@ -521,6 +523,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 - (void)deactivateServer:(id)sender {
   englishTogglePress_.Cancel();
   liveConversionTogglePress_.Cancel();
+  [self stopTypingLogFixTracking];
   // Drops the list and the pending request in the session too, so neither
   // comes back when this app is active again.
   [self englishCaretMayHaveMoved];
@@ -660,7 +663,9 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   // Without the converter, or if it knows that the setting is off, "A" is
   // plain direct input.
   mode_ = mozc::commands::DIRECT;
-  if (!mozcClient_->SendCommand(command, &output)) {
+  const bool sent = mozcClient_->SendCommand(command, &output);
+  [self followTypingLogFixTracking:output];
+  if (!sent) {
     return;
   }
   if (output.has_result()) {
@@ -684,6 +689,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   Output output;
   keyEvent.set_special_key(mozc::commands::KeyEvent::OFF);
   mozcClient_->SendKey(keyEvent, &output);
+  [self followTypingLogFixTracking:output];
   if (output.has_result()) {
     [self commitText:output.result().value().c_str() client:sender];
   }
@@ -719,6 +725,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     Output output;
     keyEvent.set_special_key(mozc::commands::KeyEvent::OFF);
     const bool sent = mozcClient_->SendKey(keyEvent, &output);
+    [self followTypingLogFixTracking:output];
     if (output.has_result()) {
       [self commitText:output.result().value().c_str() client:sender];
     } else if (!sent && mode_ == mozc::commands::ENGLISH && [composedString_ length] > 0) {
@@ -746,6 +753,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
     Output output;
     keyEvent.set_special_key(mozc::commands::KeyEvent::ON);
     mozcClient_->SendKey(keyEvent, &output);
+    [self followTypingLogFixTracking:output];
   }
 
   // Switch composition mode.
@@ -755,6 +763,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   command.set_composition_mode(new_mode);
   Output output;
   mozcClient_->SendCommand(command, &output);
+  [self followTypingLogFixTracking:output];
   mode_ = new_mode;
 }
 
@@ -857,6 +866,8 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   if (output == nullptr) {
     return;
   }
+  // Also from a key passed on to the app (a Backspace).
+  typingLogFixTracking_ = output->typing_log_fix_tracking();
   if (!output->consumed()) {
     return;
   }
@@ -1079,7 +1090,10 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
 - (void)commitComposition:(id)sender {
   if ([composedString_ length] == 0) {
     DLOG(INFO) << "Nothing is committed.";
-    // A click or focus change: the next-word list must go.
+    // A click or focus change: the next-word list must go, and the converter
+    // must stop counting keys after a logged commit (some apps tell the input
+    // method about a click only this way).
+    [self stopTypingLogFixTracking];
     [self englishCaretMayHaveMoved];
     return;
   }
@@ -1089,6 +1103,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   Output output;
   command.set_type(SessionCommand::SUBMIT);
   mozcClient_->SendCommand(command, &output);
+  [self followTypingLogFixTracking:output];
   [self clearCandidates];
   [self updateComposedString:nullptr];
 }
@@ -1114,6 +1129,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   command.set_type(SessionCommand::REVERT);
   Output output;
   mozcClient_->SendCommand(command, &output);
+  [self followTypingLogFixTracking:output];
 }
 
 // Oshiruko: a click, another field or another app. The converter knows the
@@ -1139,6 +1155,36 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   command.set_type(SessionCommand::RESET_CONTEXT);
   Output output;
   mozcClient_->SendCommand(command, &output);
+  [self followTypingLogFixTracking:output];
+}
+
+// Oshiruko: after a logged commit the converter counts the characters sent to
+// the app and the Backspaces passed on, to notice a word deleted and typed
+// again. A click, a Command, Control or Option key, another field or app, or
+// keys typed in direct input change the text or the caret where it cannot see
+// them: it stops counting and keeps every entry. Sent only while it counts.
+- (void)stopTypingLogFixTracking {
+  if (!typingLogFixTracking_) {
+    return;
+  }
+  typingLogFixTracking_ = false;
+  SessionCommand command;
+  command.set_type(SessionCommand::STOP_TYPING_LOG_FIX_TRACKING);
+  Output output;
+  mozcClient_->SendCommand(command, &output);
+}
+
+// For a command or key whose output is not processed (a mode switch, SUBMIT,
+// REVERT, RESET_CONTEXT): the converter is not counting after any of them, and
+// its answer says so. Without this the flag stayed set and the next click sent
+// a STOP for nothing. An empty output (no answer) also clears it: a restarted
+// converter counts nothing.
+- (void)followTypingLogFixTracking:(const Output &)output {
+  typingLogFixTracking_ = output.typing_log_fix_tracking();
+}
+
+- (bool)typingLogFixTrackingForTest {
+  return typingLogFixTracking_;
 }
 
 - (void)clearCandidates {
@@ -1643,6 +1689,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
       command.set_type(SessionCommand::REVERT);
       Output output;
       mozcClient_->SendCommand(command, &output);
+      [self followTypingLogFixTracking:output];
       [self clearCandidates];
       [self updateComposedString:nullptr];
     }
@@ -1715,6 +1762,7 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   if ([event type] == NSEventTypeLeftMouseDown || [event type] == NSEventTypeRightMouseDown ||
       [event type] == NSEventTypeOtherMouseDown) {
     // Oshiruko: the click may move the caret; it goes on to the app.
+    [self stopTypingLogFixTracking];
     if ([composedString_ length] == 0) {
       [self englishCaretMayHaveMoved];
     }
@@ -1729,6 +1777,13 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   // name editor does not call setValue:forTag:client: method.
   // see:
   // http://www.google.com/support/forum/p/ime/thread?tid=3aafb74ff71a1a69&hl=ja&fid=3aafb74ff71a1a690004aa3383bc9f5d
+  // Command shortcuts (paste, undo, cut, ...) often never reach the input
+  // method as keys, but the modifier press does.
+  constexpr NSEventModifierFlags kShortcutFlags =
+      NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
+  if ([event modifierFlags] & kShortcutFlags) {
+    [self stopTypingLogFixTracking];
+  }
   if ([event type] == NSEventTypeFlagsChanged) {
     // A modifier between two 英数 (or かな) presses is another key.
     englishTogglePress_.Cancel();
@@ -1836,10 +1891,12 @@ NSString *TrimIncompleteZenzSurrogateEdges(NSString *text) {
   // If the key event is turn on event, the key event has to be sent
   // to the server anyway.
   if (mode_ == mozc::commands::DIRECT && !mozcClient_->IsDirectModeCommand(keyEvent)) {
+    [self stopTypingLogFixTracking];
     return [self handleYenKeyForDirectInput:event client:sender];
   }
 
   if (mode_ == mozc::commands::ENGLISH) {
+    [self stopTypingLogFixTracking];
     return [self handleEnglishKeyEvent:&keyEvent event:event client:sender];
   }
 

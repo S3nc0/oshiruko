@@ -11,6 +11,7 @@ your login Keychain (see [Encryption](#encryption)).
 | --- | --- |
 | `src/rewriter/typing_log_rewriter.cc` | The logger, part of the converter: filters, context, undo |
 | `src/rewriter/typing_log_writer.cc` | Encrypts and writes the lines on a thread of its own; converts old plain files |
+| `src/session/typing_log_fix_tracker.cc` | Notices a logged word deleted or reconverted later, from the keys alone (see [Later fixes](#later-fixes)) |
 | `src/rewriter/typing_log_crypto.cc` | The encryption and the record format |
 | `src/rewriter/typing_log_keychain.mm`, `typing_log_key_chooser.cc` | The key in the login Keychain, and which key is used |
 | `src/rewriter/typing_log_reader_main.cc` | `typing_log_reader`: prints the log as plain lines, for the training script |
@@ -71,6 +72,54 @@ the next context.
 The context is left empty after an undo, and when the IME rebuilt the text
 before the cursor from the app (after you move the cursor or switch fields),
 even if that text matches what was logged.
+
+## Later fixes
+
+A conversion can also turn out wrong a little later: you delete it and type it
+again, or select it and reconvert it. The logger notices both from the keys the
+IME sees, never by reading the app's text, and adds a `{"revert":id}` line for
+the old entry, the same line as an undo, encrypted like every line. The
+training script then drops that entry; the new choice is saved as usual.
+
+- **Backspace through a logged word.** After a logged conversion, the IME counts
+  in memory the characters it sends to the app (each confirmed result, and
+  plain characters it passes on) and the Backspaces it passes on. When the
+  Backspaces have gone back through the whole of the logged word, also after a
+  few characters typed after it were deleted first, and the next thing you do
+  is type a new reading (or commit something), the old entry gets a revert line.
+  Deleting and then doing something else (a click, an arrow key) keeps it.
+- **A partly deleted word keeps its entry**: you may have changed only an
+  ending, so the conversion itself may have been right. It is dropped only once
+  the whole word is gone, also if its rest is deleted later together with what
+  you typed in its place.
+- **The first Backspace right after a commit is different.** It is the IME's
+  own "take back" command, so it adds a revert line for that conversion at
+  once, even if you then delete only one character of it. This is how it
+  worked before; see [What gets saved](#what-gets-saved).
+- **Reconversion.** When you select text and reconvert it (かな twice, or the
+  reconvert key) and the selection is exactly one of the last 5 logged results,
+  the old entry gets a revert line when you commit the new choice. Cancelling
+  the reconversion, or committing the same text without a new entry, keeps it.
+  Reconversion matches on the text alone, so reconverting the same word typed
+  somewhere else also drops that entry.
+
+Counting stops, and every entry is kept, on anything that could make the count
+wrong: a mouse click, an arrow key or any other key that moves the cursor, Enter,
+Tab, Delete or Escape passed on to the app, a key with Command, Control or Option
+(also the modifier pressed alone, because shortcuts such as paste or undo often
+never reach the IME as keys), switching to another field or app, switching the
+input mode, direct input or English mode, Undo, a click in the candidate window,
+a password field, Secure Event Input, private input, incognito mode, a history
+setting that saves nothing, more than 60 seconds between two keys, the log
+turned off, and any key the IME cannot account for. Deleting a correct entry by
+mistake is worse than keeping a wrong one.
+
+Nothing new is stored. The count lives in memory only: positions, lengths and
+entry ids, no text. For reconversion the logger keeps the ids of its last 5
+entries with a fingerprint of their results (not the text) in memory; the
+selected text, and the text committed at the end of the reconversion, are
+compared with them and not kept. Revert lines carry only the entry
+id. With the log off nothing is counted. English typing is never logged.
 
 ## Encryption
 
@@ -324,6 +373,16 @@ is in the macOS package.
   short conversions is saved in pieces. Numbers written with 十, 百 or 千, or
   spelled out in kana, are not recognised as numbers.
 - If you turn the logger off between a conversion and its undo, the entry stays.
+- Later fixes are noticed from the keys alone, so the count can be wrong when
+  the app changes the text or the caret in a way the IME never sees: a click
+  that the app does not pass to the IME (some web pages and Electron apps pass
+  it only while you are typing a reading), a menu chosen with the mouse, text
+  inserted by the app itself (autocomplete, a dictation result, a text
+  replacement), or an app that does something else with Backspace. In apps
+  that do not tell the input method about clicks or shortcuts, a click (or a
+  shortcut such as Command+V) followed by Backspace can still drop a correct
+  entry. The 60-second limit keeps such a mistake less likely, and a wrong
+  guess drops only a training entry; it never changes your text.
 - Only the newest conversion can be marked as taken back: after several
   conversions and several Undos, only the last one gets a revert line, and the
   earlier ones stay in the log.
@@ -382,7 +441,11 @@ python3 tools/ai/log_to_pairs.py \
 
 `//rewriter:typing_log_rewriter_test` (filters, permissions, links, clearing,
 nothing plain on disk), the `TypingLogFlowTest` cases of
-`//session:session_handler_input_flow_test` (from key presses to the file),
+`//session:session_handler_input_flow_test` (from key presses to the file,
+later fixes and every stop rule among them),
+`//session:typing_log_fix_tracker_test` (the key counting),
+the `TypingLogFixTrackingTest` cases of `//mac:mozc_imk_input_controller_test`
+(clicks, modifiers, field changes and direct input reported by the client),
 `//rewriter:typing_log_crypto_test` (the format, line numbers, tampering and
 cut records, wiping), `//rewriter:typing_log_writer_test` (conversion of plain
 files, also after a conversion that stopped half way, line numbers, missing,

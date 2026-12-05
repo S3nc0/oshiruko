@@ -483,6 +483,11 @@ message SessionCommand {
     // next-word list. Sent from Output::Callback with the request's number in
     // live_conversion_generation; a stale one is answered with consumed=false.
     APPLY_ENGLISH_NEXT_WORD = 5150;
+
+    // Typing log: stop counting keys after a logged commit (a click, a
+    // shortcut, a field change). Changes nothing else; see
+    // Output.typing_log_fix_tracking.
+    STOP_TYPING_LOG_FIX_TRACKING = 5151;
   }
   required CommandType type = 1;
 
@@ -1624,6 +1629,13 @@ message Output {
   // with consumed = true, because clients ignore the rest of an unconsumed
   // output.
   optional bool pass_key_to_application = 5150 [default = false];
+
+  // Typing log: the converter is counting keys after a logged commit to notice
+  // a later fix (session/typing_log_fix_tracker.h). While it is true, the
+  // client sends STOP_TYPING_LOG_FIX_TRACKING on what the converter does not
+  // see: a click, a Command, Control or Option key, a field or app change,
+  // keys typed in direct input.
+  optional bool typing_log_fix_tracking = 5151 [default = false];
 
   reserved 19;  // Deprecated storage_entry
   reserved 20;  // Deprecated cloud_sync_status

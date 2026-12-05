@@ -41,6 +41,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/algorithm/container.h"
 #include "absl/log/check.h"
 #include "absl/log/log.h"
 #include "absl/strings/match.h"
@@ -2183,6 +2184,28 @@ void Session::EnsureIMEIsOn() {
 }
 
 bool Session::SendCommand(commands::Command* command) {
+  if (command->input().has_command() &&
+      command->input().command().type() ==
+          commands::SessionCommand::STOP_TYPING_LOG_FIX_TRACKING) {
+    // A click, a shortcut or a field change that the converter does not see.
+    // Nothing else changes.
+    typing_log_fix_tracker_.Reset();
+    command->mutable_output()->set_consumed(true);
+    return true;
+  }
+  if (typing_log_fix_step_depth_ > 0) {
+    return SendCommandStep(command);
+  }
+  ++typing_log_fix_step_depth_;
+  BeginTypingLogFixStep();
+  const bool english = WantsEnglishMode(*command);
+  const bool result = SendCommandStep(command);
+  EndTypingLogFixStep(command, english);
+  --typing_log_fix_step_depth_;
+  return result;
+}
+
+bool Session::SendCommandStep(commands::Command* command) {
   UpdateTime();
   UpdatePreferences(command);
   if (!command->input().has_command()) {
@@ -2522,6 +2545,75 @@ bool Session::TestSendKey(commands::Command* command) {
 }
 
 bool Session::SendKey(commands::Command* command) {
+  if (typing_log_fix_step_depth_ > 0) {
+    return SendKeyStep(command);
+  }
+  ++typing_log_fix_step_depth_;
+  BeginTypingLogFixStep();
+  const bool english = WantsEnglishMode(*command);
+  const bool result = SendKeyStep(command);
+  EndTypingLogFixStep(command, english);
+  --typing_log_fix_step_depth_;
+  return result;
+}
+
+void Session::BeginTypingLogFixStep() {
+  // Entries written outside a key (none today) belong to no commit.
+  context_->mutable_converter()->TakeNewTypingLogIds();
+}
+
+bool Session::IsTypingLogPrivate(const commands::Command& command) const {
+  const commands::Context& client = command.input().context();
+  const config::Config& config = context_->GetConfig();
+  // The macOS client marks Secure Event Input as a password field.
+  return client.input_field_type() == commands::Context::PASSWORD ||
+         client.is_private_input() ||
+         context_->composer().GetInputFieldType() ==
+             commands::Context::PASSWORD ||
+         config.incognito_mode() ||
+         config.history_learning_level() != config::Config::DEFAULT_HISTORY;
+}
+
+void Session::EndTypingLogFixStep(commands::Command* command, bool english) {
+  EngineConverterInterface* converter = context_->mutable_converter();
+  TypingLogFixTracker::Step step;
+  step.now = Clock::GetAbslTime();
+  step.logged_ids = converter->TakeNewTypingLogIds();
+  step.private_input = IsTypingLogPrivate(*command);
+  step.english = english || english_ != nullptr ||
+                 context_->state() == ImeContext::DIRECT;
+  if ((typing_log_fix_tracker_.counting() ||
+       typing_log_fix_tracker_.reconversion_pending()) &&
+      !converter->IsTypingLogOn()) {
+    typing_log_fix_tracker_.Reset();  // The log was turned off.
+  }
+  const commands::Input& input = command->input();
+  if (input.has_command() &&
+      input.command().type() == commands::SessionCommand::CONVERT_REVERSE &&
+      !step.private_input && !step.english) {
+    // The selection reaches the converter anyway; only ids come back.
+    const std::vector<uint64_t> ids =
+        converter->FindRecentTypingLogIds(input.command().text());
+    step.reconverted_id = ids.empty() ? 0 : ids.front();
+  }
+  if (typing_log_fix_tracker_.reconversion_pending() &&
+      command->output().has_result()) {
+    // Cancelling a reconversion commits the selection again as it was.
+    const std::vector<uint64_t> ids =
+        converter->FindRecentTypingLogIds(command->output().result().value());
+    step.result_is_reconverted_text =
+        absl::c_linear_search(ids, typing_log_fix_tracker_.reconverted_id());
+  }
+  for (const uint64_t revert_id :
+       typing_log_fix_tracker_.Observe(*command, step)) {
+    converter->RevertTypingLogEntry(revert_id);
+  }
+  if (typing_log_fix_tracker_.counting()) {
+    command->mutable_output()->set_typing_log_fix_tracking(true);
+  }
+}
+
+bool Session::SendKeyStep(commands::Command* command) {
   // A new physical key always invalidates a suspended macro, including a
   // reconversion continuation that has not reached the TSF callback yet.
   ++command_sequence_generation_;

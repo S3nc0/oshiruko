@@ -191,6 +191,14 @@ bool SessionHandlerTool::SubmitCandidate(uint32_t id,
   return EvalCommand(&input, output);
 }
 
+bool SessionHandlerTool::SendCommand(const commands::SessionCommand& command,
+                                     commands::Output* output) {
+  commands::Input input;
+  input.set_type(commands::Input::SEND_COMMAND);
+  *input.mutable_command() = command;
+  return EvalCommand(&input, output);
+}
+
 bool SessionHandlerTool::Reload() {
   commands::Input input;
   input.set_type(commands::Input::RELOAD);

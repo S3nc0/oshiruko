@@ -125,6 +125,11 @@
    *  forgetEnglishKeysIfCaretMoved). */
   bool englishKeysSent_;
 
+  /** The converter is counting keys after a logged commit (typing log, see
+   *  session/typing_log_fix_tracker.h); it must hear about what it does not
+   *  see (stopTypingLogFixTracking). */
+  bool typingLogFixTracking_;
+
   /** The first of two 英数 presses that turn English suggestions on or off. */
   mozc::mac::EnglishToggleDoublePress englishTogglePress_;
   /** The first of two かな presses that turn live conversion on or off. */
@@ -165,6 +170,7 @@
 @property(readwrite, assign) bool useZenzContextAcquisitionForTest;
 @property(readwrite, assign) int secureEventInputStateForTest;
 @property(readonly) bool hasDelayedSessionCommandForTest;
+@property(readonly) bool typingLogFixTrackingForTest;
 @property(readonly) NSString *lastEnglishToggleMessageForTest;
 @property(readwrite, copy) NSString *uiLanguageForTest;
 @property(readwrite, retain) EnglishToggleIndicator *englishToggleIndicatorForTest;
