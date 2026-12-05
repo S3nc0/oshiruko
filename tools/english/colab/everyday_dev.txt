@@ -1,0 +1,125 @@
+# Everyday English lines for the validation loss during training (made up for
+# this purpose; not anyone's real writing). The notebook only measures the
+# loss on them, never trains on them. They are separate from the everyday test
+# set that scores the final model on the Mac.
+Hey, are you around this afternoon?
+I just got your message and will reply properly tonight.
+The bakery on the corner has the best bread in town.
+Could you please check the numbers in the spreadsheet before you send it?
+We should meet halfway so neither of us has to drive too far.
+My laptop keeps freezing when I open too many tabs.
+Thanks a lot, that really helps.
+I'm cooking pasta tonight if you want to join us.
+The power went out for a few hours last night.
+Would Wednesday at ten work for you?
+Please let the team know that the deadline has changed.
+I can't remember the last time I went to the cinema.
+Do you have a spare umbrella I could borrow?
+It's raining so hard that I can barely see the road.
+I'll drop the books off at your place on my way to work.
+Let me know which day suits you best.
+We had a long walk along the river and stopped for ice cream.
+The hotel room was small but very clean.
+Is it too late to sign up for the class?
+I hope the new medicine helps with the pain.
+Could you water my plants while I'm away next week?
+I'm sorry, the link in my last email was broken.
+There is a lot of traffic on the bridge, so I will be late.
+We are thinking of painting the bedroom a lighter color.
+My grandmother turns ninety next month.
+Do you know anyone who could help us move on Sunday?
+I finally managed to fix the leaking tap in the bathroom.
+Thank you for organizing everything, it was a great evening.
+The children want to go camping this summer.
+I'm not hungry yet, maybe later.
+Can you tell me where the nearest post office is?
+I have to return these shoes because they are too small.
+We are meeting the new neighbors for drinks on Friday.
+Please call me back as soon as you can.
+I'm halfway through the book and I love it so far.
+Would you like me to book a table for us?
+The store gave me the wrong change.
+I've been waiting at the bus stop for twenty minutes.
+Let's go for a bike ride if the weather is nice.
+I'm sending you the invoice for last month.
+Could we talk on the phone instead of writing back and forth?
+I left a note on the fridge for you.
+The cat knocked a glass off the table again.
+I'm sorry I snapped at you earlier, I was stressed.
+Do you prefer tea or coffee in the morning?
+We will need to rent a bigger car for the trip.
+My back hurts from sitting at the desk all day.
+I just booked the flights for our holiday.
+Please make sure the windows are closed before you leave.
+It was the best meal I have had in a long time.
+I'll text you the address of the restaurant.
+How are the preparations for the move going?
+We're out of milk again, can you get some on the way home?
+I'd be glad to help with the garden this weekend.
+The kids are playing in the snow for the first time this year.
+Can you send me a photo of the broken part?
+I'm going to sleep on it and decide tomorrow.
+Thanks for your kind words, they made my day.
+There is a problem with my account and I can't log in.
+I need to take the car in for a service next week.
+Would it be all right if I came a little earlier?
+Our flight was cancelled, so we are staying one more night.
+I really enjoyed the concert last Saturday.
+Let me know if you want to split the cost of the gift.
+I forgot my lunch at home, so I'll buy something nearby.
+The meeting room is booked, so let's use the kitchen.
+Have you tried the new cafe next to the station?
+I'm going to call my parents this evening.
+Please don't forget to sign the form before Thursday.
+We should clean out the garage this spring.
+I'm stuck in a meeting and can't talk right now.
+Did you manage to find a parking spot?
+The heating isn't working, so it's freezing in here.
+I think the shop has moved to a new address.
+It's such a lovely day, let's eat outside.
+I'll leave the spare key with the neighbor.
+Could you write down the recipe for me?
+My son has a football match on Saturday morning.
+I have a few questions about the bill.
+We are running a bit behind schedule today.
+Sorry, I sent that message to the wrong person.
+Do you want to watch something together tonight?
+The new phone is much faster than my old one.
+I'll be on vacation for the next two weeks.
+Can you remind me what time the party starts?
+I'm glad everything worked out in the end.
+Let's take a picture before everyone leaves.
+I'm trying to eat more vegetables this year.
+We missed the last train and had to take a taxi.
+Please let me know if you would like to change anything.
+The washing machine is making a loud noise again.
+I'd rather stay home tonight if that's okay.
+Can you check if I left my glasses on the table?
+Thank you for waiting, I'm almost ready.
+I've signed up for a cooking class on Tuesdays.
+We will send you a reminder the day before your appointment.
+Is it possible to change the delivery date?
+I'm sorry, I don't have any cash on me.
+The view from the top of the hill was incredible.
+I'll write the summary and share it with everyone.
+Do you think we need to bring jackets?
+My friend recommended this place for brunch.
+Let me know once you have arrived at the hotel.
+It took me hours to put the new shelf together.
+Could you lower the price a little if I buy two?
+I'm feeling a bit nervous about the test tomorrow.
+We had a quiet weekend at home and it was perfect.
+I can't find my headphones anywhere.
+Please be careful, the roads are icy this morning.
+Thanks for the update, I'll keep an eye on it.
+What would you like to do for your birthday this year?
+I think we should ask for a second opinion.
+The library is open late on Thursdays.
+I'll pay you back as soon as I get my salary.
+Are you still interested in the concert tickets?
+I'm making a list of things we need for the trip.
+Sorry for the noise last night, we had some friends over.
+Could you show me how this works when you have time?
+I've just put the kettle on, come in and sit down.
+We need to decide on a date for the meeting soon.
+Let's catch up properly when things are less busy.

@@ -364,6 +364,7 @@ class ScriptTest(unittest.TestCase):
         (repo / "tools" / "tests").mkdir(parents=True)
         (repo / "tools" / "release" / "tests").mkdir(parents=True)
         (repo / "tools" / "zenz_runtime").mkdir(parents=True)
+        (repo / "tools" / "english" / "tests").mkdir(parents=True)
         (repo / "tools" / "dictionary" / "tests").mkdir(parents=True)
         (repo / "src" / "mac").mkdir(parents=True)
         (repo / "src" / "build_tools").mkdir(parents=True)
@@ -397,6 +398,7 @@ class ScriptTest(unittest.TestCase):
             "tools/tests/test_macos_offline_audit.py",
             "tools/release/tests/test_stub.py",
             "tools/zenz_runtime/test_stub.py",
+            "tools/english/tests/test_stub.py",
             "tools/dictionary/tests/test_convert_nico_pixiv_pos.py",
             "tools/dictionary/tests/test_pin_dictionary_inputs.py",
             "tools/dictionary/tests/test_oshiruko_ut.py",

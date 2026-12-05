@@ -324,6 +324,12 @@ python3 tools/ai/score_english.py \
     printed as `n/a (mock)`, excluded from Overall Top-1 / Top-K, and flagged
     `MOCK RESULT — NOT A REAL MODEL SCORE`.
 
+`score_english.py` approximates next-word rows. To score next-word models
+exactly the way the app asks them (prompt rules, word list filter, top 3), and
+for the English model trained on open papers (computer science papers mixed
+with general English), see
+[English next-word model on papers](english_papers_colab.md).
+
 ## Writing test sentences
 
 `tools/ai/testset_builder.sh` shows one short writing prompt at a time, so you

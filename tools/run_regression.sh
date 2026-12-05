@@ -298,6 +298,8 @@ if (( ! QUICK )) && command -v python3 >/dev/null; then
   run_check mac-postflight python3 src/mac/test_postflight_mozkey_oss_filter.py
   run_check release-tools python3 -m unittest discover -s tools/release/tests -p 'test_*.py'
   run_check zenz-runtime-lock python3 -m unittest discover -s tools/zenz_runtime -p 'test_*.py'
+  # English next-word papers training: Colab module, notebook, scorer (stdlib).
+  run_check english-tools python3 -m unittest discover -s tools/english/tests -p 'test_*.py'
   # tools/dictionary/tests/test_merge_ut_patch.py needs the patched merge
   # script that prepare_daily_dictionary.sh creates; that script runs it.
   run_check dictionary-tools python3 -m unittest \
