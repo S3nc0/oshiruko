@@ -31,13 +31,16 @@
 #include "rewriter/typing_log_rewriter.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
+#include "absl/synchronization/mutex.h"
 #include "absl/time/time.h"
 #include "base/clock_mock.h"
 #include "base/file_util.h"
@@ -47,6 +50,9 @@
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "request/conversion_request.h"
+#include "rewriter/typing_log_crypto.h"
+#include "rewriter/typing_log_fake_key_store.h"
+#include "rewriter/typing_log_reader.h"
 #include "testing/gmock.h"
 #include "testing/gunit.h"
 #include "testing/mozctest.h"
@@ -81,9 +87,22 @@ class TypingLogRewriterTest : public testing::TestWithTempUserProfile {
 
   std::string LogPath() const { return Path("typing-2026-12.jsonl"); }
 
-  // Returns "" if there is no log.
-  std::string Log() const {
+  // The log file as it is on disk. Returns "" if there is no log.
+  std::string RawLog() {
+    rewriter_.writer_for_testing().Flush();
     return FileUtil::GetContents(LogPath()).value_or("");
+  }
+
+  // The log decrypted. Returns "" if there is no log.
+  std::string Log() {
+    typing_log::FakeKeyStore store(keys_);
+    typing_log::LogReader reader(&store);
+    std::string plain;
+    reader.Read(RawLog(), &plain);
+    EXPECT_EQ(reader.counts().plain, 0) << "plain text on disk";
+    EXPECT_EQ(reader.counts().damaged, 0);
+    EXPECT_TRUE(reader.counts().no_key.empty());
+    return plain;
   }
 
   static Segments MakeSegments(const KeyValues& history,
@@ -112,6 +131,7 @@ class TypingLogRewriterTest : public testing::TestWithTempUserProfile {
     rewriter_.Finish(ConversionRequestBuilder().SetConfig(config_)
                          .SetContext(context_).SetRequest(request_).Build(),
                      MakeSegments(history, conversion, id));
+    rewriter_.writer_for_testing().Flush();
   }
 
   // Commits `output` and returns whether anything was written.
@@ -126,7 +146,11 @@ class TypingLogRewriterTest : public testing::TestWithTempUserProfile {
   config::Config config_;
   commands::Context context_;
   commands::Request request_;
-  TypingLogRewriter rewriter_;
+  // Keys live here; the login keychain is never used.
+  std::shared_ptr<typing_log::FakeKeys> keys_ =
+      std::make_shared<typing_log::FakeKeys>();
+  TypingLogRewriter rewriter_{dir_,
+                              std::make_unique<typing_log::FakeKeyStore>(keys_)};
 };
 
 TEST_F(TypingLogRewriterTest, WritesNothingWithoutEnabledFile) {
@@ -489,6 +513,61 @@ TEST_F(TypingLogRewriterTest, ClearDeletesLogsAndKeepsTheSwitch) {
   EXPECT_EQ(Log(), "");  // Nothing left to undo.
 }
 
+// The file on disk holds records only: no reading, result, context or id in
+// plain text, for entries and revert lines alike.
+TEST_F(TypingLogRewriterTest, NeverWritesPlainText) {
+  Enable();
+  Commit({}, {{"ひみつのあいことば", "秘密の合言葉"}}, 41);
+  Commit({{"ひみつのあいことば", "秘密の合言葉"}}, {{"きしゃの", "貴社の"}}, 42);
+  rewriter_.Revert(MakeSegments({}, {}, 42));
+  const std::string raw = RawLog();
+  ASSERT_FALSE(raw.empty());
+  for (const absl::string_view text :
+       {"ひみつ", "秘密", "合言葉", "貴社", "きしゃ", "revert", "reading",
+        "context", "\"t\""}) {
+    EXPECT_FALSE(absl::StrContains(raw, text)) << text << "\n" << raw;
+  }
+  int lines = 0;
+  for (const absl::string_view line :
+       absl::StrSplit(raw, '\n', absl::SkipEmpty())) {
+    typing_log::Record record;
+    EXPECT_TRUE(typing_log::ParseRecord(line, &record)) << line;
+    EXPECT_EQ(record.key_id, keys_->Ids()[0]);
+    ++lines;
+  }
+  EXPECT_EQ(lines, 3);
+  EXPECT_TRUE(absl::EndsWith(Log(), "{\"revert\":42}\n")) << Log();
+}
+
+// Without a key nothing is written, not even in plain text, and the undo of
+// such an entry adds nothing either.
+TEST_F(TypingLogRewriterTest, WritesNothingWithoutAKey) {
+  Enable();
+  {
+    absl::MutexLock lock(keys_->mutex);
+    keys_->locked = true;
+  }
+  Commit({}, {{"きしゃ", "貴社"}}, 7);
+  rewriter_.Revert(MakeSegments({}, {}, 7));
+  EXPECT_FALSE(FileUtil::FileExists(LogPath()).ok());
+  EXPECT_EQ(rewriter_.writer_for_testing().counts().no_key, 1);
+}
+
+// The plain log of an earlier version becomes encrypted at the first write.
+TEST_F(TypingLogRewriterTest, ConvertsAnEarlierPlainLog) {
+  Enable();
+  const std::string earlier =
+      "{\"t\":\"2026-12-01T08:00:00+00:00\",\"id\":5,\"context\":\"\","
+      "\"reading\":\"せんじつは\",\"output\":\"先日は\","
+      "\"segs\":[[\"せんじつは\",\"先日は\"]]}\n{\"revert\":5}\n";
+  ASSERT_OK(FileUtil::SetContents(LogPath(), earlier));
+  Commit({}, {{"きしゃ", "貴社"}}, 6);
+  EXPECT_FALSE(absl::StrContains(RawLog(), "先日")) << RawLog();
+  const std::string log = Log();
+  EXPECT_TRUE(absl::StartsWith(log, earlier)) << log;
+  EXPECT_TRUE(absl::StrContains(log, "\"output\":\"貴社\"")) << log;
+}
+
 TEST_F(TypingLogRewriterTest, JsonEscape) {
   EXPECT_EQ(TypingLogRewriter::JsonEscape("a\"b\\c\n\r\t\x01あ"),
             "a\\\"b\\\\c\\n\\r\\t\\u0001あ");
@@ -504,7 +583,7 @@ TEST_F(TypingLogRewriterTest, OwnerOnlyPermissions) {
   Enable();
   ASSERT_EQ(::chmod(dir_.c_str(), 0755), 0);
   const mode_t old_umask = ::umask(0);
-  Commit({}, {{"きしゃ", "貴社"}});
+  Commit({}, {{"きしゃ", "貴社"}});  // Waits for the writer thread.
   ::umask(old_umask);
   EXPECT_EQ(Mode(dir_), 0700);
   EXPECT_EQ(Mode(LogPath()), 0600);

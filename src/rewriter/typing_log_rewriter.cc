@@ -31,14 +31,11 @@
 #include "rewriter/typing_log_rewriter.h"
 
 #include <algorithm>
-#include <cerrno>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
+#include <memory>
 #include <string>
-#include <system_error>
 #include <utility>
-#include <vector>
 
 #include "absl/log/log.h"
 #include "absl/strings/match.h"
@@ -58,23 +55,14 @@
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "request/conversion_request.h"
-
-#ifdef _WIN32
-#include <fstream>
-#else  // _WIN32
-#include <dirent.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif  // _WIN32
+#include "rewriter/typing_log_key_chooser.h"
+#include "rewriter/typing_log_key_store.h"
+#include "rewriter/typing_log_writer.h"
 
 namespace mozc {
 namespace {
 
 constexpr absl::string_view kDirName = "typing_log";
-constexpr absl::string_view kEnabledFlag = "ENABLED";
-constexpr absl::string_view kFilePrefix = "typing-";
-constexpr absl::string_view kFileSuffix = ".jsonl";
 // How much of the text before the cursor to keep, in characters.
 constexpr size_t kMaxContextChars = 40;
 // How much already logged text to remember, in characters. It has to cover the
@@ -90,60 +78,6 @@ std::string LastChars(absl::string_view text, size_t n) {
   }
   return std::string(Util::Utf8SubString(text, len - n));
 }
-
-#ifndef _WIN32
-class ScopedFd {
- public:
-  explicit ScopedFd(int fd) : fd_(fd) {}
-  ScopedFd(const ScopedFd&) = delete;
-  ScopedFd& operator=(const ScopedFd&) = delete;
-  ~ScopedFd() {
-    if (fd_ >= 0) {
-      ::close(fd_);
-    }
-  }
-  bool ok() const { return fd_ >= 0; }
-  int get() const { return fd_; }
-
- private:
-  const int fd_;
-};
-
-// Opens the log folder. Fails if it is a symbolic link, because the target may
-// be a shared or synced folder, or if it belongs to another user.
-int OpenLogDir(const std::string& log_dir) {
-  const int fd =
-      ::open(log_dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-  if (fd < 0) {
-    return -1;
-  }
-  struct stat st;
-  if (::fstat(fd, &st) != 0 || st.st_uid != ::geteuid()) {
-    ::close(fd);
-    return -1;
-  }
-  return fd;
-}
-
-// Opens the log folder only if logging is on: `ENABLED` must be a regular file
-// of the user with no other name (a hard link could point at a file that
-// someone else controls). Writing goes through the returned folder, so the
-// switch and the log file are checked in the same folder.
-int OpenEnabledLogDir(const std::string& log_dir) {
-  const int fd = OpenLogDir(log_dir);
-  if (fd < 0) {
-    return -1;
-  }
-  struct stat st;
-  if (::fstatat(fd, std::string(kEnabledFlag).c_str(), &st,
-                AT_SYMLINK_NOFOLLOW) != 0 ||
-      !S_ISREG(st.st_mode) || st.st_uid != ::geteuid() || st.st_nlink != 1) {
-    ::close(fd);
-    return -1;
-  }
-  return fd;
-}
-#endif  // !_WIN32
 
 // Full-width ASCII (U+FF01..U+FF5E) to ASCII and U+3000 to a space, plus the
 // look-alikes in Mozc's own table (such as U+2212 and U+301C).
@@ -229,68 +163,16 @@ TypingLogRewriter::TypingLogRewriter()
           SystemUtil::GetUserProfileDirectory(), kDirName)) {}
 
 TypingLogRewriter::TypingLogRewriter(std::string log_dir)
-    : log_dir_(std::move(log_dir)) {}
+    : TypingLogRewriter(std::move(log_dir),
+                        typing_log::CreateDefaultKeyStore()) {}
+
+TypingLogRewriter::TypingLogRewriter(
+    std::string log_dir, std::unique_ptr<typing_log::KeyStore> store)
+    : log_dir_(std::move(log_dir)),
+      writer_(std::make_unique<TypingLogWriter>(log_dir_, std::move(store))) {}
 
 bool TypingLogRewriter::IsEnabled() const {
-#ifdef _WIN32
-  return FileUtil::FileExists(FileUtil::JoinPath(log_dir_, kEnabledFlag)).ok();
-#else   // _WIN32
-  const ScopedFd dir(OpenEnabledLogDir(log_dir_));
-  return dir.ok();
-#endif  // _WIN32
-}
-
-bool TypingLogRewriter::AppendLine(absl::string_view line) const {
-  const std::string name = absl::StrCat(
-      kFilePrefix,
-      absl::FormatTime("%Y-%m", Clock::GetAbslTime(), Clock::GetTimeZone()),
-      kFileSuffix);
-  const std::string data = absl::StrCat(line, "\n");
-#ifdef _WIN32
-  std::ofstream out(FileUtil::JoinPath(log_dir_, name),
-                    std::ios::app | std::ios::binary);
-  out << data;
-  out.close();
-  return out.good();
-#else   // _WIN32
-  // Checks the switch again, through the folder that is written to.
-  const ScopedFd dir(OpenEnabledLogDir(log_dir_));
-  if (!dir.ok()) {
-    return false;
-  }
-  // Owner-only folder and file, whatever the umask or earlier modes were. The
-  // modes are set before any text is written.
-  if (::fchmod(dir.get(), 0700) != 0) {
-    LOG(WARNING) << "typing log: cannot use the log folder";
-    return false;
-  }
-  // O_NONBLOCK keeps a FIFO with this name from blocking the converter.
-  const ScopedFd file(::openat(
-      dir.get(), name.c_str(),
-      O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC,
-      0600));
-  struct stat st;
-  if (!file.ok() || ::fstat(file.get(), &st) != 0 || !S_ISREG(st.st_mode) ||
-      st.st_uid != ::geteuid() || st.st_nlink != 1 ||
-      ::fchmod(file.get(), 0600) != 0) {
-    LOG(WARNING) << "typing log: cannot use the log file";
-    return false;
-  }
-  size_t written = 0;
-  while (written < data.size()) {
-    const ssize_t n =
-        ::write(file.get(), data.data() + written, data.size() - written);
-    if (n < 0 && errno == EINTR) {
-      continue;
-    }
-    if (n <= 0) {
-      LOG(WARNING) << "typing log: write failed";
-      return false;
-    }
-    written += n;
-  }
-  return true;
-#endif  // _WIN32
+  return TypingLogWriter::IsEnabled(log_dir_);
 }
 
 // Skips text that could be personal or secret: email addresses, numbers (phone,
@@ -433,7 +315,9 @@ bool TypingLogRewriter::MaybeLog(const ConversionRequest& request,
   if (Util::CharsLen(reading) >= 2) {
     const std::string time = absl::FormatTime(
         "%Y-%m-%dT%H:%M:%S%Ez", Clock::GetAbslTime(), Clock::GetTimeZone());
-    if (!AppendLine(absl::StrCat(
+    // Queued for the writer thread, which encrypts it and checks again that
+    // logging is on.
+    if (!writer_->AddEntry(segments.revert_id(), absl::StrCat(
             "{\"t\":\"", time, "\",\"id\":", segments.revert_id(),
             ",\"context\":\"", JsonEscape(GetContext(segments)),
             "\",\"reading\":\"", JsonEscape(reading), "\",\"output\":\"",
@@ -493,77 +377,16 @@ void TypingLogRewriter::LogRevert(uint64_t revert_id) {
     return;
   }
   // The training script drops entries whose id was reverted. The record holds
-  // the id only. AppendLine checks that logging is on.
-  if (AppendLine(absl::StrCat("{\"revert\":", revert_id, "}"))) {
-    logged_ids_.erase(it);
-  }
-}
-
-bool TypingLogRewriter::IsLogFileName(absl::string_view name) {
-  return name.size() > kFilePrefix.size() + kFileSuffix.size() &&
-         absl::StartsWith(name, kFilePrefix) &&
-         absl::EndsWith(name, kFileSuffix);
+  // the id only. The writer writes it only if it wrote the entry, and checks
+  // that logging is on.
+  writer_->AddRevert(revert_id);
+  logged_ids_.erase(it);
 }
 
 void TypingLogRewriter::Clear() {
   logged_text_.clear();
   logged_ids_.clear();
-
-#ifdef _WIN32
-  // Collect first: removing files while reading a folder can skip entries.
-  std::vector<std::filesystem::path> logs;
-  std::error_code ec;
-  for (std::filesystem::directory_iterator it(log_dir_, ec), end;
-       !ec && it != end; it.increment(ec)) {
-    if (IsLogFileName(it->path().filename().string()) &&
-        it->is_regular_file(ec)) {
-      logs.push_back(it->path());
-    }
-  }
-  for (const std::filesystem::path& log : logs) {
-    std::error_code remove_error;
-    if (!std::filesystem::remove(log, remove_error)) {
-      LOG(ERROR) << "typing log: cannot delete a log file: "
-                 << remove_error.message();
-    }
-  }
-#else   // _WIN32
-  // Same checks as for writing: a linked folder or one of another user is not
-  // read, so nothing outside the profile is deleted.
-  const int fd = OpenLogDir(log_dir_);
-  if (fd < 0) {
-    return;
-  }
-  const int list_fd = ::dup(fd);
-  const ScopedFd dir(fd);
-  DIR* const list = list_fd < 0 ? nullptr : ::fdopendir(list_fd);
-  if (list == nullptr) {
-    if (list_fd >= 0) {
-      ::close(list_fd);
-    }
-    LOG(ERROR) << "typing log: cannot read the log folder";
-    return;
-  }
-  // Collect first: removing files while reading a folder can skip entries.
-  std::vector<std::string> logs;
-  while (const struct dirent* entry = ::readdir(list)) {
-    if (IsLogFileName(entry->d_name)) {
-      logs.emplace_back(entry->d_name);
-    }
-  }
-  ::closedir(list);
-  for (const std::string& name : logs) {
-    struct stat st;
-    // Only regular files: links and folders with a log name stay.
-    if (::fstatat(dir.get(), name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(st.st_mode)) {
-      continue;
-    }
-    if (::unlinkat(dir.get(), name.c_str(), 0) != 0) {
-      LOG(ERROR) << "typing log: cannot delete a log file, errno " << errno;
-    }
-  }
-#endif  // _WIN32
+  writer_->Clear();
 }
 
 }  // namespace mozc

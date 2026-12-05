@@ -35,7 +35,9 @@ load(
     "mozc_cc_binary",
     "mozc_cc_library",
     "mozc_cc_test",
+    "mozc_objc_library",
     "mozc_py_binary",
+    "mozc_select",
     "mozc_select_enable_usage_rewriter",
 )
 
@@ -793,6 +795,9 @@ mozc_cc_library(
     hdrs = ["typing_log_rewriter.h"],
     deps = [
         ":rewriter_interface",
+        ":typing_log_key_chooser",
+        ":typing_log_key_store",
+        ":typing_log_writer",
         "//base:clock",
         "//base:file_util",
         "//base:system_util",
@@ -817,6 +822,9 @@ mozc_cc_test(
     size = "small",
     srcs = ["typing_log_rewriter_test.cc"],
     deps = [
+        ":typing_log_crypto",
+        ":typing_log_fake_key_store",
+        ":typing_log_reader_lib",
         ":typing_log_rewriter",
         "//base:clock_mock",
         "//base:file_util",
@@ -830,7 +838,212 @@ mozc_cc_test(
         "//testing:mozctest",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/synchronization",
         "@com_google_absl//absl/time",
+    ],
+)
+
+# Typing log encryption: AES-256-CBC + HMAC-SHA256 from CommonCrypto.
+mozc_cc_library(
+    name = "typing_log_crypto",
+    srcs = ["typing_log_crypto.cc"],
+    hdrs = ["typing_log_crypto.h"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:string_view",
+    ],
+)
+
+mozc_cc_test(
+    name = "typing_log_crypto_test",
+    size = "small",
+    srcs = ["typing_log_crypto_test.cc"],
+    deps = [
+        ":typing_log_crypto",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:string_view",
+    ],
+)
+
+mozc_cc_library(
+    name = "typing_log_key_store",
+    hdrs = ["typing_log_key_store.h"],
+    visibility = ["//:__subpackages__"],
+    deps = ["@com_google_absl//absl/strings:string_view"],
+)
+
+mozc_cc_library(
+    name = "typing_log_fake_key_store",
+    testonly = True,
+    hdrs = ["typing_log_fake_key_store.h"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_key_store",
+        "@com_google_absl//absl/container:flat_hash_set",
+        "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/synchronization",
+    ],
+)
+
+# The login Keychain (macOS only).
+mozc_objc_library(
+    name = "typing_log_keychain",
+    srcs = ["typing_log_keychain.mm"],
+    hdrs = ["typing_log_keychain.h"],
+    sdk_frameworks = [
+        "CoreFoundation",
+        "Security",
+    ],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_key_store",
+        "@com_google_absl//absl/strings:string_view",
+    ],
+)
+
+# Uses a temporary keychain file only, and only when the keychain search list
+# it sees is empty (HOME is the test's temporary folder).
+mozc_cc_test(
+    name = "typing_log_keychain_test",
+    size = "small",
+    srcs = ["typing_log_keychain_test.cc"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_key_chooser",
+        ":typing_log_key_store",
+        ":typing_log_keychain",
+        ":typing_log_reader_lib",
+        ":typing_log_writer",
+        "//base:file_util",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_library(
+    name = "typing_log_key_chooser",
+    srcs = ["typing_log_key_chooser.cc"],
+    hdrs = ["typing_log_key_chooser.h"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_key_store",
+        "@com_google_absl//absl/base:no_destructor",
+        "@com_google_absl//absl/synchronization",
+        "@com_google_absl//absl/time",
+    ] + mozc_select(
+        macos = [":typing_log_keychain"],
+    ),
+)
+
+mozc_cc_test(
+    name = "typing_log_key_chooser_test",
+    size = "small",
+    srcs = ["typing_log_key_chooser_test.cc"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_fake_key_store",
+        ":typing_log_key_chooser",
+        ":typing_log_key_store",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/synchronization",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_library(
+    name = "typing_log_writer",
+    srcs = ["typing_log_writer.cc"],
+    hdrs = ["typing_log_writer.h"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_key_chooser",
+        ":typing_log_key_store",
+        "//base:clock",
+        "//base:file_util",
+        "@com_google_absl//absl/base:core_headers",
+        "@com_google_absl//absl/base:no_destructor",
+        "@com_google_absl//absl/container:flat_hash_map",
+        "@com_google_absl//absl/container:flat_hash_set",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/synchronization",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_test(
+    name = "typing_log_writer_test",
+    size = "small",
+    srcs = ["typing_log_writer_test.cc"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_fake_key_store",
+        ":typing_log_key_chooser",
+        ":typing_log_reader_lib",
+        ":typing_log_writer",
+        "//base:clock_mock",
+        "//base:file_util",
+        "//base:system_util",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:string_view",
+        "@com_google_absl//absl/synchronization",
+        "@com_google_absl//absl/time",
+    ],
+)
+
+mozc_cc_library(
+    name = "typing_log_reader_lib",
+    srcs = ["typing_log_reader.cc"],
+    hdrs = ["typing_log_reader.h"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_key_store",
+        "@com_google_absl//absl/container:flat_hash_map",
+        "@com_google_absl//absl/container:flat_hash_set",
+        "@com_google_absl//absl/functional:function_ref",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/strings:string_view",
+    ],
+)
+
+mozc_cc_test(
+    name = "typing_log_reader_test",
+    size = "small",
+    srcs = ["typing_log_reader_test.cc"],
+    deps = [
+        ":typing_log_crypto",
+        ":typing_log_fake_key_store",
+        ":typing_log_reader_lib",
+        "//base:file_util",
+        "//base:system_util",
+        "//testing:gunit_main",
+        "//testing:mozctest",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/synchronization",
+    ],
+)
+
+# Prints the typing log as plain lines for tools/ai/log_to_pairs.py:
+#   bazelisk build //rewriter:typing_log_reader
+mozc_cc_binary(
+    name = "typing_log_reader",
+    srcs = ["typing_log_reader_main.cc"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [
+        ":typing_log_key_store",
+        ":typing_log_keychain",
+        ":typing_log_reader_lib",
     ],
 )
 

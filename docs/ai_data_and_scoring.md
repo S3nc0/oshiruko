@@ -133,6 +133,7 @@ ready to feed into `make_japanese_pairs.py` via `--owner-jsonl`:
 
 ```sh
 python3 tools/ai/log_to_pairs.py \
+  --reader src/bazel-bin/rewriter/typing_log_reader \
   --log-dir "$HOME/Library/Application Support/Mozc/typing_log" \
   --out ~/ime/pairs/typing-log \
   --exclude ~/ime/exclude.txt \
@@ -140,6 +141,12 @@ python3 tools/ai/log_to_pairs.py \
   --testset ~/ime/testset/general.tsv
 ```
 
+*   Reads the encrypted log through `--reader` (the `typing_log_reader` tool,
+    `bazelisk build --config oss_macos //rewriter:typing_log_reader` in `src/`),
+    run once for all encrypted files and in memory only; macOS may ask, at
+    most once per key in a run, to let the reader use the Keychain key. Plain
+    logs from before encryption are read with or without it. See
+    [the typing log guide](typing_logger.md#encryption).
 *   Preserves revert (`{"revert": id}`), katakana/raw exclude matching,
     deduplication, and stable 5% SHA-1 hold-out behaviour.
 *   Normalizes readings through `fullwidthascii-halfwidthascii.tsv` +

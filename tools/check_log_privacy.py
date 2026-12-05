@@ -115,7 +115,7 @@ ALLOWED_OPERANDS: dict[tuple[str, str], str] = {
     # or the OS.
     ("src/base/file_util.cc", "s"): "absl::Status of a file operation",
     ("src/rewriter/user_segment_history_rewriter.cc", "s"): "absl::Status of a file operation",
-    ("src/rewriter/typing_log_rewriter.cc", "remove_error.message()"): "std::error_code text from the OS",
+    ("src/rewriter/typing_log_writer.cc", "remove_error.message()"): "std::error_code text from the OS",
     ("src/session/zenz_client_factory.cc", "e.what()"): "std::exception text from the library",
     ("src/client/client.cc", "client->GetLastIPCError()"): "IPC error enum",
     ("src/ipc/mach_ipc.cc", "GetBootstrapError(kr)"): "fixed text for a Mach error code",
