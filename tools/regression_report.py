@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Judges one `bazelisk test` run for tools/run_regression.sh.
 
 Input is Bazel's build event JSON (--build_event_json_file) and the test.xml

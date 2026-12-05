@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Convert a fine-tuned Zenz Hugging Face checkpoint to F16 GGUF via llama.cpp v0.7.0.
 
 Upstream llama.cpp v0.7.0's conversion/base.py does not list the BPE pre-tokenizer

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#licence"><img src="docs/images/readme/badges/licence.svg" alt="Licence: not chosen yet"></a>
+  <a href="#licence"><img src="docs/images/readme/badges/licence.svg" alt="Licence: BSD-3-Clause"></a>
   <a href="#quick-start"><img src="docs/images/readme/badges/macos.svg" alt="macOS 12 or later, Apple Silicon"></a>
   <a href="docs/build_oshiruko_macos.md"><img src="docs/images/readme/badges/bazel.svg" alt="Build: Bazel"></a>
   <a href="docs/build_oshiruko_macos.md"><img src="docs/images/readme/badges/qt.svg" alt="Settings: Qt 6.9"></a>
@@ -203,23 +203,28 @@ This README (in both languages), the changelog and the docs are updated as work 
 
 ## Credits
 
-Oshiruko stands on these projects; the ones marked *planned* are not used in the code yet. Built IMEs, dictionaries and models are for personal use only.
+Oshiruko stands on these projects; the ones marked *planned* are not used in the code yet. The full list of what the macOS package contains, with every copyright notice and licence text, is [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the app shows it under **About → Licences**. The licence decisions and the release checklist are in [docs/release_licences.md](docs/release_licences.md). Public release packages leave out the mozcdic-ut-jawiki and mozcdic-ut-neologd dictionaries; a build that adds them with `tools/dictionary/prepare_oshiruko_ut.sh` is for personal use only.
 
 | Project | Used for | Licence |
 | --- | --- | --- |
 | [Mozc](https://github.com/google/mozc) | Conversion engine | BSD-3-Clause (code) |
-| [Mozkey](https://github.com/koyasi777/mozkey) | Mozc + Zenz on macOS, base of the fork ([its README](docs/upstream/README.mozkey.md)) | See its LICENSE |
-| [merge-ut-dictionaries](https://github.com/utuhiro78/merge-ut-dictionaries) | UT dictionaries | Apache 2.0 (code), mixed (data) |
-| [Zenz](https://huggingface.co/Miwa-Keita) | Japanese AI models | CC BY-SA 4.0 |
-| [SymSpell](https://github.com/wolfgarbe/symspell) | Word list and algorithm for English completion and spelling | MIT |
+| [Mozkey](https://github.com/koyasi777/mozkey) | Mozc + Zenz on macOS, base of the fork ([its README](docs/upstream/README.mozkey.md)) | Mozc's LICENSE (BSD-3-Clause) |
+| [Qt](https://www.qt.io/) 6.9.1 (qtbase) | Settings, About and dictionary windows (shipped as shared frameworks) | LGPL-3.0 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the models (`llama-server`) | MIT |
+| [Abseil](https://github.com/abseil/abseil-cpp), [Protocol Buffers](https://github.com/protocolbuffers/protobuf) | Libraries linked into the IME | Apache 2.0; BSD-3-Clause |
+| [merge-ut-dictionaries](https://github.com/utuhiro78/merge-ut-dictionaries) | UT dictionaries | Apache 2.0 (code), mixed (data); each source is listed in the notices |
+| [Zenz](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) | Japanese AI model | Model card: Apache 2.0; its base model [gpt2-small-japanese-char](https://huggingface.co/ku-nlp/gpt2-small-japanese-char): CC BY-SA 4.0 (unresolved; a question to the author has been drafted) |
+| [SymSpell](https://github.com/wolfgarbe/symspell) | Word list and algorithm for English completion and spelling | MIT; word list also CC BY 3.0 and SCOWL notices |
 | [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) | English next-word model | Apache 2.0 |
-| [Codixel](https://github.com/mankidev/codixel) | Pixel-art logo | MIT |
-| [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Generated the M3 colour schemes | Apache 2.0 |
+| [Codixel](https://github.com/mankidev/codixel) | Tool used to draw the pixel-art logo (not shipped) | MIT |
+| [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | Tool used to work out the M3 colour schemes (not shipped) | Apache 2.0 |
+
+The English word list contains words from the UK Advanced Cryptics Dictionary (UKACD), through SCOWL. UKACD's notice: **Copyright (c) J Ross Beresford 1993-1999. All Rights Reserved.** Its terms are quoted in full in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#symspell-english-word-list-google-books-ngram-scowl) and in the app's licence files.
 
 Every bundled dictionary and its terms: [docs/dictionaries.md](docs/dictionaries.md). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Licence
 
-A licence for Oshiruko's own additions has not been chosen yet. The fork keeps upstream's [LICENSE](LICENSE) (Mozc's BSD-3-Clause text plus dictionary terms), which applies to the upstream code, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Oshiruko's own code is under the BSD 3-Clause License: see [LICENSE-OSHIRUKO](LICENSE-OSHIRUKO). The files Oshiruko added say so in their header (`Copyright 2026 Oshiruko contributors`, `SPDX-License-Identifier: BSD-3-Clause`). The code from Mozc and Mozkey keeps upstream's [LICENSE](LICENSE) (Mozc's BSD-3-Clause text plus dictionary terms), and the third-party parts keep their own terms, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 <p align="center"><sub>お汁粉はあたたかいうちにどうぞ</sub></p>

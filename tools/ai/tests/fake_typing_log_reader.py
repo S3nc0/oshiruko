@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Stands in for src/rewriter typing_log_reader in tests.
 
 Same command line, output and exit codes, but the only key it knows is the

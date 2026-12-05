@@ -1,3 +1,6 @@
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """The typing log record format, written again in Python for tests.
 
 src/rewriter/typing_log_crypto.h is the definition. This second version uses

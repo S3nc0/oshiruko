@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Minimal stdlib client and process manager for local llama-server.
 
 Used by score_japanese.py and score_english.py to run deterministic local

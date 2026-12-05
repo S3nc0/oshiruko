@@ -1,4 +1,4 @@
-// Copyright 2026, Oshiruko contributors.
+// Copyright 2026 Oshiruko contributors
 // SPDX-License-Identifier: BSD-3-Clause
 
 // Tests of the Appearance page of the settings dialog. They open the real

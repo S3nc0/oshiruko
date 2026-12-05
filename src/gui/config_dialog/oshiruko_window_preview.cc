@@ -1,4 +1,4 @@
-// Copyright 2026, Oshiruko contributors.
+// Copyright 2026 Oshiruko contributors
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "gui/config_dialog/oshiruko_window_preview.h"

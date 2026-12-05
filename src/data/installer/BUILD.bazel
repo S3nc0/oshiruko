@@ -31,6 +31,11 @@ exports_files([
     "credits_en.html",
     "DICTIONARY_NOTICES.md",
     "SudachiDict-LEGAL.txt",
+    # Same text as THIRD_PARTY_NOTICES.md at the repository root (the root
+    # copy is what GitHub shows; Bazel cannot read outside src/).
+    # build_tools/check_third_party_notices.py keeps the two identical.
+    "THIRD_PARTY_NOTICES.md",
+    "third_party_components.json",
 ])
 
 genrule(

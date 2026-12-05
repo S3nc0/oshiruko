@@ -1,3 +1,6 @@
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 package(default_visibility = ["//visibility:public"])
 
 # Downloaded by tools/english/prepare_word_list.sh and not committed. Without it

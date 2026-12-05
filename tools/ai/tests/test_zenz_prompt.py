@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Parity tests between tools/ai/zenz_prompt.py and Mozkey's C++ ZenzPromptBuilder."""
 
 from __future__ import annotations

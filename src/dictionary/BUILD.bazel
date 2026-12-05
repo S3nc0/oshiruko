@@ -800,3 +800,22 @@ run_binary(
         "//dictionary:__subpackages__",
     ],
 )
+
+# Release check: reports which entries of a dictionary text file are in the
+# system dictionary of a built data set or of a binary that embeds one. Used
+# by tools/release/check_public_dictionary.py on the public package.
+mozc_cc_binary(
+    name = "dictionary_entry_probe",
+    srcs = ["dictionary_entry_probe_main.cc"],
+    deps = [
+        ":dictionary_interface",
+        ":dictionary_token",
+        "//base:file_stream",
+        "//base:file_util",
+        "//base:init_mozc",
+        "//data_manager",
+        "//dictionary/system:system_dictionary",
+        "@com_google_absl//absl/flags:flag",
+        "@com_google_absl//absl/strings",
+    ],
+)

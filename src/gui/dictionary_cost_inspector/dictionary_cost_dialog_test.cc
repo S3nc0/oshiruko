@@ -1,4 +1,4 @@
-// Copyright 2026, Oshiruko contributors.
+// Copyright 2026 Oshiruko contributors
 // SPDX-License-Identifier: BSD-3-Clause
 
 // Tests for DictionaryCostDialog. Uses an injected QueryFn so no IPC or socket

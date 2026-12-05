@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+# Portions derived from Mozkey (koyasi777) and Mozc; BSD-3-Clause, see LICENSE
+
 """Shared Zenz v3 / v3.2 prompt formatter and output sanitizer.
 
 Mirrors Mozkey's C++ prompt builder (src/session/zenz_prompt_builder.cc) and

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Generate Japanese Zenz v3/v3.2 training pairs from corpus files.
 
 Reads .txt and .tex files from --corpus-dir (plus optional --owner-jsonl from

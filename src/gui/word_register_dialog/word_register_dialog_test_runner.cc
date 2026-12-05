@@ -1,4 +1,4 @@
-// Copyright 2026, Oshiruko contributors.
+// Copyright 2026 Oshiruko contributors
 // SPDX-License-Identifier: BSD-3-Clause
 
 // Runs the WordRegisterDialog Qt test bundle inside a private temp HOME and

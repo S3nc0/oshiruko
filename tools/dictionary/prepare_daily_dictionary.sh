@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Prepares the daily dictionary on macOS without PowerShell.
 #
 # Follows prepare_daily_dictionary.ps1 step by step, using the same lock file

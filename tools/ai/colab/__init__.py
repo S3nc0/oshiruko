@@ -1,3 +1,6 @@
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Helpers for Google Colab fine-tuning and GGUF export of Zenz models."""
 
 from __future__ import annotations

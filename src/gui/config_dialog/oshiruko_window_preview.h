@@ -1,4 +1,4 @@
-// Copyright 2026, Oshiruko contributors.
+// Copyright 2026 Oshiruko contributors
 // SPDX-License-Identifier: BSD-3-Clause
 #ifndef MOZC_GUI_CONFIG_DIALOG_OSHIRUKO_WINDOW_PREVIEW_H_
 #define MOZC_GUI_CONFIG_DIALOG_OSHIRUKO_WINDOW_PREVIEW_H_

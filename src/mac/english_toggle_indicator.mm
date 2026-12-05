@@ -1,5 +1,5 @@
-// Copyright 2026
-// Licensed under the same terms as Mozc.
+// Copyright 2026 Oshiruko contributors
+// SPDX-License-Identifier: BSD-3-Clause
 
 #import "mac/english_toggle_indicator.h"
 

@@ -38,7 +38,7 @@
     <x>0</x>
     <y>0</y>
     <width>490</width>
-    <height>250</height>
+    <height>290</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -50,13 +50,13 @@
   <property name="minimumSize">
    <size>
     <width>490</width>
-    <height>250</height>
+    <height>290</height>
    </size>
   </property>
   <property name="maximumSize">
    <size>
     <width>490</width>
-    <height>250</height>
+    <height>290</height>
    </size>
   </property>
   <property name="windowTitle">
@@ -68,7 +68,7 @@
      <x>-10</x>
      <y>120</y>
      <width>511</width>
-     <height>161</height>
+     <height>181</height>
     </rect>
    </property>
    <property name="frameShape">
@@ -81,7 +81,7 @@
     <property name="geometry">
      <rect>
       <x>400</x>
-      <y>90</y>
+      <y>128</y>
       <width>91</width>
       <height>32</height>
      </rect>
@@ -94,13 +94,13 @@
     <property name="geometry">
      <rect>
       <x>20</x>
-      <y>10</y>
-      <width>471</width>
-      <height>82</height>
+      <y>8</y>
+      <width>460</width>
+      <height>118</height>
      </rect>
     </property>
     <layout class="QGridLayout" name="gridLayout_3">
-     <item row="0" column="0">
+     <item row="0" column="0" colspan="2">
       <widget class="QLabel" name="label_6">
        <property name="font">
         <font>
@@ -108,14 +108,32 @@
         </font>
        </property>
        <property name="text">
-        <string>Copyright 2026 koyasi777. Portions Copyright 2010-2026 Google LLC.</string>
+        <string>Copyright 2026 Oshiruko contributors. Portions Copyright 2026 koyasi777 (Mozkey) and 2010-2026 Google LLC.</string>
        </property>
        <property name="alignment">
         <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
        </property>
+       <property name="wordWrap">
+        <bool>true</bool>
+       </property>
       </widget>
      </item>
-     <item row="1" column="0">
+     <item row="1" column="0" colspan="2">
+      <widget class="QLabel" name="label_qt">
+       <property name="font">
+        <font>
+         <pointsize>10</pointsize>
+        </font>
+       </property>
+       <property name="text">
+        <string>&lt;html&gt;&lt;body&gt;Qt: Copyright (C) The Qt Company Ltd. and other contributors, used under the GNU LGPL v3; licence texts under &lt;a href=&quot;oshiruko:notices&quot;&gt;Licences&lt;/a&gt;.&lt;/body&gt;&lt;/html&gt;</string>
+       </property>
+       <property name="wordWrap">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="0">
       <widget class="QLabel" name="label_credits">
        <property name="font">
         <font>
@@ -123,11 +141,11 @@
         </font>
        </property>
        <property name="text">
-        <string>&lt;html&gt;&lt;body&gt;[ProductName] is made possible by &lt;a href=&quot;file://credits_en.html&quot;&gt;open source software&lt;/a&gt;.&lt;/body&gt;&lt;/html&gt;</string>
+        <string>&lt;html&gt;&lt;body&gt;[ProductName] is made possible by &lt;a href=&quot;file://credits_en.html&quot;&gt;open source software&lt;/a&gt;. &lt;a href=&quot;oshiruko:notices&quot;&gt;Licences&lt;/a&gt;&lt;/body&gt;&lt;/html&gt;</string>
        </property>
       </widget>
      </item>
-     <item row="1" column="1">
+     <item row="2" column="1">
       <spacer name="horizontalSpacer_4">
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
@@ -140,20 +158,7 @@
        </property>
       </spacer>
      </item>
-     <item row="0" column="1">
-      <spacer name="horizontalSpacer_3">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-     <item row="2" column="0">
+     <item row="3" column="0">
       <widget class="QLabel" name="label_terms">
        <property name="font">
         <font>
@@ -165,7 +170,7 @@
        </property>
       </widget>
      </item>
-     <item row="2" column="1">
+     <item row="3" column="1">
       <spacer name="horizontalSpacer_5">
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
@@ -274,6 +279,22 @@
     <hint type="sourcelabel">
      <x>189</x>
      <y>156</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>231</x>
+     <y>108</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>label_qt</sender>
+   <signal>linkActivated(QString)</signal>
+   <receiver>AboutDialog</receiver>
+   <slot>linkActivated(QString)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>189</x>
+     <y>150</y>
     </hint>
     <hint type="destinationlabel">
      <x>231</x>

@@ -464,6 +464,15 @@ for dictionary_notice in DICTIONARY_NOTICES.md SudachiDict-LEGAL.txt; do
 done
 echo "Dictionary notice identities = EXACT"
 
+# THIRD_PARTY_NOTICES.md must be in the app, equal to the repository copy, and
+# every file and library in the package must have an entry in it.
+[[ -f "$app/Contents/Resources/THIRD_PARTY_NOTICES.md" ]] ||
+  die "THIRD_PARTY_NOTICES.md missing from Mozc.app/Contents/Resources"
+/usr/bin/python3 "$src_root/build_tools/check_third_party_notices.py" \
+  --pkg "$pkg" ||
+  die "Third-party notices check failed"
+echo "Third-party notices = PASS"
+
 echo "Model / license identity = EXACT"
 
 echo
@@ -668,6 +677,7 @@ echo "===== WRITE VERIFIER AUDIT ====="
   echo "Distribution                     = PASS"
   echo "Embedded BUILD-CONTRACT          = PASS"
   echo "Model / licenses                 = EXACT"
+  echo "Third-party notices              = PASS"
   echo "Mozc Universal                   = PASS"
   echo "mozc_zenz_scorer Universal       = PASS"
   echo "mozc_zenz_guard Universal        = PASS"
@@ -693,6 +703,7 @@ echo "Distribution               = PASS"
 echo "Embedded BUILD-CONTRACT    = PASS"
 echo "Dual-liveness runtime       = SOURCE CONTRACT + MARKER PASS"
 echo "Model / licenses           = EXACT"
+echo "Third-party notices        = PASS"
 echo "Mozc arches                = $(/usr/bin/lipo -archs "$app_exec")"
 echo "Scorer arches              = $(/usr/bin/lipo -archs "$scorer")"
 echo "Guard arches               = $(/usr/bin/lipo -archs "$guard")"

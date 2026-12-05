@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Pinned model revisions, hashes, licences, and training configuration for Colab fine-tuning.
 
 Usage:

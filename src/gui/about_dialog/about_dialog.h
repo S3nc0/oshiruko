@@ -44,6 +44,8 @@ class QImage;
 namespace mozc {
 namespace gui {
 
+class NoticesDialog;
+
 class LinkCallbackInterface {
  public:
   virtual ~LinkCallbackInterface() {}
@@ -55,6 +57,7 @@ class AboutDialog : public QDialog, private Ui::AboutDialog {
 
  public:
   explicit AboutDialog(QWidget *parent = nullptr);
+  ~AboutDialog() override;
   void SetLinkCallback(LinkCallbackInterface *callback);
 
   void paintEvent(QPaintEvent *event) override;
@@ -68,10 +71,16 @@ class AboutDialog : public QDialog, private Ui::AboutDialog {
 
  private:
   void ApplyThemePalette();
+  // Grows the text area and the window so that the wrapped copyright and Qt
+  // lines fit in any language and font.
+  void FitTextArea();
+  void ShowNotices();
 
   LinkCallbackInterface *callback_;
   std::unique_ptr<QImage> product_image_;
+  std::unique_ptr<NoticesDialog> notices_dialog_;
   QString credits_html_template_;
+  QString qt_html_template_;
   QString terms_html_template_;
   bool applying_palette_ = false;
 };

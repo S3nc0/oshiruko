@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Test-set TSV loaders, shared sentence splitter, and strict overlap guard.
 
 Used by both make_japanese_pairs.py and log_to_pairs.py to guarantee that no

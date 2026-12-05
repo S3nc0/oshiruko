@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Score English mode engines on english.tsv (completion, typo, next-word).
 
 Evaluates the three kinds defined in PROJECT_NOTES section 7:

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """log_to_pairs.py reads the lines that the IME's typing logger writes.
 
 LOG_LINE and REVERT_LINE are the output that the LineFormat case of

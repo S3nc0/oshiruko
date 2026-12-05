@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Start the test sentence builder: a page on 127.0.0.1 that gives you one writing
 # prompt at a time and saves your sentences as test rows.
 #

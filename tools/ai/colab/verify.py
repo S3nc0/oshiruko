@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Integrity checks, end-token verification, tokenizer parity, and GGUF inspection.
 
 Uses only the Python standard library so all verification routines can be

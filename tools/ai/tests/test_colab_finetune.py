@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 Oshiruko contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Unit tests for C3 Colab fine-tuning helpers and notebook integrity.
 
 Runs using only the Python standard library (no PyTorch or Transformers needed).

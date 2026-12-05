@@ -1,3 +1,6 @@
+// Copyright 2026 Oshiruko contributors
+// SPDX-License-Identifier: BSD-3-Clause
+
 if (!process.env.CODIXEL) throw new Error("Set CODIXEL to the path of Codixel's core/pixel.js");
 const P = require(process.env.CODIXEL);
 const W = 48, H = 48;
